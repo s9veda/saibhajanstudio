@@ -9,6 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sssc.sssbhajanstudio",
+      "associatedDomains": ["applinks:saisongs.org"],
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
           "UIInterfaceOrientationPortrait",
@@ -33,6 +34,18 @@
     },
     "android": {
       "package": "com.sssc.sssbhajanstudio",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "saisongs.org", "pathPrefix": "/song/" },
+            { "scheme": "https", "host": "saisongs.org", "pathPrefix": "/s/" },
+            { "scheme": "https", "host": "saisongs.org", "path": "/import-live" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",

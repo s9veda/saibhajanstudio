@@ -1,6 +1,6 @@
-import * as Linking from 'expo-linking';
 import type { LiveSessionItem } from '../contexts/LiveSessionContext';
 import { formatReferencePitch } from './pitch';
+import { SHARE_BASE_URL } from './shareSong';
 
 type CompactItem = [songId: string, songName: string, singerId: string, singerName: string, gender: string, pitch: string];
 
@@ -8,7 +8,7 @@ export function buildLiveShareMessage(items: LiveSessionItem[]) {
   const compact: CompactItem[] = items.map((item) => [
     item.songId, item.songName, item.singerId || '', item.singerName || '', item.singerGender || '', item.pitch || '',
   ]);
-  const link = Linking.createURL('/import-live', { scheme: 'sssbhajanstudio', queryParams: { q: JSON.stringify(compact) } });
+  const link = `${SHARE_BASE_URL}/import-live?q=${encodeURIComponent(JSON.stringify(compact))}`;
   const lines = items.map((item, index) => {
     const detail = [item.singerName, item.pitch ? formatReferencePitch(item.pitch) || item.pitch : null].filter(Boolean).join(': ');
     return `${index + 1}. ${item.songName}${detail ? ` – ${detail}` : ''}`;

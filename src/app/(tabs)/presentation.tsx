@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react';
-import * as Linking from 'expo-linking';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowRight, ListMusic, Play, Share2, Trash2 } from 'lucide-react-native';
 import {
@@ -18,10 +17,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
+import { SHARE_BASE_URL } from '../../lib/shareSong';
 import { deletePresentationSession, fetchPresentationSessions, type PresentationSession } from '../../lib/presentation';
 
 function shareSession(session: PresentationSession) {
-  const link = Linking.createURL(`/presentation/${encodeURIComponent(session.id)}`, { scheme: 'sssbhajanstudio' });
+  const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
   const count = `${session.items.length} ${session.items.length === 1 ? 'song' : 'songs'}`;
   return Share.share({ message: [`${session.name} (${count})`, `Open in SSS Bhajan Studio: ${link}`].join('\n') });
 }
