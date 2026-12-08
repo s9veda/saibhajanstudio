@@ -23,7 +23,7 @@ import { deletePresentationSession, fetchPresentationSessions, type Presentation
 function shareSession(session: PresentationSession) {
   const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
   const count = `${session.items.length} ${session.items.length === 1 ? 'song' : 'songs'}`;
-  return Share.share({ message: [`${session.name} (${count})`, `Open in SSS Bhajan Studio: ${link}`].join('\n') });
+  return Share.share({ message: [`${session.name} (${count})`, `Open in Sai Bhajan Studio: ${link}`].join('\n') });
 }
 
 export default function PresentationScreen() {

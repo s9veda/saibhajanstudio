@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "SSS Bhajan Studio",
-    "slug": "sssbhajanstudio",
+    "name": "Sai Bhajan Studio",
+    "slug": "saibhajanstudio",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/sai-values-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.sssc.sssbhajanstudio",
+      "bundleIdentifier": "com.sai.saibhajanstudio",
       "associatedDomains": ["applinks:saisongs.org"],
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
@@ -33,7 +33,7 @@
       }
     },
     "android": {
-      "package": "com.sssc.sssbhajanstudio",
+      "package": "com.sai.saibhajanstudio",
       "intentFilters": [
         {
           "action": "VIEW",
@@ -63,7 +63,7 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "sssbhajanstudio",
+    "scheme": "saibhajanstudio",
     "plugins": [
       "expo-router",
       [
@@ -85,6 +85,6 @@
         "projectId": "76ebe980-6f80-429a-b0fe-65e22fc96a98"
       }
     },
-    "owner": "sssc"
+    "owner": "s9veda"
   }
 }

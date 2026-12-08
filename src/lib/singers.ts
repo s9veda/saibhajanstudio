@@ -236,7 +236,7 @@ export async function submitFeedback(input: { feedback: string; email?: string; 
       feedback: input.context ? `[${input.context}] ${input.feedback}` : input.feedback,
       category: input.category || 'other',
       email: input.email || undefined,
-      url: 'app://sssbhajanstudio',
+      url: 'app://saibhajanstudio',
     }),
   });
 }

@@ -17,7 +17,7 @@ export function buildLiveShareMessage(items: LiveSessionItem[]) {
     `Live session (${items.length} ${items.length === 1 ? 'song' : 'songs'})`,
     ...lines,
     '',
-    `Open in SSS Bhajan Studio: ${link}`,
+    `Open in Sai Bhajan Studio: ${link}`,
   ].join('\n');
 }
 

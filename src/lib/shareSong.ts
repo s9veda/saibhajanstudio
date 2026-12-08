@@ -11,6 +11,6 @@ export function shareSong(song: Song) {
   ].filter(Boolean).join(' • ');
   // Custom-scheme URLs are not linkified by WhatsApp and similar apps, so share an https link.
   const link = `${SHARE_BASE_URL}/song/${encodeURIComponent(song.id)}`;
-  const message = [song.name, pitches, `Open in SSS Bhajan Studio: ${link}`, song.externalSourceUrl].filter(Boolean).join('\n');
+  const message = [song.name, pitches, `Open in Sai Bhajan Studio: ${link}`, song.externalSourceUrl].filter(Boolean).join('\n');
   return Share.share({ message });
 }
