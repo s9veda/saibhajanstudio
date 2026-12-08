@@ -4,12 +4,14 @@
     "slug": "saibhajanstudio",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./assets/sai-values-icon.png",
+    "icon": "./web/assets/sai-values-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sai.saibhajanstudio",
-      "associatedDomains": ["applinks:saisongs.org"],
+      "associatedDomains": [
+        "applinks:saisongs.org"
+      ],
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
           "UIInterfaceOrientationPortrait",
@@ -39,19 +41,34 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            { "scheme": "https", "host": "saisongs.org", "pathPrefix": "/song/" },
-            { "scheme": "https", "host": "saisongs.org", "pathPrefix": "/s/" },
-            { "scheme": "https", "host": "saisongs.org", "path": "/import-live" }
+            {
+              "scheme": "https",
+              "host": "saisongs.org",
+              "pathPrefix": "/song/"
+            },
+            {
+              "scheme": "https",
+              "host": "saisongs.org",
+              "pathPrefix": "/s/"
+            },
+            {
+              "scheme": "https",
+              "host": "saisongs.org",
+              "path": "/import-live"
+            }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/sai-values-icon.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./web/assets/sai-values-icon.png",
+        "backgroundImage": "./web/assets/android-icon-background.png",
+        "monochromeImage": "./web/assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -61,11 +78,16 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./web/assets/favicon.png"
     },
     "scheme": "saibhajanstudio",
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "root": "web/app"
+        }
+      ],
       [
         "expo-audio",
         {
