@@ -46,7 +46,7 @@ export async function createSong(req: Request, env: Env) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
 
-    const result = await query(
+    await query(
       `INSERT INTO songs (id, name, deity, language, lyrics, created_at, updated_at, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, body.name, body.deity || null, body.language || null, body.lyrics || null, now, now, body.created_by || null],
