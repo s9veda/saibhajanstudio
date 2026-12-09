@@ -25,8 +25,8 @@ const mockHttp = {
 async function listFeedback(req, env) {
   try {
     const mockRows = [
-      { id: '1', email: 'user1@test.com', subject: 'Bug report', message: 'Found a bug', context: 'App', created_at: '2024-01-01' },
-      { id: '2', email: 'user2@test.com', subject: 'Feature request', message: 'Please add feature X', context: 'Web', created_at: '2024-01-02' },
+      { id: '1', email: 'user1@test.com', subject: 'Bug report', message: 'Found a bug', context: 'App', createdAt: '2024-01-01' },
+      { id: '2', email: 'user2@test.com', subject: 'Feature request', message: 'Please add feature X', context: 'Web', createdAt: '2024-01-02' },
     ];
     return mockHttp.createJsonResponse(mockRows);
   } catch (error) {
@@ -41,7 +41,7 @@ async function getFeedback(req, env, id) {
     }
 
     const mockRows = [
-      { id, email: 'user@test.com', subject: 'Feedback', message: 'Test message', context: 'App', created_at: '2024-01-01' },
+      { id, email: 'user@test.com', subject: 'Feedback', message: 'Test message', context: 'App', createdAt: '2024-01-01' },
     ];
 
     if (mockRows.length === 0) {
@@ -82,7 +82,8 @@ async function createFeedback(req, env) {
         message,
         context: context || null,
         url: url || null,
-        created_at: now,
+        createdAt: now,
+        updatedAt: now,
       },
       STATUS.CREATED
     );
@@ -113,8 +114,8 @@ async function updateFeedback(req, env, id) {
       message: message || 'Test message',
       context: context !== undefined ? context : 'App',
       url: url !== undefined ? url : null,
-      created_at: '2024-01-01',
-      updated_at: now,
+      createdAt: '2024-01-01',
+      updatedAt: now,
     });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to update feedback', STATUS.INTERNAL_ERROR);
@@ -153,7 +154,7 @@ async function trackVisitor(req, env) {
         userAgent: userAgent || null,
         referrer: referrer || null,
         country: country || null,
-        visited_at: now,
+        visitedAt: now,
       },
       STATUS.CREATED
     );
@@ -165,12 +166,12 @@ async function trackVisitor(req, env) {
 async function getAnalyticsSummary(req, env) {
   try {
     const mockSummary = {
-      total_visitors: 1250,
-      unique_visitors: 850,
-      total_sessions: 2100,
-      average_session_duration: 240,
-      bounce_rate: 32.5,
-      return_visitor_rate: 68.0,
+      totalVisitors: 1250,
+      uniqueVisitors: 850,
+      totalSessions: 2100,
+      averageSessionDuration: 240,
+      bounceRate: 32.5,
+      returnVisitorRate: 68.0,
     };
     return mockHttp.createJsonResponse(mockSummary);
   } catch (error) {
@@ -181,11 +182,11 @@ async function getAnalyticsSummary(req, env) {
 async function getAnalyticsLocationData(req, env) {
   try {
     const mockLocationData = [
-      { country: 'India', visitor_count: 450, percentage: 36.0 },
-      { country: 'USA', visitor_count: 180, percentage: 14.4 },
-      { country: 'UK', visitor_count: 150, percentage: 12.0 },
-      { country: 'Canada', visitor_count: 95, percentage: 7.6 },
-      { country: 'Other', visitor_count: 375, percentage: 30.0 },
+      { country: 'India', visitorCount: 450, percentage: 36.0 },
+      { country: 'USA', visitorCount: 180, percentage: 14.4 },
+      { country: 'UK', visitorCount: 150, percentage: 12.0 },
+      { country: 'Canada', visitorCount: 95, percentage: 7.6 },
+      { country: 'Other', visitorCount: 375, percentage: 30.0 },
     ];
     return mockHttp.createJsonResponse(mockLocationData);
   } catch (error) {
@@ -218,7 +219,8 @@ test('Feedback API - GET all feedback', async (t) => {
     assert(feedback.email);
     assert(feedback.subject);
     assert(feedback.message);
-    assert(feedback.created_at);
+    assert(feedback.createdAt);
+    assert.strictEqual(feedback.created_at, undefined);
   });
 });
 
@@ -259,6 +261,10 @@ test('Feedback API - POST create feedback', async (t) => {
     assert.strictEqual(result.email, 'user@test.com');
     assert.strictEqual(result.subject, 'Bug Report');
     assert(result.id);
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.created_at, undefined);
+    assert.strictEqual(result.updated_at, undefined);
   });
 
   await t.test('should return 400 when email is missing', async () => {
@@ -368,7 +374,8 @@ test('Analytics API - Track visitor', async (t) => {
     assert.strictEqual(result.ipAddress, '192.168.1.1');
     assert.strictEqual(result.country, 'India');
     assert(result.id);
-    assert(result.visited_at);
+    assert(result.visitedAt);
+    assert.strictEqual(result.visited_at, undefined);
   });
 
   await t.test('should return 400 when IP address is missing', async () => {
@@ -404,11 +411,11 @@ test('Analytics API - GET summary', async (t) => {
     assert.strictEqual(response.status, STATUS.OK);
 
     const body = await parseResponse(response);
-    assert(body.total_visitors);
-    assert(body.unique_visitors);
-    assert(body.total_sessions);
-    assert(body.average_session_duration);
-    assert.strictEqual(typeof body.bounce_rate, 'number');
+    assert(body.totalVisitors);
+    assert(body.uniqueVisitors);
+    assert(body.totalSessions);
+    assert(body.averageSessionDuration);
+    assert.strictEqual(typeof body.bounceRate, 'number');
   });
 
   await t.test('should have valid analytics metrics', async () => {
@@ -417,9 +424,10 @@ test('Analytics API - GET summary', async (t) => {
     const response = await getAnalyticsSummary(req);
     const body = await parseResponse(response);
 
-    assert(body.unique_visitors <= body.total_visitors);
-    assert(body.bounce_rate >= 0 && body.bounce_rate <= 100);
-    assert(body.return_visitor_rate >= 0 && body.return_visitor_rate <= 100);
+    assert(body.uniqueVisitors <= body.totalVisitors);
+    assert.strictEqual(body.total_visitors, undefined);
+    assert(body.bounceRate >= 0 && body.bounceRate <= 100);
+    assert(body.returnVisitorRate >= 0 && body.returnVisitorRate <= 100);
   });
 });
 
@@ -443,8 +451,9 @@ test('Analytics API - GET location data', async (t) => {
 
     for (const location of body) {
       assert(location.country);
-      assert(typeof location.visitor_count === 'number');
+      assert(typeof location.visitorCount === 'number');
       assert(typeof location.percentage === 'number');
+      assert.strictEqual(location.visitor_count, undefined);
       assert(location.percentage >= 0 && location.percentage <= 100);
     }
   });

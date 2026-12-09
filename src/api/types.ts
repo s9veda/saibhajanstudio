@@ -1,67 +1,114 @@
+// Match saisongs contract with camelCase and required fields
 export interface Song {
   id: string;
   name: string;
-  deity?: string;
-  language?: string;
-  lyrics?: string;
-  created_at?: string;
-  updated_at?: string;
-  created_by?: string;
+  deity: string;
+  language: string;
+  lyrics: string;
+  externalSourceUrl?: string;
+  meaning?: string;
+  tempo?: string;
+  beat?: string;
+  raaga?: string;
+  level?: string;
+  songTags?: string;
+  audioLink?: string;
+  videoLink?: string;
+  goldenVoice?: number;
+  referenceGentsPitch?: string;
+  referenceLadiesPitch?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy?: string;
+}
+
+export interface Singer {
+  id: string;
+  name: string;
+  gender?: 'Male' | 'Female' | 'Boy' | 'Girl' | 'Other';
+  email?: string;
+  centerIds: number[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy?: string;
 }
 
 export interface SongSingerPitch {
   id: string;
-  song_id: string;
-  singer_id: string;
+  songId: string;
+  singerId: string;
   pitch: string;
-  created_at?: string;
-  updated_at?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy?: string;
 }
 
 export interface SongSession {
   id: string;
   name: string;
-  date?: string;
-  created_at?: string;
-  updated_at?: string;
-  created_by?: string;
+  date: string;
+  centerId?: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy?: string;
 }
 
 export interface SongSessionItem {
   id: string;
-  session_id: string;
-  song_id: string;
-  singer_id: string;
+  sessionId: string;
+  songId: string;
+  singerId: string;
   pitch: string;
-  sequence_order: number;
-  created_at?: string;
-  updated_at?: string;
+  sequenceOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PresentationTemplate {
   id: string;
   name: string;
   description?: string;
-  template_json?: string;
-  is_default?: boolean;
-  created_at?: string;
-  updated_at?: string;
-  created_by?: string;
+  layout: string;
+  templateJson?: string;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  updatedBy?: string;
 }
 
-export interface CsvSongMapping {
+export interface ImportMapping {
   id: string;
-  csv_song_name: string;
-  db_song_id: string;
-  db_song_name: string;
-  created_at?: string;
-  updated_at?: string;
+  type: 'song' | 'pitch';
+  csvName: string;
+  mappedId: string;
+  mappedName?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface CsvPitchMapping {
+export interface Feedback {
   id: string;
-  original_format: string;
-  normalized_format: string;
-  created_at?: string;
-  updated_at?: string;
+  feedback: string;
+  category: 'bug' | 'feature' | 'improvement' | 'question' | 'other';
+  email: string;
+  userAgent?: string;
+  url?: string;
+  status?: 'new' | 'in-progress' | 'resolved' | 'closed';
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisitorAnalytics {
+  id: string;
+  ipAddress: string;
+  userAgent?: string;
+  location?: string;
+  createdAt: string;
+  updatedAt: string;
 }

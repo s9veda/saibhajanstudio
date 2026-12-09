@@ -25,8 +25,8 @@ const mockHttp = {
 async function listSessions(req, env) {
   try {
     const mockRows = [
-      { id: '1', name: 'Morning Session', date: '2024-01-15', center_id: 1, created_at: '2024-01-15' },
-      { id: '2', name: 'Evening Session', date: '2024-01-15', center_id: 1, created_at: '2024-01-15' },
+      { id: '1', name: 'Morning Session', date: '2024-01-15', createdAt: '2024-01-15T00:00:00Z', updatedAt: '2024-01-15T00:00:00Z', createdBy: 'system', updatedBy: null },
+      { id: '2', name: 'Evening Session', date: '2024-01-15', createdAt: '2024-01-15T00:00:00Z', updatedAt: '2024-01-15T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
     return mockHttp.createJsonResponse(mockRows);
   } catch (error) {
@@ -41,7 +41,7 @@ async function getSession(req, env, id) {
     }
 
     const mockRows = [
-      { id, name: `Session ${id}`, date: '2024-01-15', center_id: 1, created_at: '2024-01-15' },
+      { id, name: `Session ${id}`, date: '2024-01-15', createdAt: '2024-01-15T00:00:00Z', updatedAt: '2024-01-15T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
 
     if (mockRows.length === 0) {
@@ -57,7 +57,7 @@ async function getSession(req, env, id) {
 async function createSession(req, env) {
   try {
     const body = await req.json();
-    const { name, date, center_id } = body;
+    const { name, date } = body;
 
     if (!name || !name.trim()) {
       return mockHttp.createErrorResponse('Session name is required', STATUS.BAD_REQUEST);
@@ -67,9 +67,6 @@ async function createSession(req, env) {
       return mockHttp.createErrorResponse('Session date is required', STATUS.BAD_REQUEST);
     }
 
-    if (!center_id) {
-      return mockHttp.createErrorResponse('Center ID is required', STATUS.BAD_REQUEST);
-    }
 
     const id = 'uuid-1';
     const now = '2024-01-15T00:00:00Z';
@@ -79,8 +76,10 @@ async function createSession(req, env) {
         id,
         name: name.trim(),
         date,
-        center_id,
-        created_at: now,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: 'system',
+        updatedBy: null,
       },
       STATUS.CREATED
     );
@@ -96,7 +95,7 @@ async function updateSession(req, env, id) {
     }
 
     const body = await req.json();
-    const { name, date, center_id } = body;
+    const { name, date } = body;
 
     const now = '2024-01-15T00:00:00Z';
 
@@ -104,9 +103,10 @@ async function updateSession(req, env, id) {
       id,
       name: name || `Session ${id}`,
       date: date || '2024-01-15',
-      center_id: center_id || 1,
-      created_at: '2024-01-15',
-      updated_at: now,
+      createdAt: '2024-01-15T00:00:00Z',
+      updatedAt: now,
+      createdBy: 'system',
+      updatedBy: 'system',
     });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to update session', STATUS.INTERNAL_ERROR);
@@ -129,9 +129,9 @@ async function deleteSession(req, env, id) {
 async function listPitches(req, env) {
   try {
     const mockRows = [
-      { id: '1', singer_id: 'singer1', song_id: 'song1', pitch: 'C4', created_at: '2024-01-01' },
-      { id: '2', singer_id: 'singer1', song_id: 'song2', pitch: 'D4', created_at: '2024-01-01' },
-      { id: '3', singer_id: 'singer2', song_id: 'song1', pitch: 'E4', created_at: '2024-01-02' },
+      { id: '1', singerId: 'singer1', songId: 'song1', pitch: 'C4', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+      { id: '2', singerId: 'singer1', songId: 'song2', pitch: 'D4', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+      { id: '3', singerId: 'singer2', songId: 'song1', pitch: 'E4', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
     return mockHttp.createJsonResponse(mockRows);
   } catch (error) {
@@ -146,7 +146,7 @@ async function getPitch(req, env, id) {
     }
 
     const mockRows = [
-      { id, singer_id: 'singer1', song_id: 'song1', pitch: 'C4', created_at: '2024-01-01' },
+      { id, singerId: 'singer1', songId: 'song1', pitch: 'C4', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
 
     if (mockRows.length === 0) {
@@ -162,13 +162,13 @@ async function getPitch(req, env, id) {
 async function createPitch(req, env) {
   try {
     const body = await req.json();
-    const { singer_id, song_id, pitch } = body;
+    const { singerId, songId, pitch } = body;
 
-    if (!singer_id) {
+    if (!singerId) {
       return mockHttp.createErrorResponse('Singer ID is required', STATUS.BAD_REQUEST);
     }
 
-    if (!song_id) {
+    if (!songId) {
       return mockHttp.createErrorResponse('Song ID is required', STATUS.BAD_REQUEST);
     }
 
@@ -187,10 +187,13 @@ async function createPitch(req, env) {
     return mockHttp.createJsonResponse(
       {
         id,
-        singer_id,
-        song_id,
+        singerId,
+        songId,
         pitch,
-        created_at: now,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: 'system',
+        updatedBy: null,
       },
       STATUS.CREATED
     );
@@ -216,11 +219,13 @@ async function updatePitch(req, env, id) {
 
     return mockHttp.createJsonResponse({
       id,
-      singer_id: 'singer1',
-      song_id: 'song1',
+      singerId: 'singer1',
+      songId: 'song1',
       pitch: pitch || 'C4',
-      created_at: '2024-01-01',
-      updated_at: now,
+      createdAt: '2024-01-01T00:00:00Z',
+      updatedAt: now,
+      createdBy: 'system',
+      updatedBy: 'system',
     });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to update pitch', STATUS.INTERNAL_ERROR);
@@ -263,7 +268,10 @@ test('Sessions API - GET all sessions', async (t) => {
     assert(session.id);
     assert(session.name);
     assert(session.date);
-    assert(session.center_id);
+    assert(session.createdAt);
+    assert(session.updatedAt);
+    assert.strictEqual(session.createdBy, 'system');
+    assert.strictEqual(session.updatedBy, null);
   });
 });
 
@@ -291,7 +299,6 @@ test('Sessions API - POST create session', async (t) => {
     const body = {
       name: 'New Session',
       date: '2024-01-20',
-      center_id: 2,
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/sessions', body);
 
@@ -301,14 +308,17 @@ test('Sessions API - POST create session', async (t) => {
     const result = await parseResponse(response);
     assert.strictEqual(result.name, 'New Session');
     assert.strictEqual(result.date, '2024-01-20');
-    assert.strictEqual(result.center_id, 2);
     assert(result.id);
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, null);
   });
 
   await t.test('should return 400 when name is missing', async () => {
     const body = {
       date: '2024-01-20',
-      center_id: 1,
+      
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/sessions', body);
 
@@ -320,7 +330,7 @@ test('Sessions API - POST create session', async (t) => {
   await t.test('should return 400 when date is missing', async () => {
     const body = {
       name: 'Session',
-      center_id: 1,
+      
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/sessions', body);
 
@@ -329,17 +339,6 @@ test('Sessions API - POST create session', async (t) => {
     assert((await parseResponse(response)).error.includes('date'));
   });
 
-  await t.test('should return 400 when center_id is missing', async () => {
-    const body = {
-      name: 'Session',
-      date: '2024-01-20',
-    };
-    const req = createMockRequest(HTTP.POST, 'http://localhost/sessions', body);
-
-    const response = await createSession(req);
-    assert.strictEqual(response.status, STATUS.BAD_REQUEST);
-    assert((await parseResponse(response)).error.includes('Center'));
-  });
 });
 
 test('Sessions API - PUT update session', async (t) => {
@@ -356,6 +355,26 @@ test('Sessions API - PUT update session', async (t) => {
     const result = await parseResponse(response);
     assert.strictEqual(result.name, 'Updated Session');
     assert.strictEqual(result.date, '2024-01-25');
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, 'system');
+  });
+
+  await t.test('should track creation and update metadata', async () => {
+    const body = {
+      name: 'Test Session',
+      date: '2024-02-01',
+    };
+    const req = createMockRequest(HTTP.PUT, 'http://localhost/sessions/1', body);
+
+    const response = await updateSession(req, null, '1');
+    const result = await parseResponse(response);
+
+    assert.strictEqual(result.createdBy, 'system', 'createdBy should default to system');
+    assert.strictEqual(result.updatedBy, 'system', 'updatedBy should default to system');
+    assert(result.createdAt, 'createdAt should be present');
+    assert(result.updatedAt, 'updatedAt should be present');
   });
 });
 
@@ -389,17 +408,21 @@ test('Pitches API - GET all pitches', async (t) => {
 
     const pitch = body[0];
     assert(pitch.id);
-    assert(pitch.singer_id);
-    assert(pitch.song_id);
+    assert(pitch.singerId);
+    assert(pitch.songId);
     assert(pitch.pitch);
+    assert(pitch.createdAt);
+    assert(pitch.updatedAt);
+    assert.strictEqual(pitch.createdBy, 'system');
+    assert.strictEqual(pitch.updatedBy, null);
   });
 });
 
 test('Pitches API - POST create pitch', async (t) => {
   await t.test('should create pitch with valid data', async () => {
     const body = {
-      singer_id: 'singer1',
-      song_id: 'song1',
+      singerId: 'singer1',
+      songId: 'song1',
       pitch: 'F#4',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -409,13 +432,17 @@ test('Pitches API - POST create pitch', async (t) => {
 
     const result = await parseResponse(response);
     assert.strictEqual(result.pitch, 'F#4');
-    assert.strictEqual(result.singer_id, 'singer1');
+    assert.strictEqual(result.singerId, 'singer1');
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, null);
   });
 
   await t.test('should allow flat notation in pitch', async () => {
     const body = {
-      singer_id: 'singer1',
-      song_id: 'song1',
+      singerId: 'singer1',
+      songId: 'song1',
       pitch: 'Bb3',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -429,8 +456,8 @@ test('Pitches API - POST create pitch', async (t) => {
 
   await t.test('should return 400 for invalid pitch format', async () => {
     const body = {
-      singer_id: 'singer1',
-      song_id: 'song1',
+      singerId: 'singer1',
+      songId: 'song1',
       pitch: 'Invalid',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -440,9 +467,9 @@ test('Pitches API - POST create pitch', async (t) => {
     assert((await parseResponse(response)).error.includes('format'));
   });
 
-  await t.test('should return 400 when singer_id is missing', async () => {
+  await t.test('should return 400 when singerId is missing', async () => {
     const body = {
-      song_id: 'song1',
+      songId: 'song1',
       pitch: 'C4',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -452,9 +479,9 @@ test('Pitches API - POST create pitch', async (t) => {
     assert((await parseResponse(response)).error.includes('Singer'));
   });
 
-  await t.test('should return 400 when song_id is missing', async () => {
+  await t.test('should return 400 when songId is missing', async () => {
     const body = {
-      singer_id: 'singer1',
+      singerId: 'singer1',
       pitch: 'C4',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -488,6 +515,21 @@ test('Pitches API - PUT update pitch', async (t) => {
     const response = await updatePitch(req, null, '1');
     assert.strictEqual(response.status, STATUS.BAD_REQUEST);
   });
+
+  await t.test('should track creation and update metadata for pitches', async () => {
+    const body = {
+      pitch: 'G4',
+    };
+    const req = createMockRequest(HTTP.PUT, 'http://localhost/pitches/1', body);
+
+    const response = await updatePitch(req, null, '1');
+    const result = await parseResponse(response);
+
+    assert.strictEqual(result.createdBy, 'system', 'createdBy should default to system');
+    assert.strictEqual(result.updatedBy, 'system', 'updatedBy should default to system');
+    assert(result.createdAt, 'createdAt should be present');
+    assert(result.updatedAt, 'updatedAt should be present');
+  });
 });
 
 test('Pitches API - DELETE pitch', async (t) => {
@@ -505,8 +547,8 @@ test('Pitches API - Valid pitch notes', async (t) => {
 
     for (const pitch of validPitches) {
       const body = {
-        singer_id: 'singer1',
-        song_id: 'song1',
+        singerId: 'singer1',
+        songId: 'song1',
         pitch,
       };
       const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -522,8 +564,8 @@ test('Pitches API - Valid pitch notes', async (t) => {
 
     for (const pitch of accidentalPitches) {
       const body = {
-        singer_id: 'singer1',
-        song_id: 'song1',
+        singerId: 'singer1',
+        songId: 'song1',
         pitch,
       };
       const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);
@@ -539,8 +581,8 @@ test('Pitches API - Valid pitch notes', async (t) => {
 
     for (const pitch of octaves) {
       const body = {
-        singer_id: 'singer1',
-        song_id: 'song1',
+        singerId: 'singer1',
+        songId: 'song1',
         pitch,
       };
       const req = createMockRequest(HTTP.POST, 'http://localhost/pitches', body);

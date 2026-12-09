@@ -25,8 +25,8 @@ const mockHttp = {
 async function listTemplates(req, env) {
   try {
     const mockRows = [
-      { id: '1', name: 'Simple Template', description: 'A simple template', layout: 'vertical', created_at: '2024-01-01' },
-      { id: '2', name: 'Complex Template', description: 'More complex layout', layout: 'grid', created_at: '2024-01-02' },
+      { id: '1', name: 'Simple Template', description: 'A simple template', layout: 'vertical', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+      { id: '2', name: 'Complex Template', description: 'More complex layout', layout: 'grid', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
     return mockHttp.createJsonResponse(mockRows);
   } catch (error) {
@@ -41,7 +41,7 @@ async function getTemplate(req, env, id) {
     }
 
     const mockRows = [
-      { id, name: `Template ${id}`, description: 'Description', layout: 'vertical', created_at: '2024-01-01' },
+      { id, name: `Template ${id}`, description: 'Description', layout: 'vertical', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
     ];
 
     if (mockRows.length === 0) {
@@ -59,11 +59,11 @@ async function createTemplate(req, env) {
     const body = await req.json();
     const { name, description, layout } = body;
 
-    if (!name) {
+    if (!name || !name.trim()) {
       return mockHttp.createErrorResponse('Template name is required', STATUS.BAD_REQUEST);
     }
 
-    if (!layout) {
+    if (!layout || !layout.trim()) {
       return mockHttp.createErrorResponse('Layout is required', STATUS.BAD_REQUEST);
     }
 
@@ -73,10 +73,14 @@ async function createTemplate(req, env) {
     return mockHttp.createJsonResponse(
       {
         id,
-        name,
+        name: name.trim(),
         description: description || null,
         layout,
-        created_at: now,
+        isDefault: false,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: 'system',
+        updatedBy: null,
       },
       STATUS.CREATED
     );
@@ -101,8 +105,10 @@ async function updateTemplate(req, env, id) {
       name: name || `Template ${id}`,
       description: description !== undefined ? description : 'Description',
       layout: layout || 'vertical',
-      created_at: '2024-01-01',
-      updated_at: now,
+      createdAt: '2024-01-01T00:00:00Z',
+      updatedAt: now,
+      createdBy: 'system',
+      updatedBy: body.updatedBy || 'system',
     });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to update template', STATUS.INTERNAL_ERROR);
@@ -130,18 +136,18 @@ async function listImportMappings(req, env) {
     let mockRows;
     if (type === 'song') {
       mockRows = [
-        { id: '1', type: 'song', csv_name: 'Old Song Name', mapped_id: 'song1', mapped_name: 'New Song Name', created_at: '2024-01-01' },
-        { id: '2', type: 'song', csv_name: 'Another Old', mapped_id: 'song2', mapped_name: 'Another New', created_at: '2024-01-02' },
+        { id: '1', type: 'song', csvName: 'Old Song Name', mappedId: 'song1', mappedName: 'New Song Name', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+        { id: '2', type: 'song', csvName: 'Another Old', mappedId: 'song2', mappedName: 'Another New', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:00:00Z', createdBy: 'system', updatedBy: null },
       ];
     } else if (type === 'pitch') {
       mockRows = [
-        { id: '3', type: 'pitch', csv_name: 'C', mapped_id: 'C4', mapped_name: 'C4', created_at: '2024-01-01' },
-        { id: '4', type: 'pitch', csv_name: 'D', mapped_id: 'D4', mapped_name: 'D4', created_at: '2024-01-02' },
+        { id: '3', type: 'pitch', csvName: 'C', mappedId: 'C4', mappedName: 'C4', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+        { id: '4', type: 'pitch', csvName: 'D', mappedId: 'D4', mappedName: 'D4', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:00:00Z', createdBy: 'system', updatedBy: null },
       ];
     } else {
       mockRows = [
-        { id: '1', type: 'song', csv_name: 'Old Song', mapped_id: 'song1', mapped_name: 'New Song', created_at: '2024-01-01' },
-        { id: '3', type: 'pitch', csv_name: 'C', mapped_id: 'C4', mapped_name: 'C4', created_at: '2024-01-02' },
+        { id: '1', type: 'song', csvName: 'Old Song', mappedId: 'song1', mappedName: 'New Song', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z', createdBy: 'system', updatedBy: null },
+        { id: '3', type: 'pitch', csvName: 'C', mappedId: 'C4', mappedName: 'C4', createdAt: '2024-01-02T00:00:00Z', updatedAt: '2024-01-02T00:00:00Z', createdBy: 'system', updatedBy: null },
       ];
     }
 
@@ -154,7 +160,7 @@ async function listImportMappings(req, env) {
 async function createImportMapping(req, env) {
   try {
     const body = await req.json();
-    const { type, csv_name, mapped_id, mapped_name } = body;
+    const { type, csvName, mappedId, mappedName } = body;
 
     if (!type) {
       return mockHttp.createErrorResponse('Type is required (song or pitch)', STATUS.BAD_REQUEST);
@@ -164,11 +170,11 @@ async function createImportMapping(req, env) {
       return mockHttp.createErrorResponse('Type must be either "song" or "pitch"', STATUS.BAD_REQUEST);
     }
 
-    if (!csv_name) {
+    if (!csvName) {
       return mockHttp.createErrorResponse('CSV name is required', STATUS.BAD_REQUEST);
     }
 
-    if (!mapped_id) {
+    if (!mappedId) {
       return mockHttp.createErrorResponse('Mapped ID is required', STATUS.BAD_REQUEST);
     }
 
@@ -179,10 +185,10 @@ async function createImportMapping(req, env) {
       {
         id,
         type,
-        csv_name,
-        mapped_id,
-        mapped_name: mapped_name || csv_name,
-        created_at: now,
+        csvName,
+        mappedId,
+        mappedName: mappedName || csvName,
+        createdAt: now,
       },
       STATUS.CREATED
     );
@@ -227,7 +233,11 @@ test('Templates API - GET all templates', async (t) => {
     assert(template.id);
     assert(template.name);
     assert(template.layout);
-    assert(template.created_at);
+    assert(template.createdAt);
+    assert(template.updatedAt);
+    assert.strictEqual(template.createdBy, 'system');
+    assert.strictEqual(template.updatedBy, null);
+    assert.strictEqual(template.created_at, undefined);
   });
 });
 
@@ -266,6 +276,10 @@ test('Templates API - POST create template', async (t) => {
     assert.strictEqual(result.name, 'New Template');
     assert.strictEqual(result.layout, 'grid');
     assert(result.id);
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, null);
   });
 
   await t.test('should return 400 when name is missing', async () => {
@@ -290,6 +304,16 @@ test('Templates API - POST create template', async (t) => {
     assert((await parseResponse(response)).error.includes('Layout'));
   });
 
+  await t.test('should reject blank name or layout', async () => {
+    for (const body of [
+      { name: '   ', layout: 'grid' },
+      { name: 'Template', layout: '   ' },
+    ]) {
+      const response = await createTemplate(createMockRequest(HTTP.POST, 'http://localhost/templates', body));
+      assert.strictEqual(response.status, STATUS.BAD_REQUEST);
+    }
+  });
+
   await t.test('should allow optional description', async () => {
     const body = {
       name: 'Minimal Template',
@@ -302,6 +326,10 @@ test('Templates API - POST create template', async (t) => {
 
     const result = await parseResponse(response);
     assert.strictEqual(result.description, null);
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, null);
   });
 });
 
@@ -318,6 +346,10 @@ test('Templates API - PUT update template', async (t) => {
 
     const result = await parseResponse(response);
     assert.strictEqual(result.name, 'Updated Template');
+    assert(result.createdAt);
+    assert(result.updatedAt);
+    assert.strictEqual(result.createdBy, 'system');
+    assert.strictEqual(result.updatedBy, 'system');
   });
 });
 
@@ -380,9 +412,10 @@ test('ImportMappings API - GET all mappings', async (t) => {
     const mapping = body[0];
     assert(mapping.id);
     assert(mapping.type);
-    assert(mapping.csv_name);
-    assert(mapping.mapped_id);
-    assert(mapping.created_at);
+    assert(mapping.csvName);
+    assert(mapping.mappedId);
+    assert(mapping.createdAt);
+    assert.strictEqual(mapping.created_at, undefined);
   });
 });
 
@@ -390,9 +423,9 @@ test('ImportMappings API - POST create mapping', async (t) => {
   await t.test('should create song mapping', async () => {
     const body = {
       type: 'song',
-      csv_name: 'Old Song Name',
-      mapped_id: 'song-123',
-      mapped_name: 'New Song Name',
+      csvName: 'Old Song Name',
+      mappedId: 'song-123',
+      mappedName: 'New Song Name',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -401,16 +434,16 @@ test('ImportMappings API - POST create mapping', async (t) => {
 
     const result = await parseResponse(response);
     assert.strictEqual(result.type, 'song');
-    assert.strictEqual(result.csv_name, 'Old Song Name');
-    assert.strictEqual(result.mapped_id, 'song-123');
+    assert.strictEqual(result.csvName, 'Old Song Name');
+    assert.strictEqual(result.mappedId, 'song-123');
   });
 
   await t.test('should create pitch mapping', async () => {
     const body = {
       type: 'pitch',
-      csv_name: 'C',
-      mapped_id: 'C4',
-      mapped_name: 'C4',
+      csvName: 'C',
+      mappedId: 'C4',
+      mappedName: 'C4',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -423,8 +456,8 @@ test('ImportMappings API - POST create mapping', async (t) => {
 
   await t.test('should return 400 when type is missing', async () => {
     const body = {
-      csv_name: 'Old Name',
-      mapped_id: 'new-id',
+      csvName: 'Old Name',
+      mappedId: 'new-id',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -436,8 +469,8 @@ test('ImportMappings API - POST create mapping', async (t) => {
   await t.test('should return 400 for invalid type', async () => {
     const body = {
       type: 'invalid',
-      csv_name: 'Old Name',
-      mapped_id: 'new-id',
+      csvName: 'Old Name',
+      mappedId: 'new-id',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -446,10 +479,10 @@ test('ImportMappings API - POST create mapping', async (t) => {
     assert((await parseResponse(response)).error.includes('song'));
   });
 
-  await t.test('should return 400 when csv_name is missing', async () => {
+  await t.test('should return 400 when csvName is missing', async () => {
     const body = {
       type: 'song',
-      mapped_id: 'new-id',
+      mappedId: 'new-id',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -460,10 +493,10 @@ test('ImportMappings API - POST create mapping', async (t) => {
     assert(error.error.includes('CSV') || error.error.includes('csv'));
   });
 
-  await t.test('should return 400 when mapped_id is missing', async () => {
+  await t.test('should return 400 when mappedId is missing', async () => {
     const body = {
       type: 'song',
-      csv_name: 'Old Name',
+      csvName: 'Old Name',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -474,11 +507,11 @@ test('ImportMappings API - POST create mapping', async (t) => {
     assert(error.error.includes('Mapped') || error.error.includes('mapped'));
   });
 
-  await t.test('should use csv_name as default mapped_name', async () => {
+  await t.test('should use csvName as default mappedName', async () => {
     const body = {
       type: 'song',
-      csv_name: 'Default Name',
-      mapped_id: 'song-123',
+      csvName: 'Default Name',
+      mappedId: 'song-123',
     };
     const req = createMockRequest(HTTP.POST, 'http://localhost/import-mappings', body);
 
@@ -486,7 +519,10 @@ test('ImportMappings API - POST create mapping', async (t) => {
     assert.strictEqual(response.status, STATUS.CREATED);
 
     const result = await parseResponse(response);
-    assert.strictEqual(result.mapped_name, 'Default Name');
+    assert.strictEqual(result.mappedName, 'Default Name');
+    assert(result.createdAt);
+    assert.strictEqual(result.csv_name, undefined);
+    assert.strictEqual(result.mapped_id, undefined);
   });
 });
 
