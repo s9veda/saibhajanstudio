@@ -26,13 +26,13 @@ export function AppHeader() {
         <View style={styles.brand}>
           <Image
             accessibilityLabel="Sri Sathya Sai Baba"
-            source={require('../../assets/sai.webp')}
+            source={require('../assets/sai.png')}
             resizeMode="cover"
             style={styles.portrait}
           />
           <Image
             accessibilityLabel="Sai values logo"
-            source={require('../../assets/sai-values-logo-transparent.png')}
+            source={require('../assets/sai-values-logo-transparent.png')}
             resizeMode="contain"
             style={styles.logo}
           />
