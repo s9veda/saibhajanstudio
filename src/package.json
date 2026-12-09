@@ -5,6 +5,7 @@
   "dependencies": {
     "@native-html/render": "^1.0.4",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@saicommons/drawer": "file:vendor/saicommons-drawer-0.1.1-localization-v2.tgz",
     "expo": "~58.0.21",
     "expo-asset": "~58.0.18",
     "expo-audio": "~58.0.10",
@@ -13,6 +14,7 @@
     "expo-linking": "~58.0.15",
     "expo-navigation-bar": "~58.0.4",
     "expo-router": "~58.0.28",
+    "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.4",
     "lucide-react-native": "^1.61.0",
     "react": "19.3.0",

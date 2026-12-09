@@ -11,7 +11,10 @@
     "ios": "npm --prefix src run ios --",
     "android": "npm --prefix src run android --",
     "web": "npm --prefix src run web --",
-    "lint": "npm --prefix src run lint"
+    "lint": "npm --prefix src run lint",
+    "api:dev": "cd src/api && wrangler dev",
+    "api:deploy": "cd src/api && wrangler deploy",
+    "api:build": "cd src/api && wrangler build"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

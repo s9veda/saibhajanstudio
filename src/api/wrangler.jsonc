@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "saibhajanstudio-api",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-07",
+  "observability": { "enabled": true }
+}

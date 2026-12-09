@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -43,17 +41,21 @@ if (platform) {
   }
 }
 const publicNames = [
-  'EXPO_PUBLIC_API_URL',
+  'EXPO_PUBLIC_API_BASE_URL',
+  'EXPO_PUBLIC_SAICOMMONS_API_URL',
+  'EXPO_PUBLIC_SAICOMMONS_API_KEY',
+  'EXPO_PUBLIC_ENABLE_REVIEW_LOGIN',
 ];
 const env = { ...process.env, EXPO_NO_DOTENV: '1' };
 for (const name of publicNames) env[name] = vars[name] ?? '';
-Object.assign(env, vars);
 
-const result = spawnSync(command, args, {
-  cwd: resolve(root, 'src'),
-  env,
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-});
-
-process.exitCode = result.status ?? 1;
+const result = spawnSync(command, args, { stdio: 'inherit', env });
+if (result.error) {
+  console.error(`Failed to start ${command}: ${result.error.message}`);
+  process.exit(1);
+}
+if (result.signal) {
+  console.error(`${command} terminated by ${result.signal}.`);
+  process.exit(1);
+}
+process.exit(result.status ?? 1);
