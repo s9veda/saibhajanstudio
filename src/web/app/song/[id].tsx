@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { useLocalSearchParams, router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
+import RenderHtml from '@native-html/render';
 import { ArrowLeft, ArrowRight, Check, Heart, Headphones, Pause, Pencil, Play, Share2 } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -9,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,11 +18,15 @@ import { useLiveSession } from '../../contexts/LiveSessionContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFavoriteSongs, useSongs } from '../../contexts/SongsContext';
 import { SongEditorModal } from '../../components/SongEditorModal';
+import { useTranslation } from '../../i18n';
 import { keepProgressVisible } from '../../lib/progress';
+import { navigateBackOrReplace } from '../../lib/navigation';
 import { fetchSong, updateSong, type Song, type SongInput } from '../../lib/songs';
 import { formatReferencePitch } from '../../lib/pitch';
+import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../lib/presentationHtml';
 import { shareSong } from '../../lib/shareSong';
 import { colors } from '../../lib/theme';
+import { useWebEscape } from '../../lib/webKeyboard';
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -31,9 +37,13 @@ function formatTime(seconds: number) {
 
 export default function SongDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { width: windowWidth } = useWindowDimensions();
   const { savedSongIds, toggleSavedSong } = useFavoriteSongs();
   const { user } = useAuth();
   const { refreshSongs } = useSongs();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const canEdit = user?.role === 'editor' || user?.role === 'admin';
   const [isEditing, setIsEditing] = useState(false);
   const [song, setSong] = useState<Song | null>(null);
@@ -47,13 +57,19 @@ export default function SongDetailScreen() {
   const [audioError, setAudioError] = useState<string | null>(null);
   const isSaved = song ? savedSongIds.includes(song.id) : false;
 
+  const goBackToSongs = useCallback(() => {
+    navigateBackOrReplace('/');
+  }, []);
+
+  useWebEscape(goBackToSongs, !isEditing);
+
   async function toggleFavorite() {
     if (!song) return;
     setIsFavoritePending(true);
     try {
       await toggleSavedSong(song.id);
     } catch (cause) {
-      setDetailError(cause instanceof Error ? cause.message : 'Unable to update favorite.');
+      setDetailError(cause instanceof Error ? cause.message : t('songs.unableToUpdateFavorite'));
     } finally {
       setIsFavoritePending(false);
     }
@@ -73,7 +89,7 @@ export default function SongDetailScreen() {
     try {
       await keepProgressVisible(isInLive ? removeSong(song.id) : addSong(song));
     } catch (cause) {
-      setDetailError(cause instanceof Error ? cause.message : 'Unable to update Live queue.');
+      setDetailError(cause instanceof Error ? cause.message : t('errors.updateLiveFailed'));
     } finally {
       setIsLivePending(false);
     }
@@ -86,7 +102,7 @@ export default function SongDetailScreen() {
         if (isActive) setSong(loadedSong);
       })
       .catch((cause: unknown) => {
-        if (isActive) setDetailError(cause instanceof Error ? cause.message : 'Unable to open this song.');
+        if (isActive) setDetailError(cause instanceof Error ? cause.message : tRef.current('songs.unableToOpenBody'));
       });
     return () => {
       isActive = false;
@@ -114,10 +130,10 @@ export default function SongDetailScreen() {
         shouldPlayInBackground: true,
         interruptionMode: 'doNotMix',
       });
-      player.setActiveForLockScreen(true, { title: song.name, artist: 'Sai Bhajan Studio' });
+      player.setActiveForLockScreen(true, { title: song.name, artist: t('app.title') });
       player.play();
     } catch {
-      setAudioError('Audio could not be started. Check your connection and try again.');
+      setAudioError(t('songs.audioStartError'));
     }
   }
 
@@ -125,10 +141,10 @@ export default function SongDetailScreen() {
     return (
       <SafeAreaView edges={['bottom']} style={styles.loadingScreen}>
         {detailError ? null : <ActivityIndicator color={colors.forest} />}
-        <Text style={styles.notFoundTitle}>{detailError ? 'Unable to open song' : 'Opening songbook'}</Text>
+        <Text style={styles.notFoundTitle}>{detailError ? t('songs.unableToOpenTitle') : t('songs.openingSongbook')}</Text>
         {detailError ? <Text style={styles.loadingText}>{detailError}</Text> : null}
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backTextButton}>
-          <Text style={styles.backText}>{detailError ? 'Return to the songbook' : 'Go back'}</Text>
+        <Pressable accessibilityRole="button" onPress={goBackToSongs} style={styles.backTextButton}>
+          <Text style={styles.backText}>{detailError ? t('songs.returnToSongbook') : t('common.goBack')}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -142,26 +158,26 @@ export default function SongDetailScreen() {
     <SafeAreaView edges={['bottom']} style={styles.screen}>
       <StatusBar style="dark" />
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.goBack')} onPress={goBackToSongs} style={styles.iconButton}>
           <ArrowLeft color={colors.ink} size={21} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.topActions}>
           {canEdit ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Edit song" onPress={() => setIsEditing(true)} style={styles.iconButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editSong')} onPress={() => setIsEditing(true)} style={styles.iconButton}>
               <Pencil color={colors.ink} size={18} strokeWidth={1.8} />
             </Pressable>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Share song"
-            onPress={() => void shareSong(song)}
+            accessibilityLabel={t('songs.shareSong')}
+            onPress={() => void shareSong(song, t)}
             style={styles.iconButton}
           >
             <Share2 color={colors.ink} size={19} strokeWidth={1.8} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isSaved ? 'Remove from favorites' : 'Favorite song'}
+            accessibilityLabel={isSaved ? t('songs.removeFromFavorites') : t('songs.favoriteSong')}
             accessibilityState={{ disabled: isFavoritePending }}
             disabled={isFavoritePending}
             onPress={() => void toggleFavorite()}
@@ -173,7 +189,7 @@ export default function SongDetailScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isInLive ? 'Remove from Live' : 'Add to Live'}
+            accessibilityLabel={isInLive ? t('songs.removeFromLive') : t('songs.addToLive')}
             accessibilityState={{ selected: isInLive, disabled: isLivePending || isLiveLoading }}
             disabled={isLivePending || isLiveLoading}
             onPress={() => void toggleLive()}
@@ -182,7 +198,7 @@ export default function SongDetailScreen() {
             {isLivePending
               ? <ActivityIndicator color={isInLive ? colors.white : colors.forest} size="small" />
               : isInLive ? <Check color={colors.white} size={17} strokeWidth={2.2} /> : <ArrowRight color={colors.forest} size={18} strokeWidth={1.9} />}
-            <Text style={[styles.liveLabel, isInLive && styles.liveLabelSelected]}>Live</Text>
+            <Text style={[styles.liveLabel, isInLive && styles.liveLabelSelected]}>{t('common.live')}</Text>
           </Pressable>
         </View>
       </View>
@@ -196,7 +212,7 @@ export default function SongDetailScreen() {
         <View style={styles.songIntro}>
           {song.language ? <Text style={styles.songEyebrow}>{song.language.toLocaleUpperCase()}</Text> : null}
           <Text style={styles.songTitle}>{song.name}</Text>
-          {song.deity ? <Text style={styles.deityName}>A song for {song.deity}</Text> : null}
+          {song.deity ? <Text style={styles.deityName}>{t('songs.songForDeity', { deity: song.deity })}</Text> : null}
           {metadata.length > 0 ? (
             <View style={styles.metadataRow}>
               {metadata.map((value, index) => (
@@ -208,14 +224,14 @@ export default function SongDetailScreen() {
             <Text style={styles.pitchLine}>
               {song.refGents ? (
                 <>
-                  <Text style={styles.gentsLabel}>Gents: </Text>
+                  <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
                   {formatReferencePitch(song.refGents)}
                 </>
               ) : null}
               {song.refGents && song.refLadies ? ' • ' : null}
               {song.refLadies ? (
                 <>
-                  <Text style={styles.ladiesLabel}>Ladies: </Text>
+                  <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
                   {formatReferencePitch(song.refLadies)}
                 </>
               ) : null}
@@ -227,7 +243,7 @@ export default function SongDetailScreen() {
           <View style={styles.playerCard}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={playback.playing ? 'Pause bhajan' : 'Play bhajan'}
+              accessibilityLabel={playback.playing ? t('songs.pauseBhajan') : t('songs.playBhajan')}
               onPress={() => void togglePlayback()}
               style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
             >
@@ -240,7 +256,7 @@ export default function SongDetailScreen() {
               )}
             </Pressable>
             <View style={styles.playerInfo}>
-              <Text style={styles.playerTitle}>{playback.playing ? 'Now playing' : 'Listen to this bhajan'}</Text>
+              <Text style={styles.playerTitle}>{playback.playing ? t('songs.nowPlaying') : t('songs.listenToBhajan')}</Text>
               <View style={styles.trackMeta}>
                 <Headphones color={colors.muted} size={13} />
                 <Text style={styles.trackTime}>{formatTime(playback.currentTime)} / {formatTime(playback.duration)}</Text>
@@ -254,18 +270,34 @@ export default function SongDetailScreen() {
         ) : null}
 
         <View style={styles.lyricsHeader}>
-          <Text style={styles.lyricsLabel}>LYRICS</Text>
+          <Text style={styles.lyricsLabel}>{t('songs.lyricsSection')}</Text>
           <View style={styles.lyricsRule} />
         </View>
         {song.lyrics?.trim() ? (
-          <Text style={styles.lyricsText}>{song.lyrics.trim()}</Text>
+          <View style={styles.lyricsCard}>
+            <RenderHtml
+              contentWidth={Math.max(200, windowWidth - 88)}
+              defaultTextProps={{ selectable: true }}
+              baseStyle={styles.lyricsText}
+              source={{ html: buildSlideLyricsHtml({ title: song.name, lyrics: song.lyrics, fallbackText: '' }) }}
+              tagsStyles={SLIDE_HTML_TAGS_STYLES}
+            />
+          </View>
         ) : (
-          <Text style={styles.noLyrics}>Lyrics have not been added for this song yet.</Text>
+          <Text style={styles.noLyrics}>{t('songs.noLyricsYet')}</Text>
         )}
         {song.meaning?.trim() ? (
           <View style={styles.meaningBlock}>
-            <Text style={styles.lyricsLabel}>MEANING</Text>
-            <Text style={styles.meaningText}>{song.meaning.trim()}</Text>
+            <Text style={styles.lyricsLabel}>{t('songs.meaningSection')}</Text>
+            <View style={styles.meaningBody}>
+              <RenderHtml
+                contentWidth={Math.max(200, windowWidth - 48)}
+                defaultTextProps={{ selectable: true }}
+                baseStyle={styles.meaningText}
+                source={{ html: nativeHtml(song.meaning.trim()) }}
+                tagsStyles={SLIDE_HTML_TAGS_STYLES}
+              />
+            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -314,8 +346,10 @@ const styles = StyleSheet.create({
   lyricsHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 19 },
   lyricsLabel: { color: colors.saffron, fontSize: 10, fontWeight: '700', letterSpacing: 1.6 },
   lyricsRule: { flex: 1, height: 1, backgroundColor: colors.line },
-  lyricsText: { color: colors.ink, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 8, fontFamily: 'Georgia', fontSize: 19, lineHeight: 34, textAlign: 'center', paddingHorizontal: 19, paddingVertical: 22 },
+  lyricsCard: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 19, paddingVertical: 22 },
+  lyricsText: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19, lineHeight: 34, textAlign: 'center' },
   noLyrics: { color: colors.muted, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 8, fontSize: 14, textAlign: 'center', paddingHorizontal: 20, paddingVertical: 28 },
   meaningBlock: { marginTop: 34, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
-  meaningText: { color: colors.muted, fontSize: 15, lineHeight: 24, marginTop: 12 },
+  meaningBody: { marginTop: 12 },
+  meaningText: { color: colors.muted, fontSize: 15, lineHeight: 24 },
 });

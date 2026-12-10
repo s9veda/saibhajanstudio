@@ -11,7 +11,7 @@ const NOTE_TO_NUMBER: Record<string, string> = {
 const FLATS: Record<string, string> = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' };
 const SHARP_ALIASES: Record<string, string> = { 'E#': 'F', 'B#': 'C' };
 
-// Mirrors the saisongs.org pitch normalization; M is major and m is minor, so case matters.
+// Mirrors the saibhajanstudio.s9veda.org pitch normalization; M is major and m is minor, so case matters.
 function normalizePitch(input: string): string | null {
   const value = input.replace(/[\s\u00A0\u200B]+/g, '');
   if (!value) return null;
@@ -50,6 +50,51 @@ export function formatReferencePitch(input?: string | null): string {
   const note = normalized.replace(/ (major|minor)$/, '');
   const number = NOTE_TO_NUMBER[note];
   return `${number ? `${number}${suffix}` : normalized} (${display})`;
+}
+
+export function formatSongSlidePitchDisplay(options: {
+  singerName?: string | null;
+  pitch?: string | null;
+  refGents?: string | null;
+  refLadies?: string | null;
+  gentsLabel?: string;
+  ladiesLabel?: string;
+}): { singerLabel?: string; pitchLabel?: string } {
+  const singer = options.singerName?.trim() || undefined;
+  const singerPitch = options.pitch?.trim();
+  if (singerPitch) {
+    return {
+      singerLabel: singer,
+      pitchLabel: formatReferencePitch(singerPitch) || singerPitch,
+    };
+  }
+
+  const gentsLabel = options.gentsLabel || 'Gents';
+  const ladiesLabel = options.ladiesLabel || 'Ladies';
+  const gents = formatReferencePitch(options.refGents);
+  const ladies = formatReferencePitch(options.refLadies);
+
+  if (!singer) {
+    if (gents && ladies) {
+      return {
+        singerLabel: `${gentsLabel}/${ladiesLabel}`,
+        pitchLabel: `${gents} / ${ladies}`,
+      };
+    }
+    if (gents) return { singerLabel: gentsLabel, pitchLabel: gents };
+    if (ladies) return { singerLabel: ladiesLabel, pitchLabel: ladies };
+    return {};
+  }
+
+  if (gents && ladies) {
+    return {
+      singerLabel: singer,
+      pitchLabel: `${gentsLabel}: ${gents} / ${ladiesLabel}: ${ladies}`,
+    };
+  }
+  if (gents) return { singerLabel: singer, pitchLabel: `${gentsLabel}: ${gents}` };
+  if (ladies) return { singerLabel: singer, pitchLabel: `${ladiesLabel}: ${ladies}` };
+  return { singerLabel: singer };
 }
 
 const BASE_PITCHES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

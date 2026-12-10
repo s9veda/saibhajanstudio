@@ -9,6 +9,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
+import { useTranslation } from '../i18n';
 import { fetchSongs, type Song } from '../lib/songs';
 
 const SAVED_SONGS_KEY = 'sai-bhajans:saved-song-ids';
@@ -29,6 +30,9 @@ const SongCatalogContext = createContext<SongCatalogValue | null>(null);
 const FavoriteSongsContext = createContext<FavoriteSongsValue | null>(null);
 
 export function SongsProvider({ children }: PropsWithChildren) {
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [songs, setSongs] = useState<Song[]>([]);
   const [savedSongIds, setSavedSongIds] = useState<string[]>([]);
   const savedSongIdsRef = useRef<string[]>([]);
@@ -41,7 +45,7 @@ export function SongsProvider({ children }: PropsWithChildren) {
     try {
       setSongs(await fetchSongs());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load songs.');
+      setError(cause instanceof Error ? cause.message : tRef.current('songs.unableToLoadSongs'));
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +69,7 @@ export function SongsProvider({ children }: PropsWithChildren) {
         if (isActive) setSongs(loadedSongs);
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load songs.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('songs.unableToLoadSongs'));
       })
       .finally(() => {
         if (isActive) setIsLoading(false);

@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { query } from '../turso';
-import { json } from '../http';
+import { json, resolveRouteParam } from '../http';
 import type { SongSingerPitch } from '../types';
 
 function convertSnakeToCamel(obj: any): any {
@@ -30,7 +30,14 @@ function convertCamelToSnake(obj: any): any {
 
 export async function getPitches(_req: Request, env: Env) {
   try {
-    const pitches = await query('SELECT * FROM song_singer_pitches ORDER BY created_at DESC', [], env) as unknown as any[];
+    const pitches = await query(
+      `SELECT p.*, s.name AS song_name
+       FROM song_singer_pitches p
+       LEFT JOIN songs s ON s.id = p.song_id
+       ORDER BY p.created_at DESC`,
+      [],
+      env
+    ) as unknown as any[];
     return json(200, convertSnakeToCamel(pitches));
   } catch (error) {
     console.error('Error fetching pitches:', error);
@@ -38,16 +45,22 @@ export async function getPitches(_req: Request, env: Env) {
   }
 }
 
-export async function getPitch(req: Request, env: Env) {
+export async function getPitch(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/').pop();
+    const id = resolveRouteParam(req, 'pitches', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Pitch ID is required' });
     }
 
-    const pitches = await query('SELECT * FROM song_singer_pitches WHERE id = ?', [id], env) as unknown as any[];
+    const pitches = await query(
+      `SELECT p.*, s.name AS song_name
+       FROM song_singer_pitches p
+       LEFT JOIN songs s ON s.id = p.song_id
+       WHERE p.id = ?`,
+      [id],
+      env
+    ) as unknown as any[];
 
     if (pitches.length === 0) {
       return json(404, { error: 'Pitch not found' });
@@ -60,17 +73,20 @@ export async function getPitch(req: Request, env: Env) {
   }
 }
 
-export async function getSongPitches(req: Request, env: Env) {
+export async function getSongPitches(req: Request, env: Env, routeSongId?: string) {
   try {
-    const url = new URL(req.url);
-    const songId = url.pathname.split('/')[3];
+    const songId = resolveRouteParam(req, 'pitches', 2, routeSongId);
 
     if (!songId) {
       return json(400, { error: 'Song ID is required' });
     }
 
     const pitches = await query(
-      'SELECT * FROM song_singer_pitches WHERE song_id = ? ORDER BY created_at DESC',
+      `SELECT p.*, s.name AS song_name
+       FROM song_singer_pitches p
+       LEFT JOIN songs s ON s.id = p.song_id
+       WHERE p.song_id = ?
+       ORDER BY p.created_at DESC`,
       [songId],
       env
     ) as unknown as any[];
@@ -126,10 +142,9 @@ export async function createPitch(req: Request, env: Env) {
   }
 }
 
-export async function updatePitch(req: Request, env: Env) {
+export async function updatePitch(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'pitches', 1, routeId);
     const body = await req.json() as Partial<SongSingerPitch>;
 
     if (!id) {
@@ -178,10 +193,9 @@ export async function updatePitch(req: Request, env: Env) {
   }
 }
 
-export async function deletePitch(req: Request, env: Env) {
+export async function deletePitch(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'pitches', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Pitch ID is required' });

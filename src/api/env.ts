@@ -3,4 +3,7 @@ export interface Env {
   TURSO_AUTH_TOKEN: string;
   SAICOMMONS_API_URL?: string;
   SAICOMMONS_API_KEY?: string;
+  SAICOMMONS_ADMIN_KEY?: string;
+  EXPO_PUBLIC_SAICOMMONS_API_URL?: string;
+  EXPO_PUBLIC_SAICOMMONS_API_KEY?: string;
 }

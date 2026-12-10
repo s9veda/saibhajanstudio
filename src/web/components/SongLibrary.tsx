@@ -1,6 +1,5 @@
 import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import {
-  Alert,
   ActivityIndicator,
   FlatList,
   Pressable,
@@ -12,10 +11,12 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, Check, Heart, Pencil, Search, Share2, Trash2, WifiOff } from 'lucide-react-native';
+import { ArrowRight, Check, Heart, Pencil, Play, Search, Share2, Trash2, WifiOff } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSongs } from '../contexts/SongsContext';
 import { useLiveSession } from '../contexts/LiveSessionContext';
+import { useTranslation, type TranslateFn } from '../i18n';
+import { confirmAction, showAlert } from '../lib/alerts';
 import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump } from './AlphabetIndex';
 import { AddFab } from './AddFab';
 import { formatCount } from '../lib/count';
@@ -69,6 +70,7 @@ interface SongRowProps {
   isLiveLoading: boolean;
   onEditSong: (song: Song) => void;
   onDeleteSong: (song: Song) => void;
+  t: TranslateFn;
 }
 
 const SongRow = memo(function SongRow({
@@ -83,6 +85,7 @@ const SongRow = memo(function SongRow({
   isLiveLoading,
   onEditSong,
   onDeleteSong,
+  t,
 }: SongRowProps) {
   const [isLivePending, setIsLivePending] = useState(false);
   const subtitle = [item.deity, item.language, item.raga, item.tempo]
@@ -95,7 +98,7 @@ const SongRow = memo(function SongRow({
     try {
       await keepProgressVisible(isInLiveSession ? removeSong(item.id) : addSong(item));
     } catch (cause) {
-      Alert.alert('Unable to update Live queue', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('errors.updateLiveFailed'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
     } finally {
       setIsLivePending(false);
     }
@@ -105,25 +108,25 @@ const SongRow = memo(function SongRow({
     <View style={styles.songRow}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open ${item.name}`}
+        accessibilityLabel={t('songs.openNamed', { name: item.name })}
         onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
         style={({ pressed }) => [styles.songMain, pressed && styles.pressed]}
       >
         <View style={styles.songCopy}>
           <Text numberOfLines={1} style={styles.songTitle}>{item.name}</Text>
-          <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || 'Sai bhajan'}</Text>
+          <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
           {item.refGents || item.refLadies ? (
             <Text numberOfLines={1} style={styles.pitchLine}>
               {item.refGents ? (
                 <>
-                  <Text style={styles.gentsLabel}>Gents: </Text>
+                  <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
                   {formatReferencePitch(item.refGents)}
                 </>
               ) : null}
               {item.refGents && item.refLadies ? ' • ' : null}
               {item.refLadies ? (
                 <>
-                  <Text style={styles.ladiesLabel}>Ladies: </Text>
+                  <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
                   {formatReferencePitch(item.refLadies)}
                 </>
               ) : null}
@@ -133,17 +136,27 @@ const SongRow = memo(function SongRow({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Share ${item.name}`}
-        onPress={() => void shareSong(item)}
+        accessibilityLabel={t('songs.presentNamed', { name: item.name })}
+        onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'song', songId: item.id } })}
+        hitSlop={10}
+        style={styles.saveButton}
+      >
+        <Play color={colors.forest} size={18} strokeWidth={1.8} />
+        <Text style={styles.actionHint}>{t('common.present')}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('songs.shareNamed', { name: item.name })}
+        onPress={() => void shareSong(item, t)}
         hitSlop={10}
         style={styles.saveButton}
       >
         <Share2 color={colors.forest} size={18} strokeWidth={1.8} />
-        <Text style={styles.actionHint}>Share</Text>
+        <Text style={styles.actionHint}>{t('common.share')}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isInLiveSession ? `Remove ${item.name} from Live` : `Add ${item.name} to Live`}
+        accessibilityLabel={isInLiveSession ? t('songs.removeNamedFromLive', { name: item.name }) : t('songs.addNamedToLive', { name: item.name })}
         accessibilityState={{ selected: isInLiveSession, disabled: isLivePending || isLiveLoading }}
         disabled={isLivePending || isLiveLoading}
         onPress={() => void toggleLive()}
@@ -155,24 +168,24 @@ const SongRow = memo(function SongRow({
           : isInLiveSession
           ? <Check color={colors.white} size={18} strokeWidth={2.2} />
           : <ArrowRight color={colors.forest} size={19} strokeWidth={1.9} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>Live</Text>
+        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{t('common.live')}</Text>
       </Pressable>
       {canManageSongs ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Edit ${item.name}`}
+          accessibilityLabel={t('songs.editNamed', { name: item.name })}
           onPress={() => onEditSong(item)}
           hitSlop={8}
           style={styles.manageButton}
         >
           <Pencil color={colors.forest} size={16} />
-          <Text style={styles.actionHint}>Edit</Text>
+          <Text style={styles.actionHint}>{t('common.edit')}</Text>
         </Pressable>
       ) : null}
       {canDeleteSong ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete ${item.name}`}
+          accessibilityLabel={t('songs.deleteNamed', { name: item.name })}
           accessibilityState={{ disabled: isDeleting }}
           disabled={isDeleting}
           onPress={() => onDeleteSong(item)}
@@ -180,7 +193,7 @@ const SongRow = memo(function SongRow({
           style={styles.manageButton}
         >
           {isDeleting ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-          <Text style={styles.deleteHint}>Delete</Text>
+          <Text style={styles.deleteHint}>{t('common.delete')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -189,6 +202,7 @@ const SongRow = memo(function SongRow({
 
 export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { songs, savedSongIds, isLoading, error, refreshSongs } = useSongs();
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
   const favoriteSongIds = useMemo(() => new Set(savedSongIds), [savedSongIds]);
@@ -240,9 +254,9 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       setEditingSong(await fetchSong(song.id));
       setIsEditorVisible(true);
     } catch (cause) {
-      Alert.alert('Unable to open song', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('songs.unableToOpenTitle'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
     }
-  }, []);
+  }, [t]);
 
   async function saveSong(input: SongInput) {
     if (editingSong) await updateSong(editingSong.id, input);
@@ -252,21 +266,21 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
   }
 
   const confirmDeleteSong = useCallback((song: Song) => {
-    Alert.alert('Delete bhajan?', `Delete ${song.name}? Songs used in pitches or presentations cannot be deleted.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setDeletingSongId(song.id);
-          void deleteSong(song.id)
-            .then(() => refreshSongs())
-            .catch((cause: unknown) => Alert.alert('Unable to delete bhajan', cause instanceof Error ? cause.message : 'Please try again.'))
-            .finally(() => setDeletingSongId(null));
-        },
+    confirmAction({
+      title: t('songs.deleteConfirmTitle'),
+      message: t('songs.deleteConfirmBody', { name: song.name }),
+      cancelLabel: t('common.cancel'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => {
+        setDeletingSongId(song.id);
+        void deleteSong(song.id)
+          .then(() => refreshSongs())
+          .catch((cause: unknown) => showAlert(t('songs.unableToDeleteTitle'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain')))
+          .finally(() => setDeletingSongId(null));
       },
-    ]);
-  }, [refreshSongs]);
+    });
+  }, [refreshSongs, t]);
 
   const renderSong = useCallback(({ item, index }: { item: Song; index: number }) => (
     <SongRow
@@ -281,15 +295,16 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       isLiveLoading={isLiveLoading}
       onEditSong={openSongEditor}
       onDeleteSong={confirmDeleteSong}
+      t={t}
     />
-  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, addSong, removeSong, openSongEditor, confirmDeleteSong]);
+  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, addSong, removeSong, openSongEditor, confirmDeleteSong, t]);
 
   function renderEmptyState() {
     if (isLoading) {
       return (
         <View style={styles.emptyState}>
           <ActivityIndicator color={colors.forest} size="small" />
-          <Text style={styles.emptyTitle}>Finding your bhajans</Text>
+          <Text style={styles.emptyTitle}>{t('songs.findingBhajans')}</Text>
         </View>
       );
     }
@@ -298,10 +313,10 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       return (
         <View style={styles.emptyState}>
           <WifiOff color={colors.rose} size={24} strokeWidth={1.7} />
-          <Text style={styles.emptyTitle}>The library is unavailable</Text>
+          <Text style={styles.emptyTitle}>{t('songs.libraryUnavailable')}</Text>
           <Text style={styles.emptyBody}>{error}</Text>
           <Pressable accessibilityRole="button" onPress={() => void refreshSongs()} style={styles.retryButton}>
-            <Text style={styles.retryLabel}>Try again</Text>
+            <Text style={styles.retryLabel}>{t('common.tryAgain')}</Text>
           </Pressable>
         </View>
       );
@@ -311,8 +326,8 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       return (
         <View style={styles.emptyState}>
           <Heart color={colors.saffron} size={25} strokeWidth={1.7} />
-          <Text style={styles.emptyTitle}>Your favorite bhajans will live here</Text>
-          <Text style={styles.emptyBody}>Tap the heart beside a bhajan to add it to your favorites.</Text>
+          <Text style={styles.emptyTitle}>{t('songs.favoritesEmptyTitle')}</Text>
+          <Text style={styles.emptyBody}>{t('songs.favoritesEmptyBody')}</Text>
         </View>
       );
     }
@@ -320,29 +335,33 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
     return (
       <View style={styles.emptyState}>
         <Search color={colors.muted} size={24} strokeWidth={1.7} />
-        <Text style={styles.emptyTitle}>No bhajans found</Text>
-        <Text style={styles.emptyBody}>Try another title, language, or deity.</Text>
+        <Text style={styles.emptyTitle}>{t('songs.noBhajansFound')}</Text>
+        <Text style={styles.emptyBody}>{t('songs.noBhajansBody')}</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.library}>
-      {canManageSongs && !savedOnly ? <AddFab label="Add bhajan" onPress={() => openSongEditor(null)} /> : null}
+      {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
       <View>
         <View style={styles.masthead}>
-          <Text style={styles.heading}>{savedOnly ? 'Favorite Bhajans' : 'Songs'}</Text>
+          <Text style={styles.heading}>{savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}</Text>
           <Text style={styles.intro}>
             {savedOnly
-              ? `${formatCount(visibleSongs.length, savedSongs.length)} favorite ${savedSongs.length === 1 ? 'bhajan' : 'bhajans'}.`
-              : `${songs.length ? `${formatCount(visibleSongs.length, songs.length)} songs` : 'Songs and lyrics'} for your daily practice.`}
+              ? t(savedSongs.length === 1 ? 'songs.favoritesIntroOne' : 'songs.favoritesIntroMany', {
+                count: formatCount(visibleSongs.length, savedSongs.length),
+              })
+              : songs.length
+                ? t('songs.introCount', { count: formatCount(visibleSongs.length, songs.length) })
+                : t('songs.introEmpty')}
           </Text>
       </View>
         <View style={styles.searchWrap}>
           <Search color={colors.muted} size={19} strokeWidth={1.8} />
           <TextInput
-            accessibilityLabel="Search bhajans"
-            placeholder="Search title, lyric, deity..."
+            accessibilityLabel={t('search.bhajansLabel')}
+            placeholder={t('search.bhajansPlaceholder')}
             placeholderTextColor={colors.muted}
             value={query}
             onChangeText={setQuery}
@@ -362,7 +381,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
                 style={[styles.filterChip, selected && styles.filterChipSelected]}
               >
                 <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>
-                  {language === 'all' ? 'All' : formatLabel(language)}
+                  {language === 'all' ? t('common.all') : formatLabel(language)}
                 </Text>
                 {selected && isFilteringLanguages ? <ActivityIndicator color={colors.forest} size="small" /> : null}
               </Pressable>
@@ -370,7 +389,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
           })}
         </ScrollView>
       </View>
-      <View style={styles.listArea}>
+      <View style={[styles.listArea, alphabetIndexStyles.listArea]}>
         <FlatList
           ref={listRef}
           style={styles.songList}

@@ -38,9 +38,44 @@ export interface SongInput {
   refLadies?: string;
 }
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+function resolveDefaultApiUrl(): string {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    return 'http://localhost:8787';
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    return 'http://localhost:8787';
+  }
+  return 'https://saibhajanstudio-api.s9veda.org';
+}
 
-export const apiBaseUrl = (configuredApiUrl || 'https://saisongs.org/api').replace(/\/$/, '');
+export function resolveApiBaseUrl(
+  env: Record<string, string | undefined> = process.env,
+  fallbackUrl: string = resolveDefaultApiUrl(),
+): string {
+  const configured = env.EXPO_PUBLIC_API_URL?.trim() || env.EXPO_PUBLIC_API_BASE_URL?.trim();
+  return (configured || fallbackUrl).replace(/\/+$/, '');
+}
+
+export const apiBaseUrl = resolveApiBaseUrl();
+
+function normalizeSongRecord(song: Record<string, unknown>): Song {
+  const createdBy = song.createdBy ?? song.created_by ?? song.CREATED_BY;
+  const raga = song.raga ?? song.raaga ?? song.RAGA ?? song.RAAGA;
+  const refGents = song.refGents ?? song.referenceGentsPitch ?? song.reference_gents_pitch;
+  const refLadies = song.refLadies ?? song.referenceLadiesPitch ?? song.reference_ladies_pitch;
+  const goldenVoice = song.goldenVoice ?? song.golden_voice;
+  return {
+    ...(song as unknown as Song),
+    createdBy: typeof createdBy === 'string' ? createdBy : null,
+    raga: typeof raga === 'string' ? raga : null,
+    refGents: typeof refGents === 'string' ? refGents : null,
+    refLadies: typeof refLadies === 'string' ? refLadies : null,
+    goldenVoice: goldenVoice === true || goldenVoice === 1 || goldenVoice === '1',
+  };
+}
 
 export async function fetchSongs(signal?: AbortSignal): Promise<Song[]> {
   const response = await fetch(`${apiBaseUrl}/songs`, { signal });
@@ -61,11 +96,7 @@ export async function fetchSongs(signal?: AbortSignal): Promise<Song[]> {
       typeof song.name === 'string',
   );
 
-  return validSongs.map((song) => {
-    const row = song as unknown as Record<string, unknown>;
-    const createdBy = row.createdBy ?? row.created_by ?? row.CREATED_BY;
-    return { ...song, createdBy: typeof createdBy === 'string' ? createdBy : null };
-  });
+  return validSongs.map((song) => normalizeSongRecord(song as unknown as Record<string, unknown>));
 }
 
 export async function fetchSong(songId: string, signal?: AbortSignal): Promise<Song> {
@@ -83,12 +114,7 @@ export async function fetchSong(songId: string, signal?: AbortSignal): Promise<S
     throw new Error('The song service returned an unexpected response.');
   }
 
-  return {
-    ...songRecord,
-    createdBy: typeof (songRecord.createdBy ?? songRecord.created_by) === 'string'
-      ? String(songRecord.createdBy ?? songRecord.created_by)
-      : null,
-  } as unknown as Song;
+  return normalizeSongRecord(songRecord);
 }
 
 async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: SongInput): Promise<unknown> {

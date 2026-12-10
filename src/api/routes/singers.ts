@@ -13,60 +13,109 @@ interface SaiCommonsUser {
   role: 'admin' | 'editor' | 'viewer';
 }
 
+class SaiCommonsHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 function convertSaiCommonsUserToSinger(user: SaiCommonsUser): Singer {
+  const now = new Date().toISOString();
   return {
     id: user.id,
     name: user.name,
-    gender: (user.gender || undefined) as any,
+    gender: (user.gender || undefined) as Singer['gender'],
     email: user.email || undefined,
     centerIds: user.associated_centers || [],
-    createdAt: new Date().toISOString(), // saicommons doesn't return timestamps
-    updatedAt: new Date().toISOString(),
+    isAdmin: Boolean(user.is_admin),
+    editorFor: user.editor_for || [],
+    createdAt: now, // saicommons doesn't return timestamps
+    updatedAt: now,
     createdBy: user.id,
     updatedBy: undefined,
   };
 }
 
+function extractUsers(payload: unknown): SaiCommonsUser[] {
+  if (Array.isArray(payload)) return payload as SaiCommonsUser[];
+  if (typeof payload === 'object' && payload !== null && Array.isArray((payload as { users?: unknown }).users)) {
+    return (payload as { users: SaiCommonsUser[] }).users;
+  }
+  throw new SaiCommonsHttpError('SaiCommons returned an unexpected users payload', 502);
+}
+
+function extractUser(payload: unknown): SaiCommonsUser {
+  if (typeof payload === 'object' && payload !== null) {
+    const record = payload as { user?: SaiCommonsUser; id?: unknown };
+    if (record.user && typeof record.user === 'object') return record.user;
+    if (typeof record.id === 'string') return payload as SaiCommonsUser;
+  }
+  throw new SaiCommonsHttpError('SaiCommons returned an unexpected user payload', 502);
+}
+
 async function fetchFromSaiCommons(
   path: string,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
-  body?: any,
-  env?: Env
-): Promise<any> {
-  const baseUrl = env?.SAICOMMONS_API_URL || 'https://saicommons-api.s9veda.org';
-  const apiKey = env?.SAICOMMONS_API_KEY;
+  body?: unknown,
+  env?: Env,
+  req?: Request,
+): Promise<unknown> {
+  const baseUrl = (
+    env?.SAICOMMONS_API_URL ||
+    env?.EXPO_PUBLIC_SAICOMMONS_API_URL ||
+    'https://saicommons-api.s9veda.org'
+  ).replace(/\/+$/, '');
+  const authorization = req?.headers.get('authorization');
+  const apiKey = req?.headers.get('x-api-key') || env?.SAICOMMONS_API_KEY || env?.EXPO_PUBLIC_SAICOMMONS_API_KEY;
+  const adminKey = env?.SAICOMMONS_ADMIN_KEY;
 
-  if (!apiKey) {
-    throw new Error('SAICOMMONS_API_KEY is not set');
-  }
-
-  const url = `${baseUrl}${path}`;
   const headers: Record<string, string> = {
-    'x-api-key': apiKey,
     'content-type': 'application/json',
   };
-
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (!response.ok) {
-    throw new Error(`SaiCommons API error: ${response.status} ${response.statusText}`);
+  if (authorization) {
+    headers.authorization = authorization;
+    if (apiKey) headers['x-api-key'] = apiKey;
+  } else if (adminKey) {
+    headers['x-admin-key'] = adminKey;
+  } else if (apiKey) {
+    headers['x-api-key'] = apiKey;
+  } else {
+    throw new SaiCommonsHttpError('SAICOMMONS_API_KEY is not set', 500);
   }
 
-  return response.json();
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const payload = (await response.json().catch(() => null)) as { error?: unknown; message?: unknown } | null;
+  if (!response.ok) {
+    const message =
+      (typeof payload?.error === 'string' && payload.error) ||
+      (typeof payload?.message === 'string' && payload.message) ||
+      `SaiCommons API error: ${response.status} ${response.statusText}`;
+    throw new SaiCommonsHttpError(message, response.status);
+  }
+
+  return payload;
 }
 
-export async function listSingers(_req: Request, env: Env): Promise<Response> {
+function errorResponse(error: unknown, fallbackMessage: string): Response {
+  if (error instanceof SaiCommonsHttpError) {
+    return json(error.status, { error: error.message });
+  }
+  console.error(`${fallbackMessage}:`, error);
+  return json(500, { error: fallbackMessage });
+}
+
+export async function listSingers(req: Request, env: Env): Promise<Response> {
   try {
-    const users = await fetchFromSaiCommons('/api/users', 'GET', undefined, env);
-    const singers: Singer[] = users.map((user: SaiCommonsUser) => convertSaiCommonsUserToSinger(user));
+    const payload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
+    const singers: Singer[] = extractUsers(payload).map(convertSaiCommonsUserToSinger);
     return json(200, singers);
   } catch (error) {
-    console.error('Error fetching singers:', error);
-    return json(500, { error: 'Failed to fetch singers' });
+    return errorResponse(error, 'Failed to fetch singers');
   }
 }
 
@@ -76,12 +125,14 @@ export async function getSinger(req: Request, env: Env, id?: string): Promise<Re
       return json(400, { error: 'Singer ID is required' });
     }
 
-    const user = await fetchFromSaiCommons(`/api/users/${id}`, 'GET', undefined, env);
-    const singer = convertSaiCommonsUserToSinger(user);
-    return json(200, singer);
+    const payload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
+    const user = extractUsers(payload).find((candidate) => candidate.id === id);
+    if (!user) {
+      return json(404, { error: 'Singer not found' });
+    }
+    return json(200, convertSaiCommonsUserToSinger(user));
   } catch (error) {
-    console.error('Error fetching singer:', error);
-    return json(500, { error: 'Failed to fetch singer' });
+    return errorResponse(error, 'Failed to fetch singer');
   }
 }
 
@@ -110,12 +161,11 @@ export async function createSinger(req: Request, env: Env): Promise<Response> {
       editor_for: [],
     };
 
-    const newUser = await fetchFromSaiCommons('/api/users', 'POST', userInput, env);
-    const singer = convertSaiCommonsUserToSinger(newUser);
+    const payload = await fetchFromSaiCommons('/v1/admin/users', 'POST', userInput, env, req);
+    const singer = convertSaiCommonsUserToSinger(extractUser(payload));
     return json(201, singer);
   } catch (error) {
-    console.error('Error creating singer:', error);
-    return json(500, { error: 'Failed to create singer' });
+    return errorResponse(error, 'Failed to create singer');
   }
 }
 
@@ -131,23 +181,34 @@ export async function updateSinger(req: Request, env: Env, id?: string): Promise
       return json(400, { error: 'Gender must be one of: Male, Female, Boy, Girl, Other' });
     }
 
-    // Check if any updates provided
+    if (body.centerIds && (!Array.isArray(body.centerIds) || body.centerIds.length === 0)) {
+      return json(400, { error: 'At least one center must be selected' });
+    }
+
     if (!body.name && body.gender === undefined && body.email === undefined && !body.centerIds) {
       return json(400, { error: 'No fields to update' });
     }
 
-    const userInput: any = {};
-    if (body.name) userInput.name = body.name.trim();
-    if (body.email !== undefined) userInput.email = body.email || null;
-    if (body.gender !== undefined) userInput.gender = body.gender || null;
-    if (body.centerIds) userInput.associated_centers = body.centerIds;
+    const listPayload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
+    const existing = extractUsers(listPayload).find((candidate) => candidate.id === id);
+    if (!existing) {
+      return json(404, { error: 'Singer not found' });
+    }
 
-    const updatedUser = await fetchFromSaiCommons(`/api/users/${id}`, 'PUT', userInput, env);
-    const singer = convertSaiCommonsUserToSinger(updatedUser);
+    const userInput = {
+      name: body.name ? body.name.trim() : existing.name,
+      email: body.email !== undefined ? (body.email || null) : existing.email,
+      gender: body.gender !== undefined ? (body.gender || null) : existing.gender,
+      is_admin: Boolean(existing.is_admin),
+      associated_centers: body.centerIds ?? existing.associated_centers,
+      editor_for: existing.editor_for || [],
+    };
+
+    const payload = await fetchFromSaiCommons(`/v1/admin/users/${encodeURIComponent(id)}`, 'PUT', userInput, env, req);
+    const singer = convertSaiCommonsUserToSinger(extractUser(payload));
     return json(200, singer);
   } catch (error) {
-    console.error('Error updating singer:', error);
-    return json(500, { error: 'Failed to update singer' });
+    return errorResponse(error, 'Failed to update singer');
   }
 }
 
@@ -165,7 +226,7 @@ export async function deleteSinger(req: Request, env: Env, id?: string): Promise
       env
     );
 
-    const pitchCount = Number((pitches as any[])[0]?.count ?? 0);
+    const pitchCount = Number((pitches as Array<{ count?: number | string }>)[0]?.count ?? 0);
     if (pitchCount > 0) {
       return json(400, {
         error: 'Cannot delete singer',
@@ -173,10 +234,9 @@ export async function deleteSinger(req: Request, env: Env, id?: string): Promise
       });
     }
 
-    await fetchFromSaiCommons(`/api/users/${id}`, 'DELETE', undefined, env);
+    await fetchFromSaiCommons(`/v1/admin/users/${encodeURIComponent(id)}`, 'DELETE', undefined, env, req);
     return json(200, { success: true });
   } catch (error) {
-    console.error('Error deleting singer:', error);
-    return json(500, { error: 'Failed to delete singer' });
+    return errorResponse(error, 'Failed to delete singer');
   }
 }

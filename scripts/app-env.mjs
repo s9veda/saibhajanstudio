@@ -6,17 +6,25 @@ import { parseEnv } from 'node:util';
 
 const [file, ...commandLine] = process.argv.slice(2);
 let platform;
-if (commandLine[0] === '--platform') {
-  commandLine.shift();
-  platform = commandLine.shift();
-  if (!['web', 'ios', 'android'].includes(platform)) {
-    console.error('Platform must be web, ios, or android.');
-    process.exit(1);
+let requiredVars = [];
+while (commandLine.length) {
+  if (commandLine[0] === '--platform') {
+    commandLine.shift();
+    platform = commandLine.shift();
+    if (!['web', 'ios', 'android'].includes(platform)) {
+      console.error('Platform must be web, ios, or android.');
+      process.exit(1);
+    }
+  } else if (commandLine[0] === '--require') {
+    commandLine.shift();
+    requiredVars = (commandLine.shift() || '').split(',').map((name) => name.trim()).filter(Boolean);
+  } else {
+    break;
   }
 }
 const [command, ...args] = commandLine;
 if (!['.dev.vars', '.prod.vars'].includes(file) || !command) {
-  console.error('Usage: node scripts/app-env.mjs .dev.vars|.prod.vars [--platform web|ios|android] command [args...]');
+  console.error('Usage: node scripts/app-env.mjs .dev.vars|.prod.vars [--platform web|ios|android] [--require VAR1,VAR2] command [args...]');
   process.exit(1);
 }
 
@@ -41,13 +49,24 @@ if (platform) {
   }
 }
 const publicNames = [
+  'EXPO_PUBLIC_API_URL',
   'EXPO_PUBLIC_API_BASE_URL',
   'EXPO_PUBLIC_SAICOMMONS_API_URL',
   'EXPO_PUBLIC_SAICOMMONS_API_KEY',
   'EXPO_PUBLIC_ENABLE_REVIEW_LOGIN',
 ];
 const env = { ...process.env, EXPO_NO_DOTENV: '1' };
-for (const name of publicNames) env[name] = vars[name] ?? '';
+for (const name of publicNames) {
+  if (vars[name] !== undefined) env[name] = vars[name];
+}
+if (!env.EXPO_PUBLIC_API_URL && vars.EXPO_PUBLIC_API_BASE_URL) {
+  env.EXPO_PUBLIC_API_URL = vars.EXPO_PUBLIC_API_BASE_URL;
+}
+const missing = requiredVars.filter((name) => !env[name] || !String(env[name]).trim());
+if (missing.length) {
+  console.error(`Missing required environment variables for ${file}${platform ? ` (${platform})` : ''}: ${missing.join(', ')}`);
+  process.exit(1);
+}
 
 const result = spawnSync(command, args, { stdio: 'inherit', env });
 if (result.error) {

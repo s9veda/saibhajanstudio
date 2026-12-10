@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
-import { Alert, ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Pencil, Search, Trash2, UsersRound } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '../../components/AlphabetIndex';
+import { confirmAction, showAlert } from '../../lib/alerts';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
 import { singerNameColor } from '../../lib/singerColors';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTranslation } from '../../i18n';
 import {
   createSingerProfile,
   deleteSingerProfile,
@@ -21,10 +23,14 @@ import {
   updateSingerProfile,
 } from '../../lib/singers';
 import { AddFab } from '../../components/AddFab';
+import { CenterBadge } from '../../components/CenterBadge';
 import { SingerEditorModal } from '../../components/SingerEditorModal';
 
 export default function SingersScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [singers, setSingers] = useState<Singer[]>([]);
   const [pitches, setPitches] = useState<SingerSongPitch[]>([]);
   const [managementCenters, setManagementCenters] = useState<AccountCenter[]>([]);
@@ -46,13 +52,13 @@ export default function SingersScreen() {
       const [loadedSingers, loadedPitches, centers] = await Promise.all([
         fetchSingers(),
         fetchSingerSongPitches(),
-        user?.role === 'editor' ? fetchEditableCenters() : fetchAccountCenters(),
+        user?.role === 'editor' ? fetchEditableCenters(user.editorFor) : fetchAccountCenters(),
       ]);
       setSingers(loadedSingers);
       setPitches(loadedPitches);
       setManagementCenters(centers);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load singers.');
+      setError(cause instanceof Error ? cause.message : t('singers.unableToLoadBody'));
     } finally {
       setIsRefreshing(false);
     }
@@ -79,23 +85,27 @@ export default function SingersScreen() {
   }
 
   function confirmDeleteSinger(singer: Singer) {
-    Alert.alert('Delete singer?', `Delete ${singer.name}? Singers with pitch assignments cannot be deleted.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setMutatingSingerId(singer.id);
-          void deleteSingerProfile(singer.id)
-            .then(() => {
-              setSingers((current) => current.filter((item) => item.id !== singer.id));
-              setError(null);
-            })
-            .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Unable to delete singer.'))
-            .finally(() => setMutatingSingerId(null));
-        },
+    confirmAction({
+      title: t('singers.deleteConfirmTitle'),
+      message: t('singers.deleteConfirmBody', { name: singer.name }),
+      cancelLabel: t('common.cancel'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => {
+        setMutatingSingerId(singer.id);
+        void deleteSingerProfile(singer.id)
+          .then(() => {
+            setSingers((current) => current.filter((item) => item.id !== singer.id));
+            setError(null);
+          })
+          .catch((cause: unknown) => {
+            const message = cause instanceof Error ? cause.message : t('singers.unableToDelete');
+            setError(message);
+            showAlert(t('singers.unableToDelete'), message);
+          })
+          .finally(() => setMutatingSingerId(null));
       },
-    ]);
+    });
   }
 
   const userId = user?.id;
@@ -103,7 +113,7 @@ export default function SingersScreen() {
   useEffect(() => {
     if (!userId) return;
     let isActive = true;
-    const centersRequest = user?.role === 'editor' ? fetchEditableCenters() : fetchAccountCenters();
+    const centersRequest = user?.role === 'editor' ? fetchEditableCenters(user.editorFor) : fetchAccountCenters();
     void Promise.all([fetchSingers(), fetchSingerSongPitches(), centersRequest])
       .then(([loadedSingers, loadedPitches, centers]) => {
         if (!isActive) return;
@@ -113,7 +123,7 @@ export default function SingersScreen() {
         setError(null);
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load singers.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('singers.unableToLoadBody'));
       })
       .finally(() => {
         if (isActive) setLoadedForUser(userId);
@@ -121,7 +131,7 @@ export default function SingersScreen() {
     return () => {
       isActive = false;
     };
-  }, [userId, user?.role]);
+  }, [userId, user?.role, user?.editorFor]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visibleSingers = useMemo(() => {
@@ -138,7 +148,7 @@ export default function SingersScreen() {
       <View style={styles.screen}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.forest} />
-          <Text style={styles.loadingLabel}>Opening singer directory</Text>
+          <Text style={styles.loadingLabel}>{t('singers.openingDirectory')}</Text>
         </View>
       </View>
     );
@@ -153,19 +163,19 @@ export default function SingersScreen() {
 
   return (
     <View style={styles.screen}>
-      {canManageSingers ? <AddFab label="Add singer" onPress={openCreateSinger} /> : null}
+      {canManageSingers ? <AddFab label={t('singers.addSinger')} onPress={openCreateSinger} /> : null}
       <View style={styles.listScreen}>
         <View>
           <View style={styles.header}>
-            <Text style={styles.heading}>Singers</Text>
-            <Text style={styles.intro}>{formatCount(visibleSingers.length, singers.length)} voices, with their songs and pitches.</Text>
+            <Text style={styles.heading}>{t('singers.heading')}</Text>
+            <Text style={styles.intro}>{t('singers.intro', { count: formatCount(visibleSingers.length, singers.length) })}</Text>
           </View>
           <View style={styles.searchWrap}>
             <Search color={colors.muted} size={18} strokeWidth={1.8} />
             <TextInput
-              accessibilityLabel="Search singers"
+              accessibilityLabel={t('search.singers')}
               onChangeText={setQuery}
-              placeholder="Search singers"
+              placeholder={t('search.singers')}
               placeholderTextColor={colors.muted}
               returnKeyType="search"
               style={styles.searchInput}
@@ -185,34 +195,41 @@ export default function SingersScreen() {
           keyExtractor={(singer) => singer.id}
           renderItem={({ item }) => {
             const songCount = pitchCounts.get(item.id) || 0;
-            const centerNames = item.centerIds
-              .map((centerId) => managementCenters.find((center) => center.id === centerId)?.name)
-              .filter((name): name is string => Boolean(name));
+            const singerCenters = item.centerIds
+              .map((centerId) => managementCenters.find((center) => center.id === centerId))
+              .filter((center): center is AccountCenter => Boolean(center));
             const canManageSinger = isAdmin || (user?.role === 'editor' && item.centerIds.some((centerId) => user.editorFor.includes(centerId)));
+            const genderKey = item.gender ? `gender.${item.gender}` : '';
+            const localizedGender = item.gender ? (t(genderKey) !== genderKey ? t(genderKey) : item.gender) : null;
             return (
               <View style={styles.singerRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`View ${item.name}'s songs`}
+                  accessibilityLabel={t('singers.viewSongsFor', { name: item.name })}
                   onPress={() => router.push({ pathname: '/singers/[id]', params: { id: item.id } })}
                   style={({ pressed }) => [styles.singerMain, pressed && styles.rowPressed]}
                 >
                   <View style={styles.singerCopy}>
                     <Text numberOfLines={1} style={[styles.singerName, { color: singerNameColor(item.gender) }]}>{item.name}</Text>
-                    <Text numberOfLines={2} style={styles.singerMeta}>
-                      {[`${songCount} ${songCount === 1 ? 'song' : 'songs'}`, item.gender, centerNames.join(', ') || null].filter(Boolean).join('  ·  ')}
-                    </Text>
+                    <View style={styles.singerMetaRow}>
+                      <Text numberOfLines={1} style={styles.singerMeta}>
+                        {[t(songCount === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: songCount }), localizedGender].filter(Boolean).join('  ·  ')}
+                      </Text>
+                      {singerCenters.map((center) => (
+                        <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+                      ))}
+                    </View>
                   </View>
                 </Pressable>
                 {canManageSinger ? (
                   <View style={styles.rowActions}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} onPress={() => openEditSinger(item)} style={styles.rowAction}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editNamed', { name: item.name })} onPress={() => openEditSinger(item)} style={styles.rowAction}>
                       <Pencil color={colors.forest} size={16} />
-                      <Text style={styles.actionHint}>Edit</Text>
+                      <Text style={styles.actionHint}>{t('common.edit')}</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${item.name}`} onPress={() => confirmDeleteSinger(item)} disabled={mutatingSingerId === item.id} style={styles.rowAction}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('songs.deleteNamed', { name: item.name })} onPress={() => confirmDeleteSinger(item)} disabled={mutatingSingerId === item.id} style={styles.rowAction}>
                       {mutatingSingerId === item.id ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-                      <Text style={styles.deleteHint}>Delete</Text>
+                      <Text style={styles.deleteHint}>{t('common.delete')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -222,7 +239,7 @@ export default function SingersScreen() {
           ListEmptyComponent={
             <View style={styles.emptyState}>
               {isRefreshing ? <ActivityIndicator color={colors.forest} /> : <UsersRound color={colors.saffron} size={24} />}
-              <Text style={styles.emptyTitle}>{error ? 'Unable to load singers' : isRefreshing ? 'Loading singers' : 'No singers found'}</Text>
+              <Text style={styles.emptyTitle}>{error ? t('singers.unableToLoad') : isRefreshing ? t('singers.loadingSingers') : t('singers.noSingersFound')}</Text>
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
           }
@@ -271,9 +288,10 @@ const styles = StyleSheet.create({
   actionHint: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   deleteHint: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   rowPressed: { opacity: 0.72 },
-  singerCopy: { flex: 1, marginRight: 8 },
+  singerCopy: { flex: 1, marginRight: 8, paddingVertical: 6 },
   singerName: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: 2 },
   singerMeta: { color: colors.muted, fontSize: 10 },
+  singerMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
   separator: { height: 1, backgroundColor: colors.line },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
   emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 12 },

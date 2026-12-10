@@ -1,3 +1,5 @@
+import { getToken, loadToken, setToken } from '@saicommons/drawer';
+import { SAICOMMONS_API_KEY, saicommonsApi, setSaiCommonsToken, type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
 import { apiBaseUrl } from './songs';
 
 export type SingerRole = 'viewer' | 'editor' | 'admin';
@@ -90,14 +92,39 @@ function normalizeSingerUser(value: unknown, roleOverride?: unknown): SingerUser
   };
 }
 
+export function toSingerUser(user: SaiCommonsUser): SingerUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email || '',
+    role: user.role,
+    centerIds: user.associated_centers || [],
+    editorFor: user.editor_for || [],
+  };
+}
+
+function toAccountCenter(center: SaiCommonsCenter): AccountCenter {
+  return {
+    id: center.id,
+    name: center.name,
+    badgeTextColor: center.badge_text_color,
+    editorIds: center.editor_ids ?? [],
+    singerCount: center.member_count,
+  };
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken() ?? (await loadToken());
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(SAICOMMONS_API_KEY ? { 'X-API-Key': SAICOMMONS_API_KEY } : {}),
+    ...(init.headers as Record<string, string> | undefined),
+  };
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...init.headers,
-    },
+    headers,
   });
   const payload: unknown = await response.json().catch(() => null);
 
@@ -141,30 +168,6 @@ function normalizeSinger(value: unknown): Singer {
   };
 }
 
-function normalizeCenter(value: unknown): AccountCenter {
-  const row = asRecord(value);
-  const rawId = row.id ?? row.ID;
-  const id = typeof rawId === 'number' ? rawId : Number(rawId);
-  const name = row.name ?? row.NAME;
-  const badgeTextColor = row.badgeTextColor ?? row.badge_text_color ?? row.BADGE_TEXT_COLOR;
-  const editorIds = row.editorIds ?? row.editor_ids ?? row.EDITOR_IDS;
-  const singerCount = row.singerCount ?? row.singer_count ?? row.SINGER_COUNT;
-  if (!Number.isFinite(id) || typeof name !== 'string') return { id: Number.NaN, name: '' };
-  return {
-    id,
-    name,
-    badgeTextColor: typeof badgeTextColor === 'string' ? badgeTextColor : undefined,
-    editorIds: Array.isArray(editorIds) ? editorIds.filter((userId): userId is string => typeof userId === 'string') : [],
-    singerCount: singerCount == null ? undefined : Number(singerCount),
-  };
-}
-
-async function fetchCentersFrom(path: string): Promise<AccountCenter[]> {
-  const result = await request<unknown>(path);
-  if (!Array.isArray(result)) throw new Error('The centers service returned an unexpected response.');
-  return result.map(normalizeCenter).filter((center) => Number.isFinite(center.id));
-}
-
 function normalizePitch(value: unknown): SingerSongPitch {
   const row = asRecord(value);
   const singerId = row.singerId ?? row.singer_id ?? row.SINGER_ID;
@@ -191,10 +194,11 @@ function normalizePitch(value: unknown): SingerSongPitch {
 }
 
 export async function getSingerSession(): Promise<SessionResponse> {
-  const value = await request<unknown>('/auth/session');
-  const result = asRecord(value);
-  if (result.authenticated !== true || !result.user) return { authenticated: false };
-  return { authenticated: true, user: normalizeSingerUser(result.user) };
+  const token = getToken() ?? (await loadToken());
+  if (!token) return { authenticated: false };
+  setSaiCommonsToken(token);
+  const { user } = await saicommonsApi.session();
+  return { authenticated: true, user: toSingerUser(user) };
 }
 
 export async function requestSingerLoginCode(email: string): Promise<void> {
@@ -242,27 +246,43 @@ export async function submitFeedback(input: { feedback: string; email?: string; 
 }
 
 export async function logoutSingerSession(): Promise<void> {
-  await request('/auth/logout', { method: 'POST' });
+  await setToken(null);
+  setSaiCommonsToken(null);
 }
 
 export async function fetchAccountCenters(): Promise<AccountCenter[]> {
-  return fetchCentersFrom('/centers');
+  const centers = await saicommonsApi.centers();
+  return centers.map(toAccountCenter);
 }
 
-export async function fetchEditableCenters(): Promise<AccountCenter[]> {
-  return fetchCentersFrom('/centers/editable');
+export async function fetchEditableCenters(editorFor?: number[]): Promise<AccountCenter[]> {
+  const [centers, allowedIds] = await Promise.all([
+    fetchAccountCenters(),
+    editorFor ? Promise.resolve(editorFor) : saicommonsApi.session().then((result) => result.user.editor_for),
+  ]);
+  return centers.filter((center) => allowedIds.includes(center.id));
 }
 
 export async function createAccountCenter(input: CenterInput): Promise<AccountCenter> {
-  return normalizeCenter(await request<unknown>('/centers', { method: 'POST', body: JSON.stringify(input) }));
+  const center = await saicommonsApi.createCenter({
+    name: input.name,
+    badge_text_color: input.badgeTextColor,
+    editor_ids: input.editorIds,
+  });
+  return toAccountCenter(center);
 }
 
 export async function updateAccountCenter(centerId: number, input: CenterInput): Promise<AccountCenter> {
-  return normalizeCenter(await request<unknown>(`/centers/${centerId}`, { method: 'PUT', body: JSON.stringify(input) }));
+  const center = await saicommonsApi.updateCenter(centerId, {
+    name: input.name,
+    badge_text_color: input.badgeTextColor,
+    editor_ids: input.editorIds,
+  });
+  return toAccountCenter(center);
 }
 
 export async function deleteAccountCenter(centerId: number): Promise<void> {
-  await request(`/centers/${centerId}`, { method: 'DELETE' });
+  await saicommonsApi.deleteCenter(centerId);
 }
 
 export async function fetchSingers(): Promise<Singer[]> {

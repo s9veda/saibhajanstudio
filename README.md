@@ -95,7 +95,7 @@ npm test
 - For native release builds, use EAS Build. Changes to native config plugins require a new native build.
 - The app is configured with Expo Router for navigation
 - Background audio playback is enabled
-- Deep linking is configured for `saisongs.org`
+- Deep linking is configured for `saibhajanstudio.s9veda.org`
 
 ## For Developers
 

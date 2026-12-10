@@ -12,8 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useTranslation } from '../i18n';
 import type { Singer, SingerUser, AccountCenter, SingerInput } from '../lib/singers';
 import { colors } from '../lib/theme';
+import { CenterBadge } from './CenterBadge';
 
 interface SingerEditorModalProps {
   singer: Singer | null;
@@ -26,6 +28,7 @@ interface SingerEditorModalProps {
 const GENDERS = ['Male', 'Female', 'Boy', 'Girl', 'Other'] as const;
 
 export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: SingerEditorModalProps) {
+  const { t } = useTranslation();
   const isAdmin = user.role === 'admin';
   const allowedCenterIds = centers.map((center) => center.id);
   const fixedCenterIds = !isAdmin
@@ -44,15 +47,15 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
     const trimmedName = name.trim();
     const centerIds = [...new Set([...fixedCenterIds, ...selectedCenterIds])];
     if (!trimmedName) {
-      setError('Singer name is required.');
+      setError(t('singers.nameRequired'));
       return;
     }
     if (!gender) {
-      setError('Select a gender.');
+      setError(t('singers.genderRequired'));
       return;
     }
     if (centerIds.length === 0) {
-      setError('Select at least one center.');
+      setError(t('singers.centerRequired'));
       return;
     }
     setError(null);
@@ -60,7 +63,7 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
     try {
       await onSubmit({ name: trimmedName, gender, email: email.trim() || undefined, centerIds });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to save singer.');
+      setError(cause instanceof Error ? cause.message : t('singers.unableToSave'));
     } finally {
       setIsSaving(false);
     }
@@ -75,56 +78,67 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent visible>
       <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close singer form" onPress={onClose} style={styles.scrim} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('singers.closeForm')} onPress={onClose} style={styles.scrim} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>{singer ? 'Edit singer' : 'Add singer'}</Text>
+              <Text style={styles.title}>{singer ? t('singers.editSinger') : t('singers.addSinger')}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.closeButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} style={styles.closeButton}>
               <X color={colors.ink} size={19} />
             </Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.fieldLabel}>NAME</Text>
-            <TextInput accessibilityLabel="Singer name" onChangeText={setName} placeholder="Singer name" placeholderTextColor={colors.muted} style={styles.input} value={name} />
-            <Text style={styles.fieldLabel}>GENDER</Text>
+            <Text style={styles.fieldLabel}>{t('singers.nameLabel')}</Text>
+            <TextInput accessibilityLabel={t('singers.singerNamePlaceholder')} onChangeText={setName} placeholder={t('singers.singerNamePlaceholder')} placeholderTextColor={colors.muted} style={styles.input} value={name} />
+            <Text style={styles.fieldLabel}>{t('singers.genderLabel')}</Text>
             <View style={styles.genderOptions}>
               {GENDERS.map((option) => {
                 const selected = gender === option;
                 return (
                   <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setGender(option)} style={[styles.genderOption, selected && styles.genderOptionSelected]}>
-                    <Text style={[styles.genderLabel, selected && styles.genderLabelSelected]}>{option}</Text>
+                    <Text style={[styles.genderLabel, selected && styles.genderLabelSelected]}>{t(`gender.${option}`)}</Text>
                   </Pressable>
                 );
               })}
             </View>
-            <Text style={styles.fieldLabel}>EMAIL (OPTIONAL)</Text>
-            <TextInput accessibilityLabel="Singer email" autoCapitalize="none" keyboardType="email-address" onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor={colors.muted} style={styles.input} value={email} />
-            <Text style={styles.fieldLabel}>CENTERS</Text>
+            <Text style={styles.fieldLabel}>{t('singers.emailOptionalLabel')}</Text>
+            <TextInput accessibilityLabel={t('singers.singerEmailLabel')} autoCapitalize="none" keyboardType="email-address" onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor={colors.muted} style={styles.input} value={email} />
+            <Text style={styles.fieldLabel}>{t('singers.centersLabel')}</Text>
             {fixedCenterIds.length ? (
               <View style={styles.fixedCenters}>
-                <Text style={styles.fixedCenterLabel}>Other existing centers are preserved:</Text>
-                {fixedCenterIds.map((centerId) => (
-                  <Text key={centerId} style={styles.fixedCenterName}>{centers.find((center) => center.id === centerId)?.name || `Center ${centerId}`}</Text>
-                ))}
+                <Text style={styles.fixedCenterLabel}>{t('singers.preservedCenters')}</Text>
+                <View style={styles.fixedCenterList}>
+                  {fixedCenterIds.map((centerId) => {
+                    const matched = centers.find((center) => center.id === centerId);
+                    return (
+                      <CenterBadge
+                        key={centerId}
+                        name={matched?.name || t('singers.centerFallback', { id: centerId })}
+                        color={matched?.badgeTextColor}
+                      />
+                    );
+                  })}
+                </View>
               </View>
             ) : null}
             {centers.map((center) => {
               const selected = selectedCenterIds.includes(center.id);
               return (
                 <Pressable key={center.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleCenter(center.id)} style={styles.centerOption}>
-                  <Text numberOfLines={1} style={styles.centerName}>{center.name}</Text>
+                  <View style={styles.centerNameWrap}>
+                    <CenterBadge name={center.name} color={center.badgeTextColor} />
+                  </View>
                   <View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Check color={colors.white} size={13} /> : null}</View>
                 </Pressable>
               );
             })}
-            {centers.length === 0 ? <Text style={styles.emptyCenters}>No centers are available for your account.</Text> : null}
+            {centers.length === 0 ? <Text style={styles.emptyCenters}>{t('singers.noCentersAvailable')}</Text> : null}
             {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
             <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void submit()} style={[styles.saveButton, isSaving && styles.disabledButton]}>
               {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : null}
-              <Text style={styles.saveLabel}>{isSaving ? 'Saving…' : singer ? 'Save changes' : 'Add singer'}</Text>
+              <Text style={styles.saveLabel}>{isSaving ? t('common.saving') : singer ? t('common.saveChanges') : t('singers.addSinger')}</Text>
             </Pressable>
           </ScrollView>
         </View>
@@ -151,9 +165,9 @@ const styles = StyleSheet.create({
   genderLabelSelected: { color: colors.forest, fontWeight: '700' },
   fixedCenters: { padding: 10, marginBottom: 6, borderRadius: 7, backgroundColor: '#EDEAE2' },
   fixedCenterLabel: { color: colors.muted, fontSize: 10, marginBottom: 4 },
-  fixedCenterName: { color: colors.ink, fontSize: 12, lineHeight: 18 },
+  fixedCenterList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   centerOption: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
-  centerName: { flex: 1, color: colors.ink, fontSize: 13 },
+  centerNameWrap: { flex: 1, alignItems: 'flex-start' },
   checkbox: { width: 20, height: 20, borderWidth: 1, borderColor: colors.muted, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
   checkboxSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
   emptyCenters: { color: colors.muted, fontSize: 12, paddingVertical: 12 },

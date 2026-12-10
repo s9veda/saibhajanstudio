@@ -6,15 +6,17 @@ if (!['ios', 'android'].includes(platform) || process.argv.length !== 3) {
   console.error('Usage: node scripts/upload-native-config.mjs ios|android');
   process.exit(1);
 }
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
 const config = JSON.stringify({
-  EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL ?? '',
+  EXPO_PUBLIC_API_URL: apiUrl,
+  EXPO_PUBLIC_API_BASE_URL: apiUrl,
   EXPO_PUBLIC_SAICOMMONS_API_URL: process.env.EXPO_PUBLIC_SAICOMMONS_API_URL ?? '',
   EXPO_PUBLIC_SAICOMMONS_API_KEY: process.env.EXPO_PUBLIC_SAICOMMONS_API_KEY ?? '',
   EXPO_PUBLIC_ENABLE_REVIEW_LOGIN: process.env.EXPO_PUBLIC_ENABLE_REVIEW_LOGIN ?? '',
 });
 const result = spawnSync('npx', [
   'eas-cli@latest', 'env:set', '--environment', 'production', '--scope', 'project',
-  '--name', `SAIMANTRAJAPAM_${platform.toUpperCase()}_APP_CONFIG`, '--value', config,
+  '--name', `SAIBHAJANSTUDIO_${platform.toUpperCase()}_APP_CONFIG`, '--value', config,
   '--visibility', 'secret', '--non-interactive',
 ], { cwd: fileURLToPath(new URL('../src/', import.meta.url)), stdio: 'inherit' });
 if (result.error) {

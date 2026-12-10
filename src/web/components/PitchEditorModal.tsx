@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useTranslation } from '../i18n';
 import { PITCH_OPTIONS, pitchOptionLabel } from '../lib/pitch';
 import type { Singer, SingerSongPitch, SingerUser } from '../lib/singers';
 import type { Song } from '../lib/songs';
@@ -34,6 +35,7 @@ interface PitchEditorModalProps {
 type PickerMode = 'song' | 'singer' | 'pitch' | null;
 
 export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, existingPitches, onClose, onSubmit }: PitchEditorModalProps) {
+  const { t } = useTranslation();
   const [songId, setSongId] = useState(pitch?.songId || '');
   const [singerId, setSingerId] = useState(pitch?.singerId || (scope === 'mine' ? user.id : ''));
   const [pitchValue, setPitchValue] = useState(pitch?.pitch || '');
@@ -55,11 +57,11 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
 
   async function submit() {
     if (!songId || !singerId || !pitchValue) {
-      setError('Select a song and pitch before saving.');
+      setError(t('pitches.selectSongAndPitchError'));
       return;
     }
     if (matchingExistingPitch && !isEditing) {
-      setError('This singer already has a pitch for this song. Edit the existing pitch to change it.');
+      setError(t('pitches.duplicatePitchError'));
       return;
     }
     setError(null);
@@ -67,7 +69,7 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
     try {
       await onSubmit({ songId, singerId, pitch: pitchValue }, pitch?.id || updateExistingPitchId || undefined);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to save this pitch.');
+      setError(cause instanceof Error ? cause.message : t('pitches.unableToSave'));
     } finally {
       setIsSubmitting(false);
     }
@@ -78,6 +80,16 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
     setPickerMode(mode);
   }
 
+  const pickerTitle = pickerMode === 'song'
+    ? t('pitches.selectSongTitle')
+    : pickerMode === 'singer'
+      ? t('pitches.selectSingerTitle')
+      : pickerMode === 'pitch'
+        ? t('pitches.selectPitchTitle')
+        : isEditing
+          ? t('pitches.updatePitch')
+          : t('pitches.addPitch');
+
   return (
     <Modal
       animationType="slide"
@@ -87,14 +99,14 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
       visible={visible}
     >
       <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close pitch editor" onPress={onClose} style={styles.scrim} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('pitches.closeEditor')} onPress={onClose} style={styles.scrim} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>{pickerMode ? `Select ${pickerMode}` : isEditing ? 'Update pitch' : 'Add pitch'}</Text>
+              <Text style={styles.title}>{pickerTitle}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={pickerMode ? 'Back to pitch form' : 'Close'} onPress={() => pickerMode ? setPickerMode(null) : onClose()} style={styles.closeButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={pickerMode ? t('pitches.backToForm') : t('common.close')} onPress={() => pickerMode ? setPickerMode(null) : onClose()} style={styles.closeButton}>
               <X color={colors.ink} size={19} />
             </Pressable>
           </View>
@@ -105,10 +117,10 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
                 <View style={styles.searchBox}>
                   <Search color={colors.muted} size={17} />
                   <TextInput
-                    accessibilityLabel={`Search ${pickerMode}s`}
+                    accessibilityLabel={pickerMode === 'song' ? t('search.songs') : t('search.singers')}
                     autoFocus
                     onChangeText={setPickerSearch}
-                    placeholder={pickerMode === 'song' ? 'Search songs' : 'Search singers'}
+                    placeholder={pickerMode === 'song' ? t('search.songs') : t('search.singers')}
                     placeholderTextColor={colors.muted}
                     style={styles.searchInput}
                     value={pickerSearch}
@@ -121,7 +133,7 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
                 keyExtractor={(item) => typeof item === 'string' ? item : item.id}
                 contentContainerStyle={styles.optionsList}
                 ItemSeparatorComponent={() => <View style={styles.separator} />}
-                ListEmptyComponent={<Text style={styles.emptyResults}>No matches.</Text>}
+                ListEmptyComponent={<Text style={styles.emptyResults}>{t('common.noMatches')}</Text>}
                 renderItem={({ item }) => {
                   const label = typeof item === 'string' ? pitchOptionLabel(item) : item.name;
                   const selected = pickerMode === 'song'
@@ -155,41 +167,41 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
             </>
           ) : (
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              <Text style={styles.fieldLabel}>SONG</Text>
+              <Text style={styles.fieldLabel}>{t('pitches.songLabel')}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={isEditing ? `Song ${selectedSong?.name || pitch?.songName}, not editable` : `Select song${selectedSong ? `, ${selectedSong.name}` : ''}`}
+                accessibilityLabel={isEditing ? t('pitches.songNotEditable', { name: selectedSong?.name || pitch?.songName || '' }) : `${t('pitches.selectSongTitle')}${selectedSong ? `, ${selectedSong.name}` : ''}`}
                 accessibilityState={{ disabled: isEditing }}
                 disabled={isEditing}
                 onPress={() => openPicker('song')}
                 style={[styles.fieldButton, isEditing && styles.disabledField]}
               >
-                <Text numberOfLines={2} style={[styles.fieldValue, !selectedSong && styles.placeholder]}>{selectedSong?.name || pitch?.songName || 'Choose a song'}</Text>
+                <Text numberOfLines={2} style={[styles.fieldValue, !selectedSong && styles.placeholder]}>{selectedSong?.name || pitch?.songName || t('pitches.chooseSong')}</Text>
                 {!isEditing ? <ChevronDown color={colors.muted} size={17} /> : null}
               </Pressable>
 
-              <Text style={styles.fieldLabel}>SINGER</Text>
+              <Text style={styles.fieldLabel}>{t('pitches.singerLabel')}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={scope === 'all' && !isEditing ? `Select singer${selectedSinger ? `, ${selectedSinger.name}` : ''}` : `Singer ${singerLabel || pitch?.singerName}, not editable`}
+                accessibilityLabel={scope === 'all' && !isEditing ? `${t('pitches.selectSingerTitle')}${selectedSinger ? `, ${selectedSinger.name}` : ''}` : t('pitches.singerNotEditable', { name: singerLabel || pitch?.singerName || '' })}
                 accessibilityState={{ disabled: scope === 'mine' || isEditing }}
                 disabled={scope === 'mine' || isEditing}
                 onPress={() => openPicker('singer')}
                 style={[styles.fieldButton, (scope === 'mine' || isEditing) && styles.disabledField]}
               >
-                <Text numberOfLines={2} style={[styles.fieldValue, !singerLabel && !pitch?.singerName && styles.placeholder, { color: singerNameColor(selectedSinger?.gender) }]}>{singerLabel || pitch?.singerName || 'Choose a singer'}</Text>
+                <Text numberOfLines={2} style={[styles.fieldValue, !singerLabel && !pitch?.singerName && styles.placeholder, { color: singerNameColor(selectedSinger?.gender) }]}>{singerLabel || pitch?.singerName || t('pitches.chooseSinger')}</Text>
                 {scope === 'all' && !isEditing ? <ChevronDown color={colors.muted} size={17} /> : null}
               </Pressable>
-              {scope === 'mine' && !isEditing ? <Text style={styles.helperText}>This pitch will be saved under your singer profile.</Text> : null}
+              {scope === 'mine' && !isEditing ? <Text style={styles.helperText}>{t('pitches.savedUnderYourProfile')}</Text> : null}
 
               {matchingExistingPitch && !isEditing ? (
                 <View style={styles.existingPitchNotice}>
                   <Text style={styles.existingPitchText}>
-                    This assignment already exists at {pitchOptionLabel(matchingExistingPitch.pitch)}.
+                    {t('pitches.existingAssignment', { pitch: pitchOptionLabel(matchingExistingPitch.pitch) })}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Edit existing pitch"
+                    accessibilityLabel={t('pitches.editExistingPitch')}
                     disabled={!matchingExistingPitch.id}
                     onPress={() => {
                       setPitchValue(matchingExistingPitch.pitch);
@@ -197,23 +209,23 @@ export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, 
                     }}
                     style={[styles.existingPitchAction, !matchingExistingPitch.id && styles.disabledSubmit]}
                   >
-                    <Text style={styles.existingPitchActionLabel}>Edit existing pitch</Text>
+                    <Text style={styles.existingPitchActionLabel}>{t('pitches.editExistingPitch')}</Text>
                   </Pressable>
                 </View>
               ) : null}
 
-              {updateExistingPitchId ? <Text style={styles.helperText}>Updating the existing assignment. Song and singer are locked.</Text> : null}
+              {updateExistingPitchId ? <Text style={styles.helperText}>{t('pitches.updatingExistingHelper')}</Text> : null}
 
-              <Text style={styles.fieldLabel}>PITCH</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Select pitch${pitchValue ? `, ${pitchOptionLabel(pitchValue)}` : ''}`} onPress={() => openPicker('pitch')} style={styles.fieldButton}>
-                <Text style={[styles.fieldValue, !pitchValue && styles.placeholder]}>{pitchValue ? pitchOptionLabel(pitchValue) : 'Choose a pitch'}</Text>
+              <Text style={styles.fieldLabel}>{t('pitches.pitchLabel')}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${t('pitches.selectPitchTitle')}${pitchValue ? `, ${pitchOptionLabel(pitchValue)}` : ''}`} onPress={() => openPicker('pitch')} style={styles.fieldButton}>
+                <Text style={[styles.fieldValue, !pitchValue && styles.placeholder]}>{pitchValue ? pitchOptionLabel(pitchValue) : t('pitches.choosePitch')}</Text>
                 <ChevronDown color={colors.muted} size={17} />
               </Pressable>
 
               {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void submit()} style={[styles.submitButton, isSubmitting && styles.disabledSubmit]}>
                 {isSubmitting ? <ActivityIndicator color={colors.white} size="small" /> : null}
-                <Text style={styles.submitLabel}>{isSubmitting ? 'Saving…' : isEditing ? 'Update pitch' : 'Add pitch'}</Text>
+                <Text style={styles.submitLabel}>{isSubmitting ? t('common.saving') : isEditing ? t('pitches.updatePitch') : t('pitches.addPitch')}</Text>
               </Pressable>
             </ScrollView>
           )}

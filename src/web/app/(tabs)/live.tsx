@@ -2,13 +2,11 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Play, Save, Share2, Trash2, X } from 'lucide-react-native';
 import {
-  Alert,
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Modal,
   Pressable,
-  Share,
   Platform,
   StyleSheet,
   Text,
@@ -18,14 +16,18 @@ import {
 import { SearchBar } from '../../components/SearchBar';
 import { useAuth } from '../../contexts/AuthContext';
 import { liveSessionItemKey, useLiveSession } from '../../contexts/LiveSessionContext';
+import { useTranslation } from '../../i18n';
+import { confirmAction, showAlert } from '../../lib/alerts';
 import { savePresentationSession } from '../../lib/presentation';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
+import { shareContent } from '../../lib/shareSong';
 import { formatCount } from '../../lib/count';
 import { singerNameColor } from '../../lib/singerColors';
 
 export default function LiveScreen() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { items, isLoading, moveSong, moveSongTo, removeItem, clearSession } = useLiveSession();
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [sessionName, setSessionName] = useState('');
@@ -46,7 +48,7 @@ export default function LiveScreen() {
     try {
       await action();
     } catch (cause) {
-      Alert.alert('Unable to update Live queue', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('errors.updateLiveFailed'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
     } finally {
       setPendingItemAction(null);
     }
@@ -57,7 +59,7 @@ export default function LiveScreen() {
     try {
       await clearSession();
     } catch (cause) {
-      Alert.alert('Unable to clear Live queue', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('live.unableToClear'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
     } finally {
       setIsClearing(false);
     }
@@ -65,7 +67,7 @@ export default function LiveScreen() {
 
   async function saveSession() {
     if (!sessionName.trim()) {
-      setSaveError('Enter a name for this session.');
+      setSaveError(t('live.enterSessionNameError'));
       return;
     }
     setIsSaving(true);
@@ -75,7 +77,7 @@ export default function LiveScreen() {
       setSessionName('');
       setShowSaveModal(false);
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : 'Unable to save this session.');
+      setSaveError(cause instanceof Error ? cause.message : t('live.unableToSaveSession'));
     } finally {
       setIsSaving(false);
     }
@@ -86,33 +88,37 @@ export default function LiveScreen() {
       {items.length ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Share Live session"
-          onPress={() => void Share.share({ message: buildLiveShareMessage(items) })}
+          accessibilityLabel={t('live.shareSession')}
+          onPress={() => void shareContent({ message: buildLiveShareMessage(items, t), title: t('live.heading') }, t)}
           style={({ pressed }) => [styles.clearFab, styles.shareFab, pressed && styles.pressed]}
         >
           <Share2 color={colors.white} size={14} />
-          <Text style={styles.clearFabLabel}>Share</Text>
+          <Text style={styles.clearFabLabel}>{t('common.share')}</Text>
         </Pressable>
       ) : null}
       {items.length ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Clear Live session"
+          accessibilityLabel={t('live.clearSession')}
           disabled={isClearing}
           onPress={() => void clearLiveSession()}
           style={({ pressed }) => [styles.clearFab, pressed && styles.pressed]}
         >
           {isClearing ? <ActivityIndicator color={colors.white} size="small" /> : <Trash2 color={colors.white} size={14} />}
-          <Text style={styles.clearFabLabel}>{isClearing ? 'Wait' : 'Clear'}</Text>
+          <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
         </Pressable>
       ) : null}
       <View style={styles.header}>
-        <Text style={styles.heading}>Live</Text>
+        <Text style={styles.heading}>{t('live.heading')}</Text>
         <Text style={styles.intro}>
-          {items.length ? `${formatCount(visibleItems.length, items.length)} ${items.length === 1 ? 'song' : 'songs'} in your queue.` : 'Build a song queue, then present it from here.'}
+          {items.length
+            ? t(items.length === 1 ? 'live.introCountOne' : 'live.introCountMany', {
+              count: formatCount(visibleItems.length, items.length),
+            })
+            : t('live.introEmpty')}
         </Text>
       </View>
-      <SearchBar label="Search Live queue" value={query} onChangeText={setQuery} />
+      <SearchBar label={t('search.liveQueue')} value={query} onChangeText={setQuery} />
       <FlatList
         data={visibleItems}
         keyExtractor={liveSessionItemKey}
@@ -144,67 +150,73 @@ export default function LiveScreen() {
                       {partIndex ? ' · ' : ''}{part.value}
                     </Text>
                   ))
-                  : 'Sai bhajan'}
+                  : t('common.saiBhajan')}
               </Text>
             </View>
             <View style={styles.rowActions}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${item.songName} to top`}
+                accessibilityLabel={t('live.moveToTop', { name: item.songName })}
                 accessibilityState={{ disabled: index === 0 || pendingItemAction !== null }}
                 disabled={index === 0 || pendingItemAction !== null}
                 onPress={() => void runItemAction(topKey, () => moveSongTo(itemKey, 'top'))}
                 style={[styles.jumpButton, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
                 {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={colors.ink} size={17} />}
-                <Text style={styles.jumpActionLabel}>Top</Text>
+                <Text style={styles.jumpActionLabel}>{t('live.top')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${item.songName} up`}
+                accessibilityLabel={t('live.moveUp', { name: item.songName })}
                 accessibilityState={{ disabled: index === 0 || pendingItemAction !== null }}
                 disabled={index === 0 || pendingItemAction !== null}
                 onPress={() => void runItemAction(upKey, () => moveSong(itemKey, -1))}
                 style={[styles.iconButton, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
                 {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={colors.ink} size={17} />}
-                <Text style={styles.rowActionLabel}>Up</Text>
+                <Text style={styles.rowActionLabel}>{t('live.up')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${item.songName} down`}
+                accessibilityLabel={t('live.moveDown', { name: item.songName })}
                 accessibilityState={{ disabled: index === items.length - 1 || pendingItemAction !== null }}
                 disabled={index === items.length - 1 || pendingItemAction !== null}
                 onPress={() => void runItemAction(downKey, () => moveSong(itemKey, 1))}
                 style={[styles.iconButton, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
                 {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={colors.ink} size={17} />}
-                <Text style={styles.rowActionLabel}>Down</Text>
+                <Text style={styles.rowActionLabel}>{t('live.down')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${item.songName} to bottom`}
+                accessibilityLabel={t('live.moveToBottom', { name: item.songName })}
                 accessibilityState={{ disabled: index === items.length - 1 || pendingItemAction !== null }}
                 disabled={index === items.length - 1 || pendingItemAction !== null}
                 onPress={() => void runItemAction(bottomKey, () => moveSongTo(itemKey, 'bottom'))}
                 style={[styles.jumpButton, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
                 {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={colors.ink} size={17} />}
-                <Text style={styles.jumpActionLabel}>Bottom</Text>
+                <Text style={styles.jumpActionLabel}>{t('live.bottom')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove ${item.songName}${item.singerName ? ` for ${item.singerName}` : ''} from Live`}
+                accessibilityLabel={item.singerName
+                  ? t('pitches.removeForSingerFromLive', { song: item.songName, singer: item.singerName })
+                  : t('songs.removeNamedFromLive', { name: item.songName })}
                 accessibilityState={{ disabled: pendingItemAction !== null }}
                 disabled={pendingItemAction !== null}
-                onPress={() => Alert.alert('Remove song?', `Remove ${item.songName} from your Live queue?`, [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Remove', style: 'destructive', onPress: () => void runItemAction(removeKey, () => removeItem(itemKey)) },
-                ])}
+                onPress={() => confirmAction({
+                  title: t('live.removeSongTitle'),
+                  message: t('live.removeSongBody', { name: item.songName }),
+                  cancelLabel: t('common.cancel'),
+                  confirmLabel: t('common.remove'),
+                  destructive: true,
+                  onConfirm: () => runItemAction(removeKey, () => removeItem(itemKey)),
+                })}
                 style={styles.removeButton}
               >
                 {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-                <Text numberOfLines={1} style={styles.deleteActionLabel}>Remove</Text>
+                <Text numberOfLines={1} style={styles.deleteActionLabel}>{t('common.remove')}</Text>
               </Pressable>
             </View>
             </View>
@@ -212,10 +224,10 @@ export default function LiveScreen() {
         }}
         ListEmptyComponent={(
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>{isLoading ? 'Loading your queue' : 'Your Live queue is empty'}</Text>
-            <Text style={styles.emptyBody}>Add songs from Songs to build the next session.</Text>
+            <Text style={styles.emptyTitle}>{isLoading ? t('live.loadingQueue') : t('live.emptyQueueTitle')}</Text>
+            <Text style={styles.emptyBody}>{t('live.emptyQueueBody')}</Text>
             <Pressable accessibilityRole="button" onPress={() => router.navigate('/')} style={styles.browseButton}>
-              <Text style={styles.browseLabel}>Browse songs</Text>
+              <Text style={styles.browseLabel}>{t('live.browseSongs')}</Text>
             </Pressable>
           </View>
         )}
@@ -226,7 +238,7 @@ export default function LiveScreen() {
           {canSaveSession ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save Live session"
+              accessibilityLabel={t('live.saveSessionLabel')}
               disabled={!items.length}
               onPress={() => {
                 setSaveError(null);
@@ -235,21 +247,21 @@ export default function LiveScreen() {
               style={[styles.saveButton, !items.length && styles.presentButtonDisabled]}
             >
               <Save color={colors.white} size={14} />
-              <Text style={styles.saveLabel}>Save</Text>
+              <Text style={styles.saveLabel}>{t('common.save')}</Text>
             </Pressable>
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Present Live session with ${items.length} songs`}
+            accessibilityLabel={t('live.presentWithCount', { count: items.length })}
             disabled={!items.length}
             onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'live' } })}
             style={[styles.presentButton, !canSaveSession && styles.presentButtonFull, !items.length && styles.presentButtonDisabled]}
           >
             <Play color={colors.white} fill={colors.white} size={14} />
-            <Text style={styles.presentLabel}>Present {items.length ? `(${items.length})` : ''}</Text>
+            <Text style={styles.presentLabel}>{t('common.present')} {items.length ? `(${items.length})` : ''}</Text>
           </Pressable>
         </View>
-        {!canSaveSession ? <Text style={styles.accessHint}>Editor access is required to save sessions.</Text> : null}
+        {!canSaveSession ? <Text style={styles.accessHint}>{t('live.editorRequiredHint')}</Text> : null}
       </View>
       <Modal
         animationType="slide"
@@ -259,7 +271,7 @@ export default function LiveScreen() {
         visible={showSaveModal}
       >
         <View style={styles.modalBackdrop}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close save session dialog" onPress={() => setShowSaveModal(false)} style={styles.modalScrim} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('live.closeSaveDialog')} onPress={() => setShowSaveModal(false)} style={styles.modalScrim} />
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             keyboardVerticalOffset={0}
@@ -268,19 +280,19 @@ export default function LiveScreen() {
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>Save to Presentations</Text>
+                <Text style={styles.modalTitle}>{t('live.saveToPresentations')}</Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowSaveModal(false)} style={styles.closeButton}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setShowSaveModal(false)} style={styles.closeButton}>
                 <X color={colors.ink} size={19} />
               </Pressable>
             </View>
             <TextInput
-              accessibilityLabel="Session name"
+              accessibilityLabel={t('live.sessionName')}
               autoCapitalize="sentences"
               autoFocus
               onChangeText={setSessionName}
               onSubmitEditing={() => void saveSession()}
-              placeholder="Session name"
+              placeholder={t('live.sessionName')}
               placeholderTextColor={colors.muted}
               returnKeyType="done"
               style={styles.nameInput}
@@ -294,7 +306,7 @@ export default function LiveScreen() {
               style={[styles.confirmSaveButton, isSaving && styles.presentButtonDisabled]}
             >
               {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Save color={colors.white} size={17} />}
-              <Text style={styles.presentLabel}>{isSaving ? 'Saving…' : 'Save session'}</Text>
+              <Text style={styles.presentLabel}>{isSaving ? t('common.saving') : t('live.saveSessionButton')}</Text>
             </Pressable>
           </View>
           </KeyboardAvoidingView>

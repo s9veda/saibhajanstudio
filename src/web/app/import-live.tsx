@@ -1,13 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { liveSessionItemKey, useLiveSession } from '../contexts/LiveSessionContext';
+import { useTranslation } from '../i18n';
+import { showAlert } from '../lib/alerts';
 import { parseLiveShare } from '../lib/liveShare';
 import { colors } from '../lib/theme';
 
 export default function ImportLiveScreen() {
   const { q } = useLocalSearchParams<{ q?: string }>();
   const { items: currentItems, replaceItems } = useLiveSession();
+  const { t } = useTranslation();
   const incoming = useMemo(() => parseLiveShare(q), [q]);
   const [isWorking, setIsWorking] = useState(false);
 
@@ -22,24 +25,26 @@ export default function ImportLiveScreen() {
       }
       router.replace('/live');
     } catch (cause) {
-      Alert.alert('Unable to load Live session', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('live.unableToLoadSession'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
       setIsWorking(false);
     }
   }
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.title}>Shared Live session</Text>
+      <Text style={styles.title}>{t('live.sharedTitle')}</Text>
       {incoming.length === 0 ? (
         <>
-          <Text style={styles.body}>This link doesn’t contain any songs.</Text>
+          <Text style={styles.body}>{t('live.emptyLinkBody')}</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace('/live')} style={styles.secondary}>
-            <Text style={styles.secondaryLabel}>Go to Live</Text>
+            <Text style={styles.secondaryLabel}>{t('live.goToLive')}</Text>
           </Pressable>
         </>
       ) : (
         <>
-          <Text style={styles.body}>{incoming.length} {incoming.length === 1 ? 'song' : 'songs'} shared with you.</Text>
+          <Text style={styles.body}>
+            {t(incoming.length === 1 ? 'live.sharedCountOne' : 'live.sharedCountMany', { count: incoming.length })}
+          </Text>
           <ScrollView style={styles.list}>
             {incoming.map((item, index) => (
               <Text key={`${liveSessionItemKey(item)}-${index}`} style={styles.row}>
@@ -49,13 +54,13 @@ export default function ImportLiveScreen() {
           </ScrollView>
           <Pressable accessibilityRole="button" disabled={isWorking} onPress={() => void load('replace')} style={styles.primary}>
             {isWorking ? <ActivityIndicator color={colors.white} size="small" /> : null}
-            <Text style={styles.primaryLabel}>Replace my Live queue</Text>
+            <Text style={styles.primaryLabel}>{t('live.replaceQueue')}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={isWorking} onPress={() => void load('add')} style={styles.secondary}>
-            <Text style={styles.secondaryLabel}>Add to my Live queue</Text>
+            <Text style={styles.secondaryLabel}>{t('live.addToQueue')}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={isWorking} onPress={() => router.replace('/live')} style={styles.cancel}>
-            <Text style={styles.cancelLabel}>Cancel</Text>
+            <Text style={styles.cancelLabel}>{t('common.cancel')}</Text>
           </Pressable>
         </>
       )}

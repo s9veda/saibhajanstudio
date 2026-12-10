@@ -7,14 +7,16 @@
     "typecheck": "tsc --noEmit",
     "typecheck:app": "npm --prefix src run typecheck",
     "test": "node --test tests/*.test.mjs",
-    "start": "npm --prefix src run start --",
-    "ios": "npm --prefix src run ios --",
-    "android": "npm --prefix src run android --",
-    "web": "npm --prefix src run web --",
+    "start": "node scripts/app-env.mjs .dev.vars npm --prefix src run start --",
+    "ios": "bash scripts/launch-ios.sh",
+    "android": "bash scripts/launch-android.sh",
+    "web": "bash scripts/launch-web.sh",
     "lint": "npm --prefix src run lint",
-    "api:dev": "cd src/api && wrangler dev",
+    "api:dev": "bash scripts/launch-api.sh",
     "api:deploy": "cd src/api && wrangler deploy",
-    "api:build": "cd src/api && wrangler build"
+    "api:build": "cd src/api && wrangler build",
+    "build:web": "bash scripts/build-web.sh",
+    "deploy:web": "bash scripts/build-web.sh && wrangler deploy --config src/web/wrangler.jsonc"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

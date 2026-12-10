@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { query } from '../turso';
-import { json } from '../http';
+import { json, resolveRouteParam } from '../http';
 import type { Song } from '../types';
 
 export async function getSongs(_req: Request, env: Env) {
@@ -13,10 +13,9 @@ export async function getSongs(_req: Request, env: Env) {
   }
 }
 
-export async function getSong(req: Request, env: Env) {
+export async function getSong(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/').pop();
+    const id = resolveRouteParam(req, 'songs', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Song ID is required' });
@@ -117,10 +116,9 @@ export async function createSong(req: Request, env: Env) {
   }
 }
 
-export async function updateSong(req: Request, env: Env) {
+export async function updateSong(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'songs', 1, routeId);
     const body = await req.json() as Partial<Song>;
 
     if (!id) {
@@ -227,10 +225,9 @@ export async function updateSong(req: Request, env: Env) {
   }
 }
 
-export async function deleteSong(req: Request, env: Env) {
+export async function deleteSong(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'songs', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Song ID is required' });

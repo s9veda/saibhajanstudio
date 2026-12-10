@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Check, ChevronDown, X } from 'lucide-react-native';
 import { PITCH_OPTIONS, pitchOptionLabel } from '../lib/pitch';
+import { useTranslation } from '../i18n';
 import type { Song, SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
 
@@ -13,6 +14,7 @@ interface SongEditorModalProps {
 }
 
 export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditorModalProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState(song?.name || '');
   const [externalSourceUrl, setExternalSourceUrl] = useState(song?.externalSourceUrl || '');
   const [language, setLanguage] = useState(song?.language || '');
@@ -35,14 +37,14 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
 
   async function submit() {
     if (!name.trim() || !language.trim() || !deity.trim() || !lyrics.trim()) {
-      setError('Name, language, deity, and lyrics are required.');
+      setError(t('songs.requiredFieldsError'));
       return;
     }
     if (externalSourceUrl.trim()) {
       try {
         new URL(externalSourceUrl.trim());
       } catch {
-        setError('Enter a valid external source URL.');
+        setError(t('songs.invalidUrlError'));
         return;
       }
     }
@@ -68,7 +70,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
         refLadies: refLadies.trim() || undefined,
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to save song.');
+      setError(cause instanceof Error ? cause.message : t('songs.unableToSaveError'));
     } finally {
       setIsSaving(false);
     }
@@ -102,8 +104,8 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
     return (
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>{label}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value || 'not set'}`} onPress={() => setPitchPicker(which)} style={[styles.input, styles.selectInput]}>
-          <Text numberOfLines={1} style={[styles.selectText, !value && styles.selectPlaceholder]}>{value ? pitchOptionLabel(value) : 'Select pitch'}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value || t('songs.notSet')}`} onPress={() => setPitchPicker(which)} style={[styles.input, styles.selectInput]}>
+          <Text numberOfLines={1} style={[styles.selectText, !value && styles.selectPlaceholder]}>{value ? pitchOptionLabel(value) : t('songs.selectPitch')}</Text>
           <ChevronDown color={colors.muted} size={16} />
         </Pressable>
         <Text style={styles.hint}>{hint}</Text>
@@ -114,24 +116,24 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
   return (
     <Modal animationType="slide" onRequestClose={closeTop} presentationStyle="overFullScreen" transparent visible={visible}>
       <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close song editor" onPress={closeTop} style={styles.scrim} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('songs.closeEditor')} onPress={closeTop} style={styles.scrim} />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>{pitchPicker ? `${pitchPicker === 'gents' ? 'Gents' : 'Ladies'} reference` : song ? 'Edit bhajan' : 'Add bhajan'}</Text>
+              <Text style={styles.title}>{pitchPicker ? (pitchPicker === 'gents' ? t('songs.gentsReference') : t('songs.ladiesReference')) : song ? t('songs.editBhajan') : t('songs.addBhajan')}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={pitchPicker ? 'Close pitch list' : 'Close'} onPress={closeTop} style={styles.closeButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={pitchPicker ? t('songs.closePitchList') : t('common.close')} onPress={closeTop} style={styles.closeButton}>
               <X color={colors.ink} size={19} />
             </Pressable>
           </View>
           {song?.externalSourceUrl ? (
-            <Text style={styles.sourceNotice}>This song links to an external source; manual changes may be overwritten when synced.</Text>
+            <Text style={styles.sourceNotice}>{t('songs.externalSourceNotice')}</Text>
           ) : null}
           {pitchPicker ? (
             <ScrollView showsVerticalScrollIndicator={false}>
               <Pressable accessibilityRole="button" onPress={() => setPitchPicker(null)} style={styles.optionRow}>
-                <Text style={styles.optionMuted}>None</Text>
+                <Text style={styles.optionMuted}>{t('common.none')}</Text>
               </Pressable>
               {PITCH_OPTIONS.map((option) => {
                 const selected = (pitchPicker === 'gents' ? refGents : refLadies) === option;
@@ -154,35 +156,35 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
             </ScrollView>
           ) : (
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {field('Song name', name, setName, { required: true })}
-            {field('Language', language, setLanguage, { required: true, placeholder: 'e.g., sanskrit / hindi', hint: 'Language of the lyrics, e.g. sanskrit / hindi, english, telugu, tamil. Separate several with commas.' })}
-            {field('Deity', deity, setDeity, { required: true, placeholder: 'e.g., sai, krishna', hint: 'Who the song is addressed to, e.g. sai, krishna, shiva, devi, ganesha, rama. Separate several with commas.' })}
-            {field('Lyrics', lyrics, setLyrics, { required: true, multiline: true })}
-            {field('Meaning / translation', meaning, setMeaning, { multiline: true })}
-            {field('External source URL', externalSourceUrl, setExternalSourceUrl, { placeholder: 'https://…' })}
+            {field(t('songs.songName'), name, setName, { required: true })}
+            {field(t('songs.language'), language, setLanguage, { required: true, placeholder: t('songs.languagePlaceholder'), hint: t('songs.languageHint') })}
+            {field(t('songs.deity'), deity, setDeity, { required: true, placeholder: t('songs.deityPlaceholder'), hint: t('songs.deityHint') })}
+            {field(t('songs.lyrics'), lyrics, setLyrics, { required: true, multiline: true })}
+            {field(t('songs.meaningTranslation'), meaning, setMeaning, { multiline: true })}
+            {field(t('songs.externalSourceUrl'), externalSourceUrl, setExternalSourceUrl, { placeholder: 'https://…' })}
             <View style={styles.twoColumns}>
-              {field('Tempo', tempo, setTempo, { placeholder: 'e.g., medium', hint: 'slow, medium slow, medium, medium fast or fast' })}
-              {field('Beat', beat, setBeat, { placeholder: 'e.g., 8 beat / keherwa / adi', hint: 'Rhythm or tala, e.g. 8 beat / keherwa / adi, 6 beat / dadra' })}
+              {field(t('songs.tempo'), tempo, setTempo, { placeholder: t('songs.tempoPlaceholder'), hint: t('songs.tempoHint') })}
+              {field(t('songs.beat'), beat, setBeat, { placeholder: t('songs.beatPlaceholder'), hint: t('songs.beatHint') })}
             </View>
             <View style={styles.twoColumns}>
-              {field('Raga', raga, setRaga, { placeholder: 'e.g., hamsadhwani', hint: 'Musical scale, e.g. hamsadhwani, bhairavi' })}
-              {field('Level', level, setLevel, { placeholder: 'e.g., simple', hint: 'Difficulty: simple, intermediate or advanced' })}
+              {field(t('songs.raga'), raga, setRaga, { placeholder: t('songs.ragaPlaceholder'), hint: t('songs.ragaHint') })}
+              {field(t('songs.level'), level, setLevel, { placeholder: t('songs.levelPlaceholder'), hint: t('songs.levelHint') })}
             </View>
-            {field('Song tags', songTags, setSongTags, { placeholder: 'Comma-separated tags' })}
-            {field('Audio URL', audioLink, setAudioLink, { placeholder: 'https://…' })}
-            {field('Video URL', videoLink, setVideoLink, { placeholder: 'https://…' })}
+            {field(t('songs.songTags'), songTags, setSongTags, { placeholder: t('songs.songTagsPlaceholder') })}
+            {field(t('songs.audioUrl'), audioLink, setAudioLink, { placeholder: 'https://…' })}
+            {field(t('songs.videoUrl'), videoLink, setVideoLink, { placeholder: 'https://…' })}
             <View style={styles.referenceRow}>
-              {pitchField('Gents reference', refGents, 'gents', 'Suggested starting pitch for male singers')}
-              {pitchField('Ladies reference', refLadies, 'ladies', 'Suggested starting pitch for female singers')}
+              {pitchField(t('songs.gentsReference'), refGents, 'gents', t('songs.gentsRefHint'))}
+              {pitchField(t('songs.ladiesReference'), refLadies, 'ladies', t('songs.ladiesRefHint'))}
             </View>
             <View style={styles.switchRow}>
-              <Text style={styles.fieldLabel}>Golden voice</Text>
+              <Text style={styles.fieldLabel}>{t('songs.goldenVoice')}</Text>
               <Switch value={goldenVoice} onValueChange={setGoldenVoice} trackColor={{ true: colors.forest }} />
             </View>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void submit()} style={[styles.submitButton, isSaving && styles.disabled]}>
               {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : null}
-              <Text style={styles.submitLabel}>{isSaving ? 'Saving…' : song ? 'Save changes' : 'Add bhajan'}</Text>
+              <Text style={styles.submitLabel}>{isSaving ? t('common.saving') : song ? t('common.saveChanges') : t('songs.addBhajan')}</Text>
             </Pressable>
           </ScrollView>
           )}

@@ -1,9 +1,17 @@
 import type { Env } from './env';
 import { corsHeaders, json } from './http';
-import { getSongs, getSong, createSong } from './routes/songs';
-import { getPitches, getPitch, getSongPitches, createPitch } from './routes/pitches';
-import { getSessions, getSession, createSession, updateSession } from './routes/sessions';
-import { getTemplates, getTemplate, createTemplate } from './routes/templates';
+import { getSongs, getSong, createSong, updateSong, deleteSong } from './routes/songs';
+import { getPitches, getPitch, getSongPitches, createPitch, updatePitch, deletePitch } from './routes/pitches';
+import { getSessions, getSession, createSession, updateSession, deleteSession } from './routes/sessions';
+import {
+  getTemplates,
+  getTemplate,
+  createTemplate,
+  updateTemplate,
+  deleteTemplate,
+  setDefaultTemplate,
+  duplicateTemplate,
+} from './routes/templates';
 import { trackVisitor, getAnalyticsSummary, getLocationMarkers } from './routes/analytics';
 import { submitFeedback, getAllFeedback, updateFeedback, deleteFeedback } from './routes/feedback';
 import { listSingers, getSinger, createSinger, updateSinger, deleteSinger } from './routes/singers';
@@ -13,14 +21,16 @@ type Handler = ((req: Request, env?: Env, ...args: any[]) => Response | Promise<
 
 const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/songs': { GET: getSongs, POST: createSong },
-  '/songs/:id': { GET: getSong },
+  '/songs/:id': { GET: getSong, PUT: updateSong, DELETE: deleteSong },
   '/pitches': { GET: getPitches, POST: createPitch },
-  '/pitches/:id': { GET: getPitch },
+  '/pitches/:id': { GET: getPitch, PUT: updatePitch, DELETE: deletePitch },
   '/pitches/song/:songId': { GET: getSongPitches },
   '/sessions': { GET: getSessions, POST: createSession },
-  '/sessions/:id': { GET: getSession, PUT: updateSession },
+  '/sessions/:id': { GET: getSession, PUT: updateSession, DELETE: deleteSession },
   '/templates': { GET: getTemplates, POST: createTemplate },
-  '/templates/:id': { GET: getTemplate },
+  '/templates/:id': { GET: getTemplate, PUT: updateTemplate, DELETE: deleteTemplate },
+  '/templates/:id/set-default': { POST: setDefaultTemplate },
+  '/templates/:id/duplicate': { POST: duplicateTemplate },
   '/analytics/track': { POST: trackVisitor },
   '/analytics/summary': { GET: getAnalyticsSummary },
   '/analytics/locations': { GET: getLocationMarkers },
@@ -70,11 +80,21 @@ async function route(request: Request, env: Env): Promise<Response> {
       handler = entry?.[request.method];
       params.id = pathParts[1];
     }
-    // /templates/:id
+    // /templates/:id, /templates/:id/set-default, /templates/:id/duplicate
     else if (pathParts[0] === 'templates' && pathParts[1]) {
-      entry = routes['/templates/:id'];
-      handler = entry?.[request.method];
-      params.id = pathParts[1];
+      if (pathParts[2] === 'set-default') {
+        entry = routes['/templates/:id/set-default'];
+        handler = entry?.[request.method];
+        params.id = pathParts[1];
+      } else if (pathParts[2] === 'duplicate') {
+        entry = routes['/templates/:id/duplicate'];
+        handler = entry?.[request.method];
+        params.id = pathParts[1];
+      } else {
+        entry = routes['/templates/:id'];
+        handler = entry?.[request.method];
+        params.id = pathParts[1];
+      }
     }
     // /feedback/:id
     else if (pathParts[0] === 'feedback' && pathParts[1]) {

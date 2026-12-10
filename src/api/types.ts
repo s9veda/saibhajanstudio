@@ -29,6 +29,8 @@ export interface Singer {
   gender?: 'Male' | 'Female' | 'Boy' | 'Girl' | 'Other';
   email?: string;
   centerIds: number[];
+  isAdmin?: boolean;
+  editorFor?: number[];
   createdAt: string;
   updatedAt: string;
   createdBy: string;

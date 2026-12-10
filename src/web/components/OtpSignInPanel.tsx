@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, TextI
 import { ArrowRight, LogIn, MessageSquare, ShieldCheck, UserPlus, X } from 'lucide-react-native';
 import { AccessRequestForm } from './AccessRequestForm';
 import { FeedbackForm } from './FeedbackForm';
+import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 import { isReviewLoginAvailable, requestSingerLoginCode, verifyReviewLogin, verifySingerLoginCode, type SingerUser } from '../lib/singers';
 
@@ -13,6 +14,7 @@ interface OtpSignInPanelProps {
 }
 
 export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSignInPanelProps) {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
@@ -73,7 +75,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
   async function sendCode() {
     const normalizedEmail = email.trim().toLocaleLowerCase();
     if (!normalizedEmail.includes('@')) {
-      setError('Enter the email address associated with your Sai center account.');
+      setError(t('auth.invalidCenterEmail'));
       return;
     }
     setIsSubmitting(true);
@@ -83,7 +85,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
       setEmail(normalizedEmail);
       setCodeSent(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to send a sign-in code.');
+      setError(cause instanceof Error ? cause.message : t('auth.sendCodeError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -91,7 +93,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
 
   async function verifyCode() {
     if (code.trim().length !== 6) {
-      setError('Enter the six-digit code from your email.');
+      setError(t('auth.invalidSixDigitCode'));
       return;
     }
     setIsSubmitting(true);
@@ -100,7 +102,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
       const user = await verifySingerLoginCode(email, code.trim());
       await onSignedIn(user);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to verify the sign-in code.');
+      setError(cause instanceof Error ? cause.message : t('auth.verifyCodeError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -108,7 +110,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
 
   async function signInWithReviewCredentials() {
     if (!email.trim() || !reviewPassword) {
-      setError('Enter the review account email and password.');
+      setError(t('auth.reviewMissingError'));
       return;
     }
     setIsSubmitting(true);
@@ -117,17 +119,17 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
       const user = await verifyReviewLogin(email.trim(), reviewPassword);
       await onSignedIn(user);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to sign in with review credentials.');
+      setError(cause instanceof Error ? cause.message : t('auth.reviewSignInError'));
     } finally {
       setIsSubmitting(false);
     }
   }
 
   const options = [
-    { key: 'signin', icon: <LogIn color={colors.forest} size={17} />, title: 'Sign in', hint: 'Get a one-time code by email', onPress: () => { setHelpForm('signin'); setError(null); } },
-    ...(reviewLoginAvailable ? [{ key: 'review', icon: <ShieldCheck color={colors.forest} size={17} />, title: 'App Store review access', hint: 'For Apple reviewers with supplied credentials', onPress: () => { setReviewMode(true); setError(null); } }] : []),
-    { key: 'access', icon: <UserPlus color={colors.forest} size={17} />, title: 'Request access', hint: 'Ask to be registered as a user', onPress: () => { setHelpForm('access'); setError(null); } },
-    { key: 'feedback', icon: <MessageSquare color={colors.forest} size={17} />, title: 'Send feedback', hint: 'Share a suggestion or report a problem', onPress: () => { setHelpForm('feedback'); setError(null); } },
+    { key: 'signin', icon: <LogIn color={colors.forest} size={17} />, title: t('auth.signIn'), hint: t('auth.signInHint'), onPress: () => { setHelpForm('signin'); setError(null); } },
+    ...(reviewLoginAvailable ? [{ key: 'review', icon: <ShieldCheck color={colors.forest} size={17} />, title: t('auth.reviewAccess'), hint: t('auth.reviewAccessHint'), onPress: () => { setReviewMode(true); setError(null); } }] : []),
+    { key: 'access', icon: <UserPlus color={colors.forest} size={17} />, title: t('auth.requestAccess'), hint: t('auth.requestAccessHint'), onPress: () => { setHelpForm('access'); setError(null); } },
+    { key: 'feedback', icon: <MessageSquare color={colors.forest} size={17} />, title: t('auth.sendFeedback'), hint: t('auth.sendFeedbackHint'), onPress: () => { setHelpForm('feedback'); setError(null); } },
   ];
 
   const formContent = (
@@ -135,9 +137,9 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
     <Animated.View style={{ transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] }) }] }}>
             <View style={styles.formHeader}>
               <Text style={styles.formTitle}>
-                {activePanel === 'signin' ? 'Sign in' : activePanel === 'review' ? 'App Store review access' : activePanel === 'access' ? 'Request access' : 'Send feedback'}
+                {activePanel === 'signin' ? t('auth.signIn') : activePanel === 'review' ? t('auth.reviewAccess') : activePanel === 'access' ? t('auth.requestAccess') : t('auth.sendFeedback')}
               </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close form" hitSlop={10} onPress={requestClose} style={styles.closeButton}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('auth.closeForm')} hitSlop={10} onPress={requestClose} style={styles.closeButton}>
                 <X color={colors.muted} size={20} />
               </Pressable>
             </View>
@@ -145,73 +147,73 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
               {activePanel === 'signin' ? (
                 codeSent ? (
                   <>
-                    <Text style={styles.copy}>{`Enter the six-digit code sent to ${email}.`}</Text>
+                    <Text style={styles.copy}>{t('auth.enterCodeSent', { email })}</Text>
                     <TextInput
-                      accessibilityLabel="Six-digit email code"
+                      accessibilityLabel={t('auth.sixDigitCodeLabel')}
                       autoComplete="one-time-code"
                       keyboardType="number-pad"
                       maxLength={6}
                       onChangeText={setCode}
-                      placeholder="000000"
+                      placeholder={t('auth.codePlaceholder')}
                       placeholderTextColor={colors.muted}
                       style={styles.input}
                       value={code}
                     />
                     <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void verifyCode()} style={styles.primaryButton}>
-                      {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>Verify code</Text>}
+                      {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>{t('auth.verifyCode')}</Text>}
                     </Pressable>
                     <Pressable accessibilityRole="button" onPress={() => { setCodeSent(false); setCode(''); setError(null); }} style={styles.secondaryButton}>
-                      <Text style={styles.secondaryLabel}>Use a different email</Text>
+                      <Text style={styles.secondaryLabel}>{t('auth.useDifferentEmail')}</Text>
                     </Pressable>
                   </>
                 ) : (
                   <>
                     <TextInput
-                      accessibilityLabel="Sai center email address"
+                      accessibilityLabel={t('auth.centerEmailLabel')}
                       autoCapitalize="none"
                       autoComplete="email"
                       keyboardType="email-address"
                       onChangeText={setEmail}
-                      placeholder="Email address"
+                      placeholder={t('auth.email')}
                       placeholderTextColor={colors.muted}
                       style={styles.input}
                       value={email}
                     />
                     <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void sendCode()} style={styles.primaryButton}>
-                      {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>Send sign-in code</Text>}
+                      {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>{t('auth.sendSignInCode')}</Text>}
                     </Pressable>
                   </>
                 )
               ) : null}
               {activePanel === 'access' ? <AccessRequestForm initialEmail={email} /> : null}
-              {activePanel === 'feedback' ? <FeedbackForm context="Feedback" initialEmail={email} messagePlaceholder="Your feedback or suggestion" /> : null}
+              {activePanel === 'feedback' ? <FeedbackForm context="Feedback" initialEmail={email} messagePlaceholder={t('feedback.defaultPlaceholder')} /> : null}
               {activePanel === 'review' ? (
                 <>
-                  <Text style={styles.copy}>Use the review credentials supplied for this app.</Text>
+                  <Text style={styles.copy}>{t('auth.reviewCredentialsCopy')}</Text>
           <TextInput
-            accessibilityLabel="App review account email"
+            accessibilityLabel={t('auth.reviewEmailLabel')}
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
             onChangeText={setEmail}
-            placeholder="Review account email"
+            placeholder={t('auth.reviewEmailPlaceholder')}
             placeholderTextColor={colors.muted}
             style={styles.input}
             value={email}
           />
           <TextInput
-            accessibilityLabel="App review password"
+            accessibilityLabel={t('auth.reviewPasswordLabel')}
             autoCapitalize="none"
             autoComplete="password"
             onChangeText={setReviewPassword}
-            placeholder="Password"
+            placeholder={t('auth.password')}
             placeholderTextColor={colors.muted}
             secureTextEntry
             style={styles.input}
             value={reviewPassword}
           />
           <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void signInWithReviewCredentials()} style={styles.primaryButton}>
-            {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>Sign in</Text>}
+            {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryLabel}>{t('auth.signIn')}</Text>}
           </Pressable>
                 </>
               ) : null}
@@ -224,7 +226,7 @@ export function OtpSignInPanel({ description, onSignedIn, onFormLayout }: OtpSig
   return (
     <View style={styles.body}>
       {error && !activePanel ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      <Text style={styles.noticeText}>Sign-in is limited to pre-registered users. Use the email address connected to your Sai center account.</Text>
+      <Text style={styles.noticeText}>{t('auth.limitedNotice')}</Text>
       {options.map((option) => (activePanel === option.key ? (
         <Animated.View
           key={option.key}

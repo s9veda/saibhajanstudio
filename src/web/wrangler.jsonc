@@ -1,0 +1,19 @@
+{
+  "name": "saibhajanstudio-web",
+  "main": "../cloudflare/server.mjs",
+  "compatibility_date": "2025-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../dist",
+    "binding": "ASSETS"
+  },
+  "find_additional_modules": true,
+  "base_dir": "../dist",
+  "rules": [
+    { "type": "CommonJS", "globs": ["server/**/*.js"], "fallthrough": true },
+    { "type": "Text", "globs": ["server/**/*.json"], "fallthrough": true },
+    { "type": "Data", "globs": ["server/**/*.map"], "fallthrough": true }
+  ],
+  "routes": [{ "pattern": "saibhajanstudio.s9veda.org/*", "zone_name": "s9veda.org" }],
+  "observability": { "enabled": true }
+}

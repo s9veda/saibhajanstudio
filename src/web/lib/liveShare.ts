@@ -1,10 +1,11 @@
 import type { LiveSessionItem } from '../contexts/LiveSessionContext';
+import type { TranslateFn } from '../i18n';
 import { formatReferencePitch } from './pitch';
 import { SHARE_BASE_URL } from './shareSong';
 
 type CompactItem = [songId: string, songName: string, singerId: string, singerName: string, gender: string, pitch: string];
 
-export function buildLiveShareMessage(items: LiveSessionItem[]) {
+export function buildLiveShareMessage(items: LiveSessionItem[], t?: TranslateFn) {
   const compact: CompactItem[] = items.map((item) => [
     item.songId, item.songName, item.singerId || '', item.singerName || '', item.singerGender || '', item.pitch || '',
   ]);
@@ -13,11 +14,15 @@ export function buildLiveShareMessage(items: LiveSessionItem[]) {
     const detail = [item.singerName, item.pitch ? formatReferencePitch(item.pitch) || item.pitch : null].filter(Boolean).join(': ');
     return `${index + 1}. ${item.songName}${detail ? ` – ${detail}` : ''}`;
   });
+  const header = t
+    ? t(items.length === 1 ? 'live.shareHeaderOne' : 'live.shareHeaderMany', { count: items.length })
+    : `Live session (${items.length} ${items.length === 1 ? 'song' : 'songs'})`;
+  const openLine = t ? t('common.openInApp', { link }) : `Open in Sai Bhajan Studio: ${link}`;
   return [
-    `Live session (${items.length} ${items.length === 1 ? 'song' : 'songs'})`,
+    header,
     ...lines,
     '',
-    `Open in Sai Bhajan Studio: ${link}`,
+    openLine,
   ].join('\n');
 }
 

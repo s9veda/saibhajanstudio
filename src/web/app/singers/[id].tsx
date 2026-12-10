@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, ArrowRight, Check, Music2 } from 'lucide-react-native';
 import {
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
+import { useTranslation } from '../../i18n';
 import { colors } from '../../lib/theme';
 import { singerNameColor } from '../../lib/singerColors';
 import { keepProgressVisible } from '../../lib/progress';
@@ -21,6 +22,9 @@ import { fetchSingers, fetchSingerSongPitches, type Singer, type SingerSongPitch
 export default function SingerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [singer, setSinger] = useState<Singer | null>(null);
   const [songs, setSongs] = useState<SingerSongPitch[]>([]);
   const [songsById, setSongsById] = useState<Record<string, Song>>({});
@@ -31,12 +35,13 @@ export default function SingerDetailScreen() {
 
   async function toggleLive(item: SingerSongPitch, itemKey: string, isInLiveSession: boolean) {
     setPendingLiveKey(itemKey);
+    const resolvedSongName = item.songName || songsById[item.songId]?.name;
     try {
       await keepProgressVisible(isInLiveSession
         ? removeSong(item.songId, item.singerId)
-        : addSong({ id: item.songId, name: item.songName || 'Untitled bhajan' }, { singerId: item.singerId, singerName: singer?.name || item.singerName, singerGender: singer?.gender || item.singerGender, pitch: item.pitch }));
+        : addSong({ id: item.songId, name: resolvedSongName || t('common.untitledBhajan') }, { singerId: item.singerId, singerName: singer?.name || item.singerName, singerGender: singer?.gender || item.singerGender, pitch: item.pitch }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to update Live queue.');
+      setError(cause instanceof Error ? cause.message : t('errors.updateLiveFailed'));
     } finally {
       setPendingLiveKey(null);
     }
@@ -54,7 +59,7 @@ export default function SingerDetailScreen() {
         if (!isActive) return;
         const foundSinger = singers.find((item) => item.id === id);
         if (!foundSinger) {
-          setError('This singer is unavailable in your center.');
+          setError(tRef.current('singers.unavailableInCenter'));
           return;
         }
         setSinger(foundSinger);
@@ -62,7 +67,7 @@ export default function SingerDetailScreen() {
       })
       .catch((cause: unknown) => {
         if (isActive) {
-          setError(cause instanceof Error ? cause.message : 'Unable to load this singer.');
+          setError(cause instanceof Error ? cause.message : tRef.current('singers.unableToLoadSinger'));
         }
       })
       .finally(() => {
@@ -73,13 +78,16 @@ export default function SingerDetailScreen() {
     };
   }, [id]);
 
+  const genderKey = singer?.gender ? `gender.${singer.gender}` : '';
+  const localizedGender = singer?.gender ? (t(genderKey) !== genderKey ? t(genderKey) : singer.gender) : null;
+
   return (
     <SafeAreaView edges={['bottom']} style={styles.screen}>
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to singers" onPress={() => router.back()} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('singers.backToSingers')} onPress={() => router.back()} style={styles.backButton}>
           <ArrowLeft color={colors.ink} size={20} strokeWidth={1.8} />
         </Pressable>
-        <Text style={styles.topBarLabel}>SINGER SONGS</Text>
+        <Text style={styles.topBarLabel}>{t('singers.singerSongsHeader')}</Text>
         <View style={styles.backButton} />
       </View>
       <View style={styles.profileHeader}>
@@ -92,7 +100,7 @@ export default function SingerDetailScreen() {
             </View>
             <Text style={[styles.singerName, { color: singerNameColor(singer.gender) }]}>{singer.name}</Text>
             <Text style={styles.singerMeta}>
-              {songs.length} {songs.length === 1 ? 'song' : 'songs'}{singer.gender ? `  ·  ${singer.gender}` : ''}
+              {t(songs.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: songs.length })}{localizedGender ? `  ·  ${localizedGender}` : ''}
             </Text>
           </>
         ) : null}
@@ -104,31 +112,35 @@ export default function SingerDetailScreen() {
           const itemKey = item.id || `${item.songId}|${item.singerId || ''}`;
           const isInLiveSession = liveSongKeys.has(`${item.songId}|${item.singerId || ''}`);
           const isLivePending = pendingLiveKey === itemKey;
+          const songName = item.songName || songsById[item.songId]?.name;
+          const songLabel = songName || t('singers.songFallback');
           return (
             <View style={styles.songRow}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${item.songName || 'song'}, pitch ${item.pitch}`}
+                accessibilityLabel={t('singers.openSongPitch', { song: songLabel, pitch: item.pitch })}
                 onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.songId } })}
                 style={({ pressed }) => [styles.songMain, pressed && styles.pressed]}
               >
                 <View style={styles.songCopy}>
-                  <Text numberOfLines={2} style={styles.songName}>{item.songName || 'Untitled bhajan'}</Text>
+                  <Text numberOfLines={2} style={styles.songName}>{songName || t('common.untitledBhajan')}</Text>
                   <Text style={styles.songMeta}>
-                    <Text style={styles.gentsLabel}>Gents: </Text>
-                    {formatReferencePitch(songsById[item.songId]?.refGents) || 'missing'}
+                    <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                    {formatReferencePitch(songsById[item.songId]?.refGents) || t('common.missing')}
                     {'  •  '}
-                    <Text style={styles.ladiesLabel}>Ladies: </Text>
-                    {formatReferencePitch(songsById[item.songId]?.refLadies) || 'missing'}
+                    <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                    {formatReferencePitch(songsById[item.songId]?.refLadies) || t('common.missing')}
                     {'\n'}
-                    <Text style={{ color: singerNameColor(singer?.gender || item.singerGender) }}>{singer?.name || item.singerName || 'Singer'}: </Text>
+                    <Text style={{ color: singerNameColor(singer?.gender || item.singerGender) }}>{singer?.name || item.singerName || t('singers.singerFallback')}: </Text>
                     {item.pitch}
                   </Text>
                 </View>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={isInLiveSession ? `Remove ${item.songName || 'song'} from Live` : `Add ${item.songName || 'song'} to Live`}
+                accessibilityLabel={isInLiveSession
+                  ? t('songs.removeNamedFromLive', { name: songLabel })
+                  : t('songs.addNamedToLive', { name: songLabel })}
                 accessibilityState={{ selected: isInLiveSession, disabled: pendingLiveKey !== null || isLiveLoading }}
                 disabled={pendingLiveKey !== null || isLiveLoading}
                 onPress={() => void toggleLive(item, itemKey, isInLiveSession)}
@@ -137,7 +149,7 @@ export default function SingerDetailScreen() {
                 {isLivePending
                   ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
                   : isInLiveSession ? <Check color={colors.white} size={17} /> : <ArrowRight color={colors.forest} size={18} />}
-                <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>Live</Text>
+                <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{t('common.live')}</Text>
               </Pressable>
             </View>
           );
@@ -147,10 +159,10 @@ export default function SingerDetailScreen() {
             {!isLoading ? (
               <>
               <Music2 color={colors.saffron} size={22} />
-              <Text style={styles.emptyTitle}>{error || 'No song associations yet'}</Text>
+              <Text style={styles.emptyTitle}>{error || t('singers.noAssociations')}</Text>
               {error?.toLowerCase().includes('sign in') ? (
                 <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/singers')} style={styles.returnButton}>
-                  <Text style={styles.returnLabel}>Sign in to view singers</Text>
+                  <Text style={styles.returnLabel}>{t('singers.signInToView')}</Text>
                 </Pressable>
               ) : null}
               </>

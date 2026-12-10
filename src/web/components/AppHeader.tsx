@@ -3,10 +3,12 @@ import { ArrowLeft, Heart } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileButton } from './ProfileDrawer';
+import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 
 export function AppHeader() {
   const pathname = usePathname();
+  const { t } = useTranslation();
   const isSavedScreen = pathname === '/saved';
   const isPresenting = pathname.startsWith('/presentation/');
 
@@ -25,25 +27,25 @@ export function AppHeader() {
       <View style={styles.bar}>
         <View style={styles.brand}>
           <Image
-            accessibilityLabel="Sri Sathya Sai Baba"
+            accessibilityLabel={t('app.portraitAlt')}
             source={require('../assets/sai.png')}
             resizeMode="cover"
             style={styles.portrait}
           />
           <Image
-            accessibilityLabel="Sai values logo"
+            accessibilityLabel={t('app.logoAlt')}
             source={require('../assets/sai-values-logo-transparent.png')}
             resizeMode="contain"
             style={styles.logo}
           />
         </View>
         <View pointerEvents="none" style={styles.titleWrap}>
-          <Text adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={1} style={styles.title}>Sri Sathya Sai Bhajans</Text>
+          <Text adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={1} style={styles.title}>{t('app.headerTitle')}</Text>
         </View>
         <View style={styles.actions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isSavedScreen ? 'Back to songs' : 'Open favorite bhajans'}
+            accessibilityLabel={isSavedScreen ? t('header.backToSongs') : t('header.openFavorites')}
             onPress={openSavedSongs}
             style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
           >

@@ -1,11 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
-import { Alert, ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowRight, AudioLines, Check, Pencil, Search, Trash2 } from 'lucide-react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ArrowRight, AudioLines, Check, Pencil, Play, Search, Trash2 } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '../../components/AlphabetIndex';
+import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
+import { useTranslation, type TranslateFn } from '../../i18n';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
 import { formatReferencePitch } from '../../lib/pitch';
@@ -13,32 +15,61 @@ import { singerNameColor } from '../../lib/singerColors';
 import {
   createSingerSongPitch,
   deleteSingerSongPitch,
+  fetchAccountCenters,
   fetchSingers,
   fetchSingerSongPitches,
+  type AccountCenter,
   type SingerSongPitch,
   type Singer,
   updateSingerSongPitch,
 } from '../../lib/singers';
 import { AddFab } from '../../components/AddFab';
+import { CenterBadge } from '../../components/CenterBadge';
 import { formatCount } from '../../lib/count';
 import { PitchEditorModal } from '../../components/PitchEditorModal';
 
 const EMPTY_CENTER_IDS: number[] = [];
+const EMPTY_CENTERS: AccountCenter[] = [];
 
-interface PitchRowProps {
+type PitchGroup =
+  | {
+      kind: 'song';
+      key: string;
+      songId: string;
+      rawTitle: string;
+      title: string;
+      refGents?: string | null;
+      refLadies?: string | null;
+      items: SingerSongPitch[];
+    }
+  | {
+      kind: 'singer';
+      key: string;
+      singerId: string;
+      rawTitle: string;
+      title: string;
+      gender?: string;
+      centers: AccountCenter[];
+      items: SingerSongPitch[];
+    };
+
+interface PitchAssignmentRowProps {
   item: SingerSongPitch;
-  index: number;
+  groupKind: 'song' | 'singer';
   singerGender?: string;
+  singerCenters: AccountCenter[];
   refGents?: string | null;
   refLadies?: string | null;
   isInLiveSession: boolean;
   isLiveLoading: boolean;
   showManagementActions: boolean;
   isMutating: boolean;
+  showDivider: boolean;
   addSong: (song: { id: string; name: string }, details: { singerId: string; singerName?: string; singerGender?: string; pitch: string }) => Promise<void>;
   removeSong: (songId: string, singerId?: string) => Promise<void>;
   onEdit: (item: SingerSongPitch) => void;
   onDelete: (item: SingerSongPitch) => void;
+  t: TranslateFn;
 }
 
 function SegmentedToggle<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
@@ -62,21 +93,24 @@ function SegmentedToggle<T extends string>({ options, value, onChange }: { optio
   );
 }
 
-const PitchRow = memo(function PitchRow({
+const PitchAssignmentRow = memo(function PitchAssignmentRow({
   item,
-  index,
+  groupKind,
   singerGender,
+  singerCenters,
   refGents,
   refLadies,
   isInLiveSession,
   isLiveLoading,
   showManagementActions,
   isMutating,
+  showDivider,
   addSong,
   removeSong,
   onEdit,
   onDelete,
-}: PitchRowProps) {
+  t,
+}: PitchAssignmentRowProps) {
   const [isLivePending, setIsLivePending] = useState(false);
 
   async function toggleLive() {
@@ -84,40 +118,78 @@ const PitchRow = memo(function PitchRow({
     try {
       await keepProgressVisible(isInLiveSession
         ? removeSong(item.songId, item.singerId)
-        : addSong({ id: item.songId, name: item.songName || 'Untitled bhajan' }, { singerId: item.singerId, singerName: item.singerName, singerGender, pitch: item.pitch }));
+        : addSong({ id: item.songId, name: item.songName || t('common.untitledBhajan') }, { singerId: item.singerId, singerName: item.singerName, singerGender, pitch: item.pitch }));
     } catch (cause) {
-      Alert.alert('Unable to update Live queue', cause instanceof Error ? cause.message : 'Please try again.');
+      showAlert(t('errors.updateLiveFailed'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
     } finally {
       setIsLivePending(false);
     }
   }
 
+  const songLabel = item.songName || t('singers.songFallback');
+  const singerLabel = item.singerName || t('singers.singerFallback');
+
   return (
-    <View style={styles.pitchRow}>
+    <View style={[styles.pitchRow, showDivider && styles.pitchRowDivider]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open ${item.songName || 'song'}, sung by ${item.singerName || 'singer'}, pitch ${item.pitch}`}
-        onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.songId } })}
+        accessibilityLabel={t('pitches.openRowLabel', { song: songLabel, singer: singerLabel, pitch: item.pitch })}
+        onPress={() => router.push(groupKind === 'song'
+          ? { pathname: '/singers/[id]', params: { id: item.singerId } }
+          : { pathname: '/song/[id]', params: { id: item.songId } })}
         style={({ pressed }) => [styles.pitchMain, pressed && styles.rowPressed]}
       >
         <View style={styles.pitchCopy}>
-          <Text numberOfLines={1} style={styles.songName}>{item.songName || 'Untitled bhajan'}</Text>
-          <Text numberOfLines={1} style={styles.singerName}>
-            <Text style={styles.gentsLabel}>Gents: </Text>
-            {formatReferencePitch(refGents) || 'missing'}
-            {'  •  '}
-            <Text style={styles.ladiesLabel}>Ladies: </Text>
-            {formatReferencePitch(refLadies) || 'missing'}
-          </Text>
-          <Text numberOfLines={1} style={styles.singerName}>
-            <Text style={{ color: singerNameColor(singerGender) }}>{item.singerName || 'Singer'}: </Text>
-            {item.pitch}
-          </Text>
+          {groupKind === 'song' ? (
+            <View style={styles.singerTitleRow}>
+              <Text numberOfLines={1} style={[styles.subRowTitle, { color: singerNameColor(singerGender) }]}>
+                {item.singerName || t('singers.singerFallback')}
+              </Text>
+              {singerCenters.map((center) => (
+                <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+              ))}
+            </View>
+          ) : (
+            <>
+              <Text numberOfLines={1} style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
+              <Text numberOfLines={1} style={styles.refLine}>
+                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                {formatReferencePitch(refGents) || t('common.missing')}
+                {'  •  '}
+                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                {formatReferencePitch(refLadies) || t('common.missing')}
+              </Text>
+            </>
+          )}
+        </View>
+        <View style={styles.pitchBadge}>
+          <Text style={styles.pitchBadgeText}>{item.pitch}</Text>
         </View>
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={isInLiveSession ? `Remove ${item.songName || 'song'} for ${item.singerName || 'singer'} from Live` : `Add ${item.songName || 'song'} for ${item.singerName || 'singer'} to Live`}
+        accessibilityLabel={t('songs.presentNamed', { name: songLabel })}
+        onPress={() => router.push({
+          pathname: '/presentation/[id]',
+          params: {
+            id: 'song',
+            songId: item.songId,
+            singerName: singerLabel,
+            singerGender: singerGender || '',
+            pitch: item.pitch,
+            returnTo: '/pitches',
+          },
+        })}
+        style={styles.liveButton}
+      >
+        <Play color={colors.forest} size={17} />
+        <Text style={styles.actionHint}>{t('common.present')}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isInLiveSession
+          ? t('pitches.removeForSingerFromLive', { song: songLabel, singer: singerLabel })
+          : t('pitches.addForSingerToLive', { song: songLabel, singer: singerLabel })}
         accessibilityState={{ selected: isInLiveSession, disabled: isLivePending || isLiveLoading }}
         disabled={isLivePending || isLiveLoading}
         onPress={() => void toggleLive()}
@@ -126,29 +198,29 @@ const PitchRow = memo(function PitchRow({
         {isLivePending
           ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
           : isInLiveSession ? <Check color={colors.white} size={17} /> : <ArrowRight color={colors.forest} size={18} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>Live</Text>
+        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{t('common.live')}</Text>
       </Pressable>
       {showManagementActions ? (
         <View style={styles.pitchManagementActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Edit pitch for ${item.songName || 'song'}`}
+            accessibilityLabel={t('pitches.editPitchFor', { song: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onEdit(item)}
             style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
           >
             <Pencil color={colors.forest} size={16} />
-            <Text style={styles.actionHint}>Edit</Text>
+            <Text style={styles.actionHint}>{t('common.edit')}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Delete pitch for ${item.songName || 'song'}`}
+            accessibilityLabel={t('pitches.deletePitchFor', { song: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onDelete(item)}
             style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
           >
             {isMutating ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-            <Text style={styles.deleteHint}>Delete</Text>
+            <Text style={styles.deleteHint}>{t('common.delete')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -158,10 +230,14 @@ const PitchRow = memo(function PitchRow({
 
 export default function PitchesScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
   const { songs } = useSongCatalog();
   const [pitches, setPitches] = useState<SingerSongPitch[]>([]);
   const [singers, setSingers] = useState<Singer[]>([]);
+  const [centers, setCenters] = useState<AccountCenter[]>([]);
   const [query, setQuery] = useState('');
   const [pitchScope, setPitchScope] = useState<'mine' | 'all'>('mine');
   const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
@@ -194,40 +270,51 @@ export default function PitchesScreen() {
 
   const confirmDeletePitch = useCallback((item: SingerSongPitch) => {
     if (!item.id) return;
-    Alert.alert(
-      'Delete pitch?',
-      `${item.songName || 'This song'} for ${item.singerName || 'this singer'} will be removed.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            setMutatingPitchId(item.id || null);
-            void deleteSingerSongPitch(item.id as string)
-              .then(() => {
-                setPitches((current) => current.filter((pitch) => pitch.id !== item.id));
-                setError(null);
-              })
-              .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Unable to delete pitch.'))
-              .finally(() => setMutatingPitchId(null));
-          },
-        },
-      ],
-    );
-  }, []);
+    confirmAction({
+      title: t('pitches.deleteConfirmTitle'),
+      message: t('pitches.deleteConfirmBody', {
+        song: item.songName || t('pitches.thisSong'),
+        singer: item.singerName || t('pitches.thisSinger'),
+      }),
+      cancelLabel: t('common.cancel'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => {
+        setMutatingPitchId(item.id || null);
+        void deleteSingerSongPitch(item.id as string)
+          .then(() => {
+            setPitches((current) => current.filter((pitch) => pitch.id !== item.id));
+            setError(null);
+          })
+          .catch((cause: unknown) => {
+            const message = cause instanceof Error ? cause.message : t('pitches.unableToDelete');
+            setError(message);
+            showAlert(t('pitches.unableToDelete'), message);
+          })
+          .finally(() => setMutatingPitchId(null));
+      },
+    });
+  }, [t]);
+
+  const isAdmin = user?.role === 'admin';
+  const canManageAllPitches = isAdmin || user?.role === 'editor';
 
   async function loadPitches() {
     setIsRefreshing(true);
     setError(null);
     try {
-      const [loadedPitches, loadedSingers] = await Promise.all([fetchSingerSongPitches(), fetchSingers()]);
+      const [loadedPitches, loadedSingers, loadedCenters] = await Promise.all([
+        fetchSingerSongPitches(),
+        canManageAllPitches ? fetchSingers() : fetchSingers().catch(() => []),
+        fetchAccountCenters().catch(() => []),
+      ]);
       setPitches(loadedPitches);
       setSingers(loadedSingers);
+      setCenters(loadedCenters);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Unable to load pitches.';
+      const message = cause instanceof Error ? cause.message : t('pitches.unableToLoad');
       if (message.toLocaleLowerCase().includes('authentication')) {
-        setError('Your session expired. Sign in again from your profile.');
+        setError(t('pitches.sessionExpired'));
       } else {
         setError(message);
       }
@@ -241,16 +328,21 @@ export default function PitchesScreen() {
   useEffect(() => {
     if (!userId) return;
     let isActive = true;
-    void Promise.all([fetchSingerSongPitches(), fetchSingers()])
-      .then(([loadedPitches, loadedSingers]) => {
+    void Promise.all([
+      fetchSingerSongPitches(),
+      canManageAllPitches ? fetchSingers() : fetchSingers().catch(() => []),
+      fetchAccountCenters().catch(() => []),
+    ])
+      .then(([loadedPitches, loadedSingers, loadedCenters]) => {
         if (isActive) {
           setPitches(loadedPitches);
           setSingers(loadedSingers);
+          setCenters(loadedCenters);
           setError(null);
         }
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load pitches.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('pitches.unableToLoad'));
       })
       .finally(() => {
         if (isActive) setLoadedForUser(userId);
@@ -258,10 +350,8 @@ export default function PitchesScreen() {
     return () => {
       isActive = false;
     };
-  }, [userId]);
+  }, [userId, canManageAllPitches]);
 
-  const isAdmin = user?.role === 'admin';
-  const canManageAllPitches = isAdmin || user?.role === 'editor';
   const accessibleCenterIds = useMemo(
     () => user?.role === 'editor' ? user.editorFor : user?.centerIds || EMPTY_CENTER_IDS,
     [user],
@@ -271,15 +361,30 @@ export default function PitchesScreen() {
       ? singers.map((singer) => singer.id)
       : singers.filter((singer) => singer.centerIds.some((centerId) => accessibleCenterIds.includes(centerId))).map((singer) => singer.id),
   ), [isAdmin, singers, accessibleCenterIds]);
-    const singersById = useMemo(() => new Map(singers.map((singer) => [singer.id, singer])), [singers]);
+  const singersById = useMemo(() => new Map(singers.map((singer) => [singer.id, singer])), [singers]);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
+  const centersById = useMemo(() => new Map(centers.map((center) => [center.id, center])), [centers]);
+  const resolveSingerCenters = useCallback((singerId: string) => {
+    const centerIds = singersById.get(singerId)?.centerIds
+      ?? (singerId === user?.id ? user?.centerIds : undefined)
+      ?? EMPTY_CENTER_IDS;
+    return centerIds
+      .map((centerId) => centersById.get(centerId))
+      .filter((center): center is AccountCenter => Boolean(center));
+  }, [singersById, user?.id, user?.centerIds, centersById]);
+  const resolvedPitches = useMemo(() => pitches.map((item) => {
+    const songName = item.songName || songsById.get(item.songId)?.name;
+    const singerName = item.singerName || singersById.get(item.singerId)?.name || (item.singerId === user?.id ? user.name : undefined);
+    if (songName === item.songName && singerName === item.singerName) return item;
+    return { ...item, songName, singerName };
+  }), [pitches, songsById, singersById, user?.id, user?.name]);
   const scopedPitches = useMemo(() => pitchScope === 'mine'
-    ? pitches.filter((item) => item.singerId === user?.id)
+    ? resolvedPitches.filter((item) => item.singerId === user?.id)
     : isAdmin
-      ? pitches
-      : pitches.filter((item) => allPitchSingerIds.has(item.singerId)),
-  [pitchScope, pitches, user?.id, isAdmin, allPitchSingerIds]);
-  const [sortBy, setSortBy] = useState<'song' | 'singer'>('song');
+      ? resolvedPitches
+      : resolvedPitches.filter((item) => allPitchSingerIds.has(item.singerId)),
+  [pitchScope, resolvedPitches, user?.id, isAdmin, allPitchSingerIds]);
+  const [sortBy, setSortBy] = useState<'song' | 'singer'>('singer');
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visiblePitches = useMemo(() => scopedPitches.filter((item) =>
     [item.songName, item.singerName, item.pitch]
@@ -291,36 +396,130 @@ export default function PitchesScreen() {
     ? compareNames(first.singerName || '', second.singerName || '') || compareNames(first.songName || '', second.songName || '')
     : compareNames(first.songName || '', second.songName || '') || compareNames(first.singerName || '', second.singerName || '')),
   [scopedPitches, normalizedQuery, sortBy]);
-  const { listRef, windowedItems, availableLetters, scrollToLetter, loadEarlier, loadLater, showIndex } = useAlphabetJump(
-    visiblePitches,
-    sortBy === 'singer' ? getPitchSingerName : getPitchSongName,
+  const groupedPitches = useMemo<PitchGroup[]>(() => {
+    const groups = new Map<string, PitchGroup>();
+    for (const item of visiblePitches) {
+      if (sortBy === 'singer') {
+        let group = groups.get(item.singerId);
+        if (!group) {
+          group = {
+            kind: 'singer',
+            key: `singer:${item.singerId}`,
+            singerId: item.singerId,
+            rawTitle: item.singerName || '',
+            title: item.singerName || t('singers.singerFallback'),
+            gender: singersById.get(item.singerId)?.gender,
+            centers: resolveSingerCenters(item.singerId),
+            items: [],
+          };
+          groups.set(item.singerId, group);
+        }
+        group.items.push(item);
+      } else {
+        let group = groups.get(item.songId);
+        if (!group) {
+          const song = songsById.get(item.songId);
+          group = {
+            kind: 'song',
+            key: `song:${item.songId}`,
+            songId: item.songId,
+            rawTitle: item.songName || '',
+            title: item.songName || t('common.untitledBhajan'),
+            refGents: song?.refGents,
+            refLadies: song?.refLadies,
+            items: [],
+          };
+          groups.set(item.songId, group);
+        }
+        group.items.push(item);
+      }
+    }
+    return [...groups.values()];
+  }, [visiblePitches, sortBy, singersById, songsById, resolveSingerCenters, t]);
+  const { listRef, windowedItems, availableLetters, scrollToLetter, loadEarlier, loadLater, hasMore, showIndex } = useAlphabetJump(
+    groupedPitches,
+    getGroupName,
   );
   const livePitchKeys = useMemo(() => new Set(liveItems.map((item) => `${item.songId}|${item.singerId || ''}`)), [liveItems]);
   const showManagementActions = pitchScope === 'mine' || canManageAllPitches;
-  const renderPitch = useCallback(({ item, index }: { item: SingerSongPitch; index: number }) => (
-    <PitchRow
-      item={item}
-      index={index}
-      singerGender={singersById.get(item.singerId)?.gender}
-      refGents={songsById.get(item.songId)?.refGents}
-      refLadies={songsById.get(item.songId)?.refLadies}
-      isInLiveSession={livePitchKeys.has(`${item.songId}|${item.singerId}`)}
-      isLiveLoading={isLiveLoading}
-      showManagementActions={showManagementActions}
-      isMutating={mutatingPitchId === item.id}
-      addSong={addSong}
-      removeSong={removeSong}
-      onEdit={openEditPitch}
-      onDelete={confirmDeletePitch}
-    />
-  ), [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById]);
+  const renderGroup = useCallback(({ item: group }: { item: PitchGroup }) => (
+    <View style={styles.groupCard}>
+      {group.kind === 'song' ? (
+        <View style={styles.groupHeaderRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/song/[id]', params: { id: group.songId } })}
+            style={({ pressed }) => [styles.groupHeaderMain, pressed && styles.rowPressed]}
+          >
+            <Text numberOfLines={2} style={styles.groupSongTitle}>{group.title}</Text>
+            <Text numberOfLines={1} style={styles.groupMeta}>
+              <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+              {formatReferencePitch(group.refGents) || t('common.missing')}
+              {'  •  '}
+              <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+              {formatReferencePitch(group.refLadies) || t('common.missing')}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('songs.presentNamed', { name: group.title })}
+            onPress={() => router.push({
+              pathname: '/presentation/[id]',
+              params: { id: 'song', songId: group.songId, returnTo: '/pitches' },
+            })}
+            style={({ pressed }) => [styles.groupPresentButton, pressed && styles.rowPressed]}
+          >
+            <Play color={colors.forest} size={17} />
+            <Text style={styles.actionHint}>{t('common.present')}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/singers/[id]', params: { id: group.singerId } })}
+          style={({ pressed }) => [styles.groupHeader, pressed && styles.rowPressed]}
+        >
+          <Text numberOfLines={1} style={[styles.groupSingerTitle, { color: singerNameColor(group.gender) }]}>{group.title}</Text>
+          <View style={styles.groupMetaRow}>
+            <Text numberOfLines={1} style={styles.groupMetaInline}>
+              {t(group.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: group.items.length })}
+            </Text>
+            {group.centers.map((center) => (
+              <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+            ))}
+          </View>
+        </Pressable>
+      )}
+      {group.items.map((item, idx) => (
+        <PitchAssignmentRow
+          key={item.id || `${item.songId}-${item.singerId}`}
+          item={item}
+          groupKind={group.kind}
+          singerGender={singersById.get(item.singerId)?.gender}
+          singerCenters={group.kind === 'song' ? resolveSingerCenters(item.singerId) : EMPTY_CENTERS}
+          refGents={songsById.get(item.songId)?.refGents}
+          refLadies={songsById.get(item.songId)?.refLadies}
+          isInLiveSession={livePitchKeys.has(`${item.songId}|${item.singerId}`)}
+          isLiveLoading={isLiveLoading}
+          showManagementActions={showManagementActions}
+          isMutating={mutatingPitchId === item.id}
+          showDivider={idx > 0}
+          addSong={addSong}
+          removeSong={removeSong}
+          onEdit={openEditPitch}
+          onDelete={confirmDeletePitch}
+          t={t}
+        />
+      ))}
+    </View>
+  ), [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById, resolveSingerCenters, t]);
 
   if (isAuthLoading || (user && loadedForUser !== user.id)) {
     return (
       <View style={styles.screen}>
         <View style={styles.loadingState}>
           <ActivityIndicator color={colors.forest} />
-          <Text style={styles.loadingLabel}>Opening pitch book</Text>
+          <Text style={styles.loadingLabel}>{t('pitches.openingPitchBook')}</Text>
         </View>
       </View>
     );
@@ -328,26 +527,30 @@ export default function PitchesScreen() {
 
   if (!user) return <Redirect href="/(tabs)" />;
 
+  const pitchCountText = formatCount(visiblePitches.length, scopedPitches.length);
+
   return (
     <View style={styles.screen}>
-      {pitchScope === 'mine' || canManageAllPitches ? <AddFab label="Add pitch" onPress={openAddPitch} /> : null}
+      {pitchScope === 'mine' || canManageAllPitches ? <AddFab label={t('pitches.addPitch')} onPress={openAddPitch} /> : null}
       <View>
         <View style={styles.header}>
-          <Text style={styles.heading}>Pitches</Text>
+          <Text style={styles.heading}>{t('pitches.heading')}</Text>
           <Text style={styles.intro}>
             {pitchScope === 'mine'
-              ? `${formatCount(visiblePitches.length, scopedPitches.length)} assignments${user?.name ? ` for ${user.name}` : ''}.`
+              ? user?.name
+                ? t('pitches.introMineForUser', { count: pitchCountText, name: user.name })
+                : t('pitches.introMine', { count: pitchCountText })
               : isAdmin
-                ? `${formatCount(visiblePitches.length, scopedPitches.length)} assignments across all centers.`
-                : `${formatCount(visiblePitches.length, scopedPitches.length)} assignments across authorized centers.`}
+                ? t('pitches.introAllCenters', { count: pitchCountText })
+                : t('pitches.introAuthorizedCenters', { count: pitchCountText })}
           </Text>
         </View>
         <View style={styles.searchWrap}>
           <Search color={colors.muted} size={18} strokeWidth={1.8} />
           <TextInput
-            accessibilityLabel="Search pitches"
+            accessibilityLabel={t('search.pitchesLabel')}
             onChangeText={setQuery}
-            placeholder="Search song, singer, or pitch"
+            placeholder={t('search.pitchesPlaceholder')}
             placeholderTextColor={colors.muted}
             returnKeyType="search"
             style={styles.searchInput}
@@ -355,15 +558,15 @@ export default function PitchesScreen() {
           />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          <Text style={styles.groupLabel}>Pitches</Text>
+          <Text style={styles.groupLabel}>{t('pitches.filterGroupLabel')}</Text>
           <SegmentedToggle
-            options={[{ value: 'mine', label: 'My' }, { value: 'all', label: 'All' }]}
+            options={[{ value: 'mine', label: t('pitches.scopeMine') }, { value: 'all', label: t('pitches.scopeAll') }]}
             value={pitchScope}
             onChange={setPitchScope}
           />
-          <Text style={[styles.groupLabel, styles.groupLabelSpaced]}>Sort</Text>
+          <Text style={[styles.groupLabel, styles.groupLabelSpaced]}>{t('pitches.sortGroupLabel')}</Text>
           <SegmentedToggle
-            options={[{ value: 'song', label: 'Song, Singer' }, { value: 'singer', label: 'Singer, Song' }]}
+            options={[{ value: 'song', label: t('pitches.sortSongSinger') }, { value: 'singer', label: t('pitches.sortSingerSong') }]}
             value={sortBy}
             onChange={setSortBy}
           />
@@ -379,16 +582,21 @@ export default function PitchesScreen() {
         onEndReached={loadLater}
         onEndReachedThreshold={2}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        keyExtractor={(item) => item.id || `${item.songId}-${item.singerId}`}
-        renderItem={renderPitch}
+        keyExtractor={(group) => group.key}
+        renderItem={renderGroup}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        updateCellsBatchingPeriod={30}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             {isRefreshing ? <ActivityIndicator color={colors.forest} /> : <AudioLines color={colors.saffron} size={23} />}
-            <Text style={styles.emptyTitle}>{error || (isRefreshing ? 'Loading pitches' : 'No pitch assignments found')}</Text>
+            <Text style={styles.emptyTitle}>{error || (isRefreshing ? t('pitches.loadingPitches') : t('pitches.noPitchesFound'))}</Text>
           </View>
         }
-        contentContainerStyle={[styles.listContent, showIndex && alphabetIndexStyles.listContentWithIndex]}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListFooterComponent={hasMore ? <ActivityIndicator color={colors.forest} style={styles.loadingMore} /> : undefined}
+        contentContainerStyle={[styles.listContent, groupedPitches.length === 0 && styles.emptyListContent, showIndex && alphabetIndexStyles.listContentWithIndex]}
+        ItemSeparatorComponent={() => <View style={styles.groupGap} />}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadPitches()} tintColor={colors.forest} />}
         showsVerticalScrollIndicator={false}
       />
@@ -411,12 +619,8 @@ export default function PitchesScreen() {
   );
 }
 
-function getPitchSingerName(pitch: SingerSongPitch) {
-  return pitch.singerName || '';
-}
-
-function getPitchSongName(pitch: SingerSongPitch) {
-  return pitch.songName || '';
+function getGroupName(group: PitchGroup) {
+  return group.rawTitle;
 }
 
 const styles = StyleSheet.create({
@@ -430,8 +634,6 @@ const styles = StyleSheet.create({
   searchWrap: { minHeight: 44, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 7, marginHorizontal: 16, marginTop: -10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
   searchInput: { flex: 1, minHeight: 42, color: colors.ink, fontSize: 13, marginLeft: 8, paddingVertical: 0 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
-  filterChip: { minHeight: 27, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: colors.surface },
-  filterChipSelected: { backgroundColor: colors.saffronLight, borderColor: colors.saffronLight },
   segment: { flexDirection: 'row', backgroundColor: colors.sage, borderRadius: 16, padding: 2 },
   segmentOption: { minHeight: 27, paddingHorizontal: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   segmentOptionSelected: { backgroundColor: colors.saffronLight },
@@ -439,24 +641,40 @@ const styles = StyleSheet.create({
   groupLabelSpaced: { marginLeft: 8 },
   filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   filterLabelSelected: { color: colors.forestDeep },
-  listContent: { flexGrow: 1, backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
-  pitchRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center' },
-  pitchMain: { flex: 1, minHeight: 62, paddingLeft: 0, paddingRight: 6, flexDirection: 'row', alignItems: 'center' },
-  liveButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  listContent: { backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
+  emptyListContent: { flexGrow: 1, justifyContent: 'center' },
+  groupCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 8, overflow: 'hidden' },
+  groupHeader: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#F7F4EC', borderBottomWidth: 1, borderBottomColor: colors.line },
+  groupHeaderRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F4EC', borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 4 },
+  groupHeaderMain: { flex: 1, paddingHorizontal: 12, paddingVertical: 10 },
+  groupPresentButton: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  groupSongTitle: { color: colors.ink, fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  groupSingerTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  groupMeta: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 2 },
+  groupMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 },
+  groupMetaInline: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  groupGap: { height: 10 },
+  pitchRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4 },
+  pitchRowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
+  pitchMain: { flex: 1, minHeight: 52, paddingRight: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  liveButton: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
   liveButtonSelected: { backgroundColor: colors.forest },
   pitchManagementActions: { flexDirection: 'row', alignItems: 'center' },
-  managementButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  managementButton: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionHint: { color: colors.muted, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   selectedActionHint: { color: colors.white },
   deleteHint: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   disabledAction: { opacity: 0.35 },
   rowPressed: { opacity: 0.72 },
-  pitchCopy: { flex: 1, marginRight: 6 },
-  songName: { color: colors.ink, fontSize: 12, fontWeight: '600', marginBottom: 2 },
-  singerName: { color: colors.ink, fontSize: 10, lineHeight: 14 },
+  pitchCopy: { flex: 1, paddingVertical: 8 },
+  singerTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  subRowTitle: { color: colors.ink, fontSize: 12, fontWeight: '600', lineHeight: 16 },
+  refLine: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 2 },
+  pitchBadge: { minWidth: 36, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeText: { color: colors.forestDeep, fontSize: 12, fontWeight: '700' },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
-  separator: { height: 1, backgroundColor: colors.line },
+  loadingMore: { paddingVertical: 14 },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
   emptyTitle: { color: colors.ink, fontSize: 14, textAlign: 'center', marginTop: 12 },
 });

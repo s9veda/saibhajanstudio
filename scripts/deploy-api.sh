@@ -45,7 +45,16 @@ secrets="$(node -e '
     }
   }
   const api = Object.fromEntries(
-    ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "ALLOWED_ORIGINS"]
+    [
+      "TURSO_DATABASE_URL",
+      "TURSO_AUTH_TOKEN",
+      "ALLOWED_ORIGINS",
+      "SAICOMMONS_API_URL",
+      "SAICOMMONS_API_KEY",
+      "SAICOMMONS_ADMIN_KEY",
+      "EXPO_PUBLIC_SAICOMMONS_API_URL",
+      "EXPO_PUBLIC_SAICOMMONS_API_KEY",
+    ]
       .filter((name) => values[name] !== undefined)
       .map((name) => [name, values[name]])
   );

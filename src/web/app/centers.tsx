@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Alert, ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Check, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { CenterBadge } from '../components/CenterBadge';
 import { SearchBar } from '../components/SearchBar';
 import { useAuth } from '../contexts/AuthContext';
+import { useTranslation } from '../i18n';
+import { confirmAction, showAlert } from '../lib/alerts';
 import { createAccountCenter, deleteAccountCenter, fetchAccountCenters, fetchSingers, updateAccountCenter, type AccountCenter, type Singer } from '../lib/singers';
 import { colors } from '../lib/theme';
 import { formatCount } from '../lib/count';
@@ -12,6 +15,9 @@ const COLOR_OPTIONS = ['#21483B', '#1E40AF', '#A64D43', '#C17A38', '#65518A', '#
 
 export default function CentersScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [query, setQuery] = useState('');
   const [centers, setCenters] = useState<AccountCenter[]>([]);
   const visibleCenters = centers.filter((center) => center.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -36,7 +42,7 @@ export default function CentersScreen() {
       setCenters(loadedCenters);
       setUsers(loadedUsers.filter((singer) => singer.email?.trim()));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load centers.');
+      setError(cause instanceof Error ? cause.message : t('centers.unableToLoad'));
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -54,7 +60,7 @@ export default function CentersScreen() {
         setError(null);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load centers.');
+        if (active) setError(cause instanceof Error ? cause.message : tRef.current('centers.unableToLoad'));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -75,7 +81,7 @@ export default function CentersScreen() {
 
   async function saveCenter() {
     if (!name.trim()) {
-      setFormError('Center name is required.');
+      setFormError(t('centers.centerNameRequired'));
       return;
     }
     setIsSaving(true);
@@ -90,30 +96,34 @@ export default function CentersScreen() {
         : [...current, savedCenter].sort((first, second) => first.name.localeCompare(second.name)));
       setIsFormVisible(false);
     } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'Unable to save center.');
+      setFormError(cause instanceof Error ? cause.message : t('centers.unableToSave'));
     } finally {
       setIsSaving(false);
     }
   }
 
   function confirmDelete(center: AccountCenter) {
-    Alert.alert('Delete center?', `Delete ${center.name}? Centers with singers or sessions cannot be deleted.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setDeletingCenterId(center.id);
-          void deleteAccountCenter(center.id)
-            .then(() => {
-              setCenters((current) => current.filter((item) => item.id !== center.id));
-              setError(null);
-            })
-            .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Unable to delete center.'))
-            .finally(() => setDeletingCenterId(null));
-        },
+    confirmAction({
+      title: t('centers.deleteConfirmTitle'),
+      message: t('centers.deleteConfirmBody', { name: center.name }),
+      cancelLabel: t('common.cancel'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => {
+        setDeletingCenterId(center.id);
+        void deleteAccountCenter(center.id)
+          .then(() => {
+            setCenters((current) => current.filter((item) => item.id !== center.id));
+            setError(null);
+          })
+          .catch((cause: unknown) => {
+            const message = cause instanceof Error ? cause.message : t('centers.unableToDelete');
+            setError(message);
+            showAlert(t('centers.unableToDelete'), message);
+          })
+          .finally(() => setDeletingCenterId(null));
       },
-    ]);
+    });
   }
 
   function toggleEditor(userId: string) {
@@ -130,14 +140,14 @@ export default function CentersScreen() {
     return (
       <View style={styles.screen}>
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.backButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} style={styles.backButton}>
             <ArrowLeft color={colors.white} size={20} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <Text style={styles.heading}>Centers</Text>
+            <Text style={styles.heading}>{t('centers.heading')}</Text>
           </View>
         </View>
-        <Text style={styles.accessDenied}>Only administrators can manage centers.</Text>
+        <Text style={styles.accessDenied}>{t('centers.onlyAdmins')}</Text>
       </View>
     );
   }
@@ -147,18 +157,18 @@ export default function CentersScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => router.back()} style={styles.backButton}>
           <ArrowLeft color={colors.white} size={20} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.heading}>Centers</Text>
-          <Text style={styles.intro}>{formatCount(visibleCenters.length, centers.length)} centers · assign editors to manage each one</Text>
+          <Text style={styles.heading}>{t('centers.heading')}</Text>
+          <Text style={styles.intro}>{t('centers.intro', { count: formatCount(visibleCenters.length, centers.length) })}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Add center" onPress={() => openForm()} style={styles.addButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('centers.addCenter')} onPress={() => openForm()} style={styles.addButton}>
           <Plus color={colors.white} size={18} />
         </Pressable>
       </View>
-      <SearchBar label="Search centers" value={query} onChangeText={setQuery} />
+      <SearchBar label={t('search.centers')} value={query} onChangeText={setQuery} />
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <FlatList
         data={visibleCenters}
@@ -166,41 +176,47 @@ export default function CentersScreen() {
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadData(true)} tintColor={colors.forest} />}
-        renderItem={({ item }) => (
-          <View style={styles.centerRow}>
-            <View style={[styles.colorMark, { backgroundColor: item.badgeTextColor || colors.forest }]} />
-            <View style={styles.centerCopy}>
-              <Text numberOfLines={1} style={styles.centerName}>{item.name}</Text>
-              <Text style={styles.centerMeta}>{item.singerCount ?? 0} singers · {item.editorIds?.length || 0} editors</Text>
+        renderItem={({ item }) => {
+          const centerColor = item.badgeTextColor || colors.forest;
+          return (
+            <View style={styles.centerRow}>
+              <View style={[styles.colorMark, { backgroundColor: centerColor }]} />
+              <View style={styles.centerCopy}>
+                <View style={styles.centerTitleRow}>
+                  <CenterBadge name={item.name} color={centerColor} />
+                  <Text style={styles.centerMetaInline}>{centerColor}</Text>
+                </View>
+                <Text style={styles.centerMeta}>{t('centers.centerMeta', { singers: item.singerCount ?? 0, editors: item.editorIds?.length || 0 })}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editNamed', { name: item.name })} onPress={() => openForm(item)} style={styles.rowButton}>
+                <Pencil color={colors.forest} size={16} />
+                <Text style={styles.actionHint}>{t('common.edit')}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('songs.deleteNamed', { name: item.name })} accessibilityState={{ disabled: deletingCenterId === item.id }} disabled={deletingCenterId === item.id} onPress={() => confirmDelete(item)} style={styles.rowButton}>
+                {deletingCenterId === item.id ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
+                <Text style={styles.deleteHint}>{t('common.delete')}</Text>
+              </Pressable>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} onPress={() => openForm(item)} style={styles.rowButton}>
-              <Pencil color={colors.forest} size={16} />
-              <Text style={styles.actionHint}>Edit</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${item.name}`} accessibilityState={{ disabled: deletingCenterId === item.id }} disabled={deletingCenterId === item.id} onPress={() => confirmDelete(item)} style={styles.rowButton}>
-              {deletingCenterId === item.id ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-              <Text style={styles.deleteHint}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
-        ListEmptyComponent={<Text style={styles.empty}>{error || 'No centers found.'}</Text>}
+          );
+        }}
+        ListEmptyComponent={<Text style={styles.empty}>{error || t('centers.noCentersFound')}</Text>}
       />
       <Modal animationType="slide" onRequestClose={() => setIsFormVisible(false)} presentationStyle="overFullScreen" transparent visible={isFormVisible}>
         <View style={styles.modalBackdrop}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close center form" onPress={() => setIsFormVisible(false)} style={styles.modalScrim} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('centers.closeCenterForm')} onPress={() => setIsFormVisible(false)} style={styles.modalScrim} />
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
           <View style={styles.modalSheet}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.modalTitle}>{editingCenter ? 'Edit center' : 'Add center'}</Text>
-            <Text style={styles.fieldLabel}>CENTER NAME</Text>
-            <TextInput accessibilityLabel="Center name" onChangeText={setName} placeholder="Center name" placeholderTextColor={colors.muted} style={styles.input} value={name} />
-            <Text style={styles.fieldLabel}>BADGE COLOR</Text>
+            <Text style={styles.modalTitle}>{editingCenter ? t('centers.editCenter') : t('centers.addCenter')}</Text>
+            <Text style={styles.fieldLabel}>{t('centers.centerNameLabel')}</Text>
+            <TextInput accessibilityLabel={t('centers.centerNamePlaceholder')} onChangeText={setName} placeholder={t('centers.centerNamePlaceholder')} placeholderTextColor={colors.muted} style={styles.input} value={name} />
+            <Text style={styles.fieldLabel}>{t('centers.badgeColorLabel')}</Text>
             <View style={styles.colors}>
               {COLOR_OPTIONS.map((color) => (
-                <Pressable key={color} accessibilityRole="radio" accessibilityLabel={`Select ${color}`} accessibilityState={{ selected: color === badgeTextColor }} onPress={() => setBadgeTextColor(color)} style={[styles.colorSwatch, { backgroundColor: color }, color === badgeTextColor && styles.colorSwatchSelected]} />
+                <Pressable key={color} accessibilityRole="radio" accessibilityLabel={t('centers.selectColor', { color })} accessibilityState={{ selected: color === badgeTextColor }} onPress={() => setBadgeTextColor(color)} style={[styles.colorSwatch, { backgroundColor: color }, color === badgeTextColor && styles.colorSwatchSelected]} />
               ))}
             </View>
-            <Text style={styles.fieldLabel}>CENTER EDITORS</Text>
+            <Text style={styles.fieldLabel}>{t('centers.centerEditorsLabel')}</Text>
             <ScrollView style={styles.editorList} nestedScrollEnabled>
               {users.map((editor) => {
                 const selected = editorIds.includes(editor.id);
@@ -218,7 +234,7 @@ export default function CentersScreen() {
             {formError ? <Text accessibilityRole="alert" style={styles.error}>{formError}</Text> : null}
             <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void saveCenter()} style={[styles.saveButton, isSaving && styles.disabled]}>
               {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : null}
-              <Text style={styles.saveLabel}>{isSaving ? 'Saving…' : editingCenter ? 'Save changes' : 'Add center'}</Text>
+              <Text style={styles.saveLabel}>{isSaving ? t('common.saving') : editingCenter ? t('common.saveChanges') : t('centers.addCenter')}</Text>
             </Pressable>
             </ScrollView>
           </View>
@@ -242,9 +258,10 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 18 },
   separator: { height: 1, backgroundColor: colors.line },
   centerRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
-  colorMark: { width: 7, height: 30, borderRadius: 4, marginRight: 4 },
+  colorMark: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(0,0,0,0.15)', marginRight: 4 },
   centerCopy: { flex: 1 },
-  centerName: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  centerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  centerMetaInline: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   centerMeta: { color: colors.muted, fontSize: 10, marginTop: 4 },
   rowButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionHint: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },

@@ -1,5 +1,11 @@
 import assert from 'assert';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 /**
  * Web App to API Integration Tests
@@ -215,25 +221,90 @@ describe('Web App to API Integration', () => {
 
     it('should allow production domains', () => {
       // From env/.prod.vars ALLOWED_ORIGINS
-      const allowedOrigins = 'http://localhost:*,https://*.s9veda.org,https://saimantrajapam.org,https://saisongs.org';
+      const allowedOrigins = 'http://localhost:*,https://*.s9veda.org,https://saimantrajapam.org,https://saibhajanstudio.s9veda.org';
       assert.strictEqual(allowedOrigins.includes('s9veda.org'), true);
       assert.strictEqual(allowedOrigins.includes('saimantrajapam.org'), true);
     });
   });
 
   describe('Environment Configuration', () => {
-    it('dev environment should use localhost:8787 for API', () => {
-      // From env/.dev.vars: EXPO_PUBLIC_API_URL=http://localhost:8787
-      const devApiUrl = 'http://localhost:8787';
-      assert.strictEqual(devApiUrl.includes('localhost'), true);
-      assert.strictEqual(devApiUrl.includes('8787'), true);
+    it('app-env.mjs forwards EXPO_PUBLIC_API_URL=http://localhost:8787 for web dev', () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          resolve(ROOT, 'scripts/app-env.mjs'),
+          '.dev.vars',
+          '--platform',
+          'web',
+          process.execPath,
+          '-e',
+          'process.stdout.write(JSON.stringify({ api: process.env.EXPO_PUBLIC_API_URL, keySet: Boolean(process.env.EXPO_PUBLIC_SAICOMMONS_API_KEY) }))',
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.strictEqual(result.status, 0, result.stderr);
+      const parsed = JSON.parse(result.stdout);
+      assert.strictEqual(parsed.api, 'http://localhost:8787');
+      assert.strictEqual(parsed.keySet, true);
     });
 
-    it('prod environment should use saibhajanstudio-api.s9veda.org', () => {
-      // From env/.prod.vars: EXPO_PUBLIC_API_URL=https://saibhajanstudio-api.s9veda.org
-      const prodApiUrl = 'https://saibhajanstudio-api.s9veda.org';
-      assert.strictEqual(prodApiUrl.includes('saibhajanstudio-api'), true);
-      assert.strictEqual(prodApiUrl.includes('s9veda.org'), true);
+    it('app-env.mjs forwards EXPO_PUBLIC_API_URL=https://saibhajanstudio-api.s9veda.org for prod', () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          resolve(ROOT, 'scripts/app-env.mjs'),
+          '.prod.vars',
+          '--platform',
+          'web',
+          process.execPath,
+          '-e',
+          'process.stdout.write(process.env.EXPO_PUBLIC_API_URL || "")',
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.strictEqual(result.stdout, 'https://saibhajanstudio-api.s9veda.org');
+    });
+
+    it('app-env.mjs forwards EXPO_PUBLIC_SAICOMMONS_API_URL and web EXPO_PUBLIC_SAICOMMONS_API_KEY for prod web', () => {
+      const result = spawnSync(
+        process.execPath,
+        [
+          resolve(ROOT, 'scripts/app-env.mjs'),
+          '.prod.vars',
+          '--platform',
+          'web',
+          process.execPath,
+          '-e',
+          'process.stdout.write(JSON.stringify({ url: process.env.EXPO_PUBLIC_SAICOMMONS_API_URL || "", hasKey: Boolean((process.env.EXPO_PUBLIC_SAICOMMONS_API_KEY || "").trim()) }))',
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.strictEqual(result.status, 0, result.stderr);
+      const parsed = JSON.parse(result.stdout);
+      assert.strictEqual(parsed.url, 'https://saicommons-api.s9veda.org');
+      assert.strictEqual(parsed.hasKey, true);
+    });
+
+    it('package.json deploy:web exports through scripts/build-web.sh so prod env vars are baked in', () => {
+      const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
+      assert.strictEqual(pkg.scripts['deploy:web'].includes('scripts/build-web.sh'), true);
+    });
+
+    it('songs.ts never falls back to saibhajanstudio.s9veda.org/api and defaults to localhost:8787 in dev', () => {
+      const songsSource = readFileSync(resolve(ROOT, 'src/web/lib/songs.ts'), 'utf8');
+      assert.strictEqual(songsSource.includes('saibhajanstudio.s9veda.org/api'), false);
+      assert.strictEqual(songsSource.includes('http://localhost:8787'), true);
+      assert.strictEqual(songsSource.includes('https://saibhajanstudio-api.s9veda.org'), true);
+    });
+
+    it('API corsHeaders allows credentials and auth headers when Origin header is present', () => {
+      const httpSource = readFileSync(resolve(ROOT, 'src/api/http.ts'), 'utf8');
+      assert.strictEqual(httpSource.includes("'Access-Control-Allow-Credentials': 'true'"), true);
+      assert.strictEqual(httpSource.includes('Authorization'), true);
+      assert.strictEqual(httpSource.includes('X-API-Key'), true);
+      assert.strictEqual(httpSource.includes('Cache-Control'), true);
+      assert.strictEqual(httpSource.includes('access-control-request-headers'), true);
     });
   });
 });

@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { query } from '../turso';
-import { json } from '../http';
+import { json, resolveRouteParam } from '../http';
 import type { SongSession, SongSessionItem } from '../types';
 
 function convertSnakeToCamel(obj: any): any {
@@ -45,10 +45,9 @@ export async function getSessions(_req: Request, env: Env) {
   }
 }
 
-export async function getSession(req: Request, env: Env) {
+export async function getSession(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/').pop();
+    const id = resolveRouteParam(req, 'sessions', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Session ID is required' });
@@ -117,10 +116,9 @@ export async function createSession(req: Request, env: Env) {
   }
 }
 
-export async function updateSession(req: Request, env: Env) {
+export async function updateSession(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'sessions', 1, routeId);
     const body = await req.json() as Partial<SongSession>;
 
     if (!id) {
@@ -181,10 +179,9 @@ export async function updateSession(req: Request, env: Env) {
   }
 }
 
-export async function deleteSession(req: Request, env: Env) {
+export async function deleteSession(req: Request, env: Env, routeId?: string) {
   try {
-    const url = new URL(req.url);
-    const id = url.pathname.split('/')[3];
+    const id = resolveRouteParam(req, 'sessions', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Session ID is required' });

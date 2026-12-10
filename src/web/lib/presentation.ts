@@ -55,6 +55,44 @@ export interface PresentationImageOverlay {
   rotation?: number;
 }
 
+export interface PresentationVideoOverlay {
+  id: string;
+  url: string;
+  position?: string;
+  x?: number | string;
+  y?: number | string;
+  width?: number | string;
+  height?: number | string;
+  opacity?: number;
+  zIndex?: number;
+  rotation?: number;
+  autoPlay?: boolean;
+  loop?: boolean;
+  muted?: boolean;
+  hideVideo?: boolean;
+  hideAudio?: boolean;
+}
+
+export interface PresentationAudioOverlay {
+  id: string;
+  url: string;
+  position?: string;
+  x?: number | string;
+  y?: number | string;
+  width?: number | string;
+  height?: number | string;
+  opacity?: number;
+  zIndex?: number;
+  rotation?: number;
+  autoPlay?: boolean;
+  loop?: boolean;
+  volume?: number;
+  visualHidden?: boolean;
+  startSlide?: number;
+  endSlide?: number;
+  playAcrossAllSlides?: boolean;
+}
+
 export interface PresentationTextOverlay extends PresentationTextStyle {
   id: string;
   content: string;
@@ -67,6 +105,8 @@ export interface PresentationTextOverlay extends PresentationTextStyle {
 export interface PresentationTemplateSlide {
   background?: PresentationBackground;
   images?: PresentationImageOverlay[];
+  videos?: PresentationVideoOverlay[];
+  audios?: PresentationAudioOverlay[];
   text?: PresentationTextOverlay[];
   songTitleStyle?: PresentationTextStyle;
   songLyricsStyle?: PresentationTextStyle;
@@ -83,8 +123,11 @@ export interface PresentationTemplate {
   aspectRatio?: '16:9' | '4:3';
   slides?: PresentationTemplateSlide[];
   referenceSlideIndex?: number;
+  backgroundAudio?: PresentationAudioOverlay;
   background?: PresentationBackground;
   images?: PresentationImageOverlay[];
+  videos?: PresentationVideoOverlay[];
+  audios?: PresentationAudioOverlay[];
   text?: PresentationTextOverlay[];
   songTitleStyle?: PresentationTextStyle;
   songLyricsStyle?: PresentationTextStyle;
@@ -177,9 +220,49 @@ async function sendSessionData(path: string, method: 'POST' | 'PUT' | 'DELETE', 
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const row = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {};
-    throw new Error(typeof row.message === 'string' ? row.message : `The sessions service returned ${response.status}.`);
+    const message = typeof row.error === 'string'
+      ? row.error
+      : typeof row.message === 'string'
+        ? row.message
+        : `The sessions service returned ${response.status}.`;
+    throw new Error(message);
   }
   return payload;
+}
+
+export interface PresentationTemplateInput {
+  name: string;
+  description?: string;
+  layout: string;
+  isDefault?: boolean;
+  createdBy?: string;
+  updatedBy?: string;
+}
+
+function normalizeTemplate(value: unknown): PresentationTemplate | null {
+  const row = asRecord(value);
+  const id = row.id ?? row.ID;
+  const name = row.name ?? row.NAME;
+  if (typeof id !== 'string' || typeof name !== 'string') return null;
+  let parsedLayout: Record<string, unknown> = {};
+  const rawLayout = row.layout ?? row.templateJson ?? row.template_json;
+  if (typeof rawLayout === 'string' && rawLayout.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(rawLayout);
+      if (typeof parsed === 'object' && parsed !== null) {
+        parsedLayout = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore malformed layout JSON and fall back to top-level properties.
+    }
+  }
+  return {
+    ...parsedLayout,
+    ...row,
+    id,
+    name,
+    isDefault: row.isDefault === true || row.isDefault === 1 || row.is_default === 1,
+  } as unknown as PresentationTemplate;
 }
 
 export async function savePresentationSession(
@@ -223,15 +306,55 @@ export async function fetchPresentationTemplates(): Promise<PresentationTemplate
   const result: unknown = await fetchSessionData('/templates');
   if (!Array.isArray(result)) throw new Error('The templates service returned an unexpected response.');
   return result.flatMap((value) => {
-    const row = asRecord(value);
-    const id = row.id ?? row.ID;
-    const name = row.name ?? row.NAME;
-    if (typeof id !== 'string' || typeof name !== 'string') return [];
-    return [{
-      ...row,
-      id,
-      name,
-      isDefault: row.isDefault === true || row.isDefault === 1,
-    } as unknown as PresentationTemplate];
+    const template = normalizeTemplate(value);
+    return template ? [template] : [];
   });
+}
+
+export async function createPresentationTemplate(input: PresentationTemplateInput): Promise<PresentationTemplate> {
+  const result = await sendSessionData('/templates', 'POST', input);
+  const template = normalizeTemplate(result);
+  if (!template) throw new Error('The templates service returned an invalid template.');
+  return template;
+}
+
+export async function updatePresentationTemplate(
+  templateId: string,
+  input: Partial<PresentationTemplateInput>,
+): Promise<PresentationTemplate> {
+  const result = await sendSessionData(`/templates/${encodeURIComponent(templateId)}`, 'PUT', input);
+  const template = normalizeTemplate(result);
+  if (!template) throw new Error('The templates service returned an invalid template.');
+  return template;
+}
+
+export async function deletePresentationTemplate(templateId: string): Promise<void> {
+  await sendSessionData(`/templates/${encodeURIComponent(templateId)}`, 'DELETE');
+}
+
+export async function setDefaultPresentationTemplate(templateId: string, updatedBy?: string): Promise<PresentationTemplate> {
+  const result = await sendSessionData(
+    `/templates/${encodeURIComponent(templateId)}/set-default`,
+    'POST',
+    updatedBy ? { updatedBy } : {},
+  );
+  const record = asRecord(result);
+  const template = normalizeTemplate(record.template ?? record);
+  if (!template) throw new Error('The templates service returned an invalid template.');
+  return template;
+}
+
+export async function duplicatePresentationTemplate(
+  templateId: string,
+  name: string,
+  createdBy?: string,
+): Promise<PresentationTemplate> {
+  const result = await sendSessionData(
+    `/templates/${encodeURIComponent(templateId)}/duplicate`,
+    'POST',
+    { name: name.trim(), ...(createdBy ? { createdBy } : {}) },
+  );
+  const template = normalizeTemplate(result);
+  if (!template) throw new Error('The templates service returned an invalid template.');
+  return template;
 }

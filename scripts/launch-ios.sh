@@ -2,4 +2,4 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-exec npm --prefix "$ROOT/src" run ios -- "$@"
+exec node "$ROOT/scripts/app-env.mjs" .dev.vars --platform ios npm --prefix "$ROOT/src" run ios -- "$@"

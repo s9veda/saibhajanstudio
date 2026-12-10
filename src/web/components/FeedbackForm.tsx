@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 import { submitFeedback } from '../lib/singers';
 
@@ -9,22 +10,27 @@ interface FeedbackFormProps {
   messagePlaceholder?: string;
 }
 
-export function FeedbackForm({ context, initialEmail = '', messagePlaceholder = 'Your feedback or suggestion' }: FeedbackFormProps) {
+export function FeedbackForm({ context, initialEmail = '', messagePlaceholder }: FeedbackFormProps) {
+  const { t } = useTranslation();
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (initialEmail && !email) setEmail(initialEmail);
+  }, [initialEmail, email]);
+
   async function send() {
     const trimmed = message.trim();
     const trimmedEmail = email.trim();
     if (trimmed.length < 5) {
-      setError('Please enter a few words of feedback.');
+      setError(t('feedback.minLengthError'));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Enter a valid email address so we can reply.');
+      setError(t('feedback.invalidEmailError'));
       return;
     }
     setIsSubmitting(true);
@@ -34,7 +40,7 @@ export function FeedbackForm({ context, initialEmail = '', messagePlaceholder = 
       setSent(true);
       setMessage('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to send feedback. Please try again later.');
+      setError(cause instanceof Error ? cause.message : t('feedback.sendError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -43,9 +49,9 @@ export function FeedbackForm({ context, initialEmail = '', messagePlaceholder = 
   if (sent) {
     return (
       <View style={styles.box}>
-        <Text style={styles.thanks}>Thank you! Your feedback was sent.</Text>
+        <Text style={styles.thanks}>{t('feedback.thanks')}</Text>
         <Pressable accessibilityRole="button" onPress={() => setSent(false)} style={styles.linkButton}>
-          <Text style={styles.linkLabel}>Send more feedback</Text>
+          <Text style={styles.linkLabel}>{t('feedback.sendMore')}</Text>
         </Pressable>
       </View>
     );
@@ -54,29 +60,29 @@ export function FeedbackForm({ context, initialEmail = '', messagePlaceholder = 
   return (
     <View style={styles.box}>
       <TextInput
-        accessibilityLabel="Feedback message"
+        accessibilityLabel={t('feedback.messageLabel')}
         maxLength={2000}
         multiline
         onChangeText={setMessage}
-        placeholder={messagePlaceholder}
+        placeholder={messagePlaceholder ?? t('feedback.defaultPlaceholder')}
         placeholderTextColor={colors.muted}
         style={[styles.input, styles.multiline]}
         textAlignVertical="top"
         value={message}
       />
       <TextInput
-        accessibilityLabel="Your email address"
+        accessibilityLabel={t('feedback.emailLabel')}
         autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
         onChangeText={setEmail}
-        placeholder="Your email (so we can reply)"
+        placeholder={t('feedback.emailPlaceholder')}
         placeholderTextColor={colors.muted}
         style={styles.input}
         value={email}
       />
       <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void send()} style={styles.button}>
-        {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonLabel}>Send feedback</Text>}
+        {isSubmitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonLabel}>{t('feedback.submit')}</Text>}
       </Pressable>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </View>

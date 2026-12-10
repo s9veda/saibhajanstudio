@@ -1,13 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowRight, ListMusic, Play, Share2, Trash2 } from 'lucide-react-native';
 import {
-  Alert,
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -15,26 +13,37 @@ import {
 import { SearchBar } from '../../components/SearchBar';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
+import { useTranslation, type TranslateFn } from '../../i18n';
+import { compareNames } from '../../lib/alphabetIndex';
+import { confirmAction, showAlert } from '../../lib/alerts';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
-import { SHARE_BASE_URL } from '../../lib/shareSong';
+import { SHARE_BASE_URL, shareContent } from '../../lib/shareSong';
 import { deletePresentationSession, fetchPresentationSessions, type PresentationSession } from '../../lib/presentation';
 
-function shareSession(session: PresentationSession) {
+function shareSession(session: PresentationSession, t: TranslateFn) {
   const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
-  const count = `${session.items.length} ${session.items.length === 1 ? 'song' : 'songs'}`;
-  return Share.share({ message: [`${session.name} (${count})`, `Open in Sai Bhajan Studio: ${link}`].join('\n') });
+  const count = t(session.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: session.items.length });
+  return shareContent({
+    message: [`${session.name} (${count})`, t('common.openInApp', { link })].join('\n'),
+    title: session.name,
+  }, t);
 }
 
 export default function PresentationScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, replaceItems } = useLiveSession();
   const [sessions, setSessions] = useState<PresentationSession[]>([]);
   const [query, setQuery] = useState('');
   const visibleSessions = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return sessions;
-    return sessions.filter((session) => `${session.name} ${session.description || ''}`.toLowerCase().includes(needle));
+    const matching = needle
+      ? sessions.filter((session) => `${session.name} ${session.description || ''}`.toLowerCase().includes(needle))
+      : sessions;
+    return [...matching].sort((first, second) => compareNames(first.name, second.name));
   }, [sessions, query]);
   const [loadedForAccount, setLoadedForAccount] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -70,37 +79,40 @@ export default function PresentationScreen() {
         requestAnimationFrame(() => {
           void replaceItems(nextItems)
             .then(() => router.navigate('/live'))
-            .catch((cause: unknown) => Alert.alert('Unable to load Live queue', cause instanceof Error ? cause.message : 'Please try again.'))
+            .catch((cause: unknown) => showAlert(t('presentations.unableToLoadLive'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain')))
             .finally(() => setLoadingSessionId(null));
         });
       });
     };
 
     if (liveItems.length) {
-      Alert.alert('Load presentation to Live?', 'This will replace the songs currently in your Live queue.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Load', onPress: confirmLoad },
-      ]);
+      confirmAction({
+        title: t('presentations.loadConfirmTitle'),
+        message: t('presentations.loadConfirmBody'),
+        cancelLabel: t('common.cancel'),
+        confirmLabel: t('common.load'),
+        onConfirm: confirmLoad,
+      });
     } else {
       confirmLoad();
     }
   }
 
   function confirmDeleteSession(session: PresentationSession) {
-    Alert.alert('Delete presentation?', `Delete ${session.name}? This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setDeletingSessionId(session.id);
-          void deletePresentationSession(session.id)
-            .then(() => loadSessions())
-            .catch((cause: unknown) => Alert.alert('Unable to delete presentation', cause instanceof Error ? cause.message : 'Please try again.'))
-            .finally(() => setDeletingSessionId(null));
-        },
+    confirmAction({
+      title: t('presentations.deleteConfirmTitle'),
+      message: t('presentations.deleteConfirmBody', { name: session.name }),
+      cancelLabel: t('common.cancel'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => {
+        setDeletingSessionId(session.id);
+        void deletePresentationSession(session.id)
+          .then(() => loadSessions())
+          .catch((cause: unknown) => showAlert(t('presentations.unableToDelete'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain')))
+          .finally(() => setDeletingSessionId(null));
       },
-    ]);
+    });
   }
 
   const loadSessions = useCallback(async () => {
@@ -109,7 +121,7 @@ export default function PresentationScreen() {
     try {
       setSessions(await fetchPresentationSessions());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load presentations.');
+      setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadBody'));
     } finally {
       setLoadedForAccount(accountKey);
       setIsRefreshing(false);
@@ -128,7 +140,7 @@ export default function PresentationScreen() {
         }
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load presentations.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadBody'));
       })
       .finally(() => {
         if (isActive) setLoadedForAccount(accountKey);
@@ -142,10 +154,14 @@ export default function PresentationScreen() {
     <View style={styles.screen}>
       <View>
         <View style={styles.header}>
-          <Text style={styles.heading}>Presentations</Text>
-          <Text style={styles.intro}>{formatCount(visibleSessions.length, sessions.length)} {sessions.length === 1 ? 'presentation' : 'presentations'} · choose one to show its songs and lyrics.</Text>
+          <Text style={styles.heading}>{t('presentations.heading')}</Text>
+          <Text style={styles.intro}>
+            {t(sessions.length === 1 ? 'presentations.introOne' : 'presentations.introMany', {
+              count: formatCount(visibleSessions.length, sessions.length),
+            })}
+          </Text>
         </View>
-        <SearchBar label="Search presentations" value={query} onChangeText={setQuery} />
+        <SearchBar label={t('search.presentations')} value={query} onChangeText={setQuery} />
       </View>
       <FlatList
         style={styles.sessionList}
@@ -157,45 +173,45 @@ export default function PresentationScreen() {
             <View style={styles.sessionRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Present ${item.name}, ${item.items.length} songs`}
+              accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
               onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
               style={({ pressed }) => [styles.sessionMain, pressed && styles.pressed]}
             >
               <View style={styles.sessionCopy}>
                 <Text numberOfLines={1} style={styles.sessionName}>{item.name}</Text>
                 <Text numberOfLines={1} style={styles.sessionMeta}>
-                  {item.items.length} {item.items.length === 1 ? 'song' : 'songs'}{item.description ? `  ·  ${item.description}` : ''}
+                  {t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length })}{item.description ? `  ·  ${item.description}` : ''}
                 </Text>
               </View>
               <View style={styles.presentButton}>
                 <Play color={colors.forest} fill={colors.forest} size={16} strokeWidth={1.8} />
-                <Text style={styles.presentLabel}>Present</Text>
+                <Text style={styles.presentLabel}>{t('common.present')}</Text>
               </View>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Load ${item.name} to Live`}
+              accessibilityLabel={t('presentations.loadToLiveLabel', { name: item.name })}
               accessibilityState={{ disabled: isLiveLoading || loadingSessionId !== null }}
               disabled={isLiveLoading || loadingSessionId !== null}
               onPress={() => loadSession(item)}
               style={[styles.actionButton, (isLiveLoading || loadingSessionId !== null) && styles.disabledAction]}
             >
               {isLoadingSession ? <ActivityIndicator color={colors.forest} size="small" /> : <ListMusic color={colors.forest} size={18} strokeWidth={1.8} />}
-              <Text style={styles.actionLabel}>{isLoadingSession ? 'Loading' : 'Live'}</Text>
+              <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('common.live')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Share ${item.name}`}
-              onPress={() => void shareSession(item)}
+              accessibilityLabel={t('songs.shareNamed', { name: item.name })}
+              onPress={() => void shareSession(item, t)}
               style={styles.actionButton}
             >
               <Share2 color={colors.forest} size={18} strokeWidth={1.8} />
-              <Text style={styles.actionLabel}>Share</Text>
+              <Text style={styles.actionLabel}>{t('common.share')}</Text>
             </Pressable>
             {canDeleteSession(item) ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Delete ${item.name}`}
+                accessibilityLabel={t('songs.deleteNamed', { name: item.name })}
                 accessibilityState={{ disabled: deletingSessionId === item.id }}
                 disabled={deletingSessionId === item.id}
                 onPress={() => confirmDeleteSession(item)}
@@ -204,7 +220,7 @@ export default function PresentationScreen() {
                 {deletingSessionId === item.id
                   ? <ActivityIndicator color={colors.rose} size="small" />
                   : <Trash2 color={colors.rose} size={18} strokeWidth={1.8} />}
-                <Text style={styles.deleteLabel}>Delete</Text>
+                <Text style={styles.deleteLabel}>{t('common.delete')}</Text>
               </Pressable>
             ) : null}
             </View>
@@ -214,14 +230,14 @@ export default function PresentationScreen() {
           <View style={styles.emptyState}>
             {isLoading ? <ActivityIndicator color={colors.forest} /> : <ArrowRight color={colors.saffron} size={22} />}
             <Text style={styles.emptyTitle}>
-              {error ? 'Unable to load sessions' : isLoading ? 'Loading sessions' : 'No sessions available'}
+              {error ? t('presentations.unableToLoadTitle') : isLoading ? t('presentations.loadingSessions') : t('presentations.noSessionsTitle')}
             </Text>
             <Text style={styles.emptyBody}>
               {error || (isLoading
                 ? ''
                 : !user
-                  ? 'These sessions are limited to Sai centers. Sign in from the profile button to see the sessions shared with you.'
-                  : 'No sessions are currently shared with your account.')}
+                  ? t('presentations.signedOutEmptyBody')
+                  : t('presentations.signedInEmptyBody'))}
             </Text>
           </View>
         }

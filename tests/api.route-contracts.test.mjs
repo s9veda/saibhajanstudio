@@ -23,13 +23,16 @@ globalThis.__mockQuery = async (sql, params = [], env) => {
     created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
     created_by: 'admin', updated_by: 'editor',
   }];
-  if (sql.includes('FROM presentation_templates')) return [{
-    id: 'template-1', name: 'Simple', template_json: 'vertical', is_default: 0,
-    created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
-    created_by: 'admin', updated_by: 'editor',
-  }];
+  if (sql.includes('FROM presentation_templates')) {
+    if (params[0] === 'missing') return [];
+    return [{
+      id: params[0] || 'template-1', name: 'Simple', description: 'Base', template_json: 'vertical', is_default: 0,
+      created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
+      created_by: 'admin', updated_by: 'editor',
+    }];
+  }
   if (sql.includes('FROM song_singer_pitches')) return [{
-    id: 'pitch-1', song_id: 'song-1', singer_id: 'singer-1', pitch: 'C4',
+    id: 'pitch-1', song_id: 'song-1', singer_id: 'singer-1', song_name: 'Hari Song', pitch: 'C4',
     created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
     created_by: 'admin', updated_by: 'editor',
   }];
@@ -70,17 +73,19 @@ registerHooks({
   },
 });
 
-const [{ createSong, getSongs }, { createSession }, { createTemplate, getTemplates }, { createPitch }, { listSingers, createSinger }] = await Promise.all([
+const [{ createSong, getSongs }, { createSession }, { createTemplate, getTemplates, updateTemplate, deleteTemplate, setDefaultTemplate, duplicateTemplate }, { createPitch, getPitches }, { listSingers, getSinger, createSinger, updateSinger }, workerModule] = await Promise.all([
   import('../src/api/routes/songs.ts'),
   import('../src/api/routes/sessions.ts'),
   import('../src/api/routes/templates.ts'),
   import('../src/api/routes/pitches.ts'),
   import('../src/api/routes/singers.ts'),
+  import('../src/api/index.ts'),
 ]);
+const apiWorker = workerModule.default;
 const env = { TURSO_DATABASE_URL: 'libsql://test.invalid', TURSO_AUTH_TOKEN: 'test-token' };
-const request = (method, path, body) => new Request(`https://api.test${path}`, {
+const request = (method, path, body, headers = {}) => new Request(`https://api.test${path}`, {
   method,
-  headers: { 'content-type': 'application/json' },
+  headers: { 'content-type': 'application/json', ...headers },
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 const json = response => response.json();
@@ -143,6 +148,49 @@ test('real sessions and templates routes enforce required fields and camelCase r
     assert.equal(template.createdAt, '2024-01-01T00:00:00Z');
     hasNoSnakeCaseFields(template);
   });
+  await t.test('updates, duplicates, sets default, and deletes templates cleanly', async () => {
+    databaseCalls.length = 0;
+    const missingUpdate = await updateTemplate(request('PUT', '/templates/missing', { name: 'X' }), env, 'missing');
+    assert.equal(missingUpdate.status, 404);
+
+    const updated = await updateTemplate(
+      request('PUT', '/templates/template-1', { name: 'Updated', layout: '{"slides":[]}', isDefault: true, updatedBy: 'editor@test' }),
+      env,
+      'template-1',
+    );
+    assert.equal(updated.status, 200);
+    assert(databaseCalls.some((c) => c.sql.includes('UPDATE presentation_templates SET is_default = 0 WHERE id != ?')));
+    assert(databaseCalls.some((c) => c.sql.includes('UPDATE presentation_templates SET name = ?')));
+
+    databaseCalls.length = 0;
+    const setDef = await setDefaultTemplate(
+      request('POST', '/templates/template-1/set-default', { updatedBy: 'admin@test' }),
+      env,
+      'template-1',
+    );
+    assert.equal(setDef.status, 200);
+    const setDefJson = await json(setDef);
+    assert.equal(setDefJson.template.id, 'template-1');
+    assert(databaseCalls.some((c) => c.sql.includes('SET is_default = 1')));
+
+    databaseCalls.length = 0;
+    assert.equal((await duplicateTemplate(request('POST', '/templates/template-1/duplicate', { name: ' ' }), env, 'template-1')).status, 400);
+    const dup = await duplicateTemplate(
+      request('POST', '/templates/template-1/duplicate', { name: 'Simple Copy', createdBy: 'editor@test' }),
+      env,
+      'template-1',
+    );
+    assert.equal(dup.status, 201);
+    const dupJson = await json(dup);
+    assert.equal(dupJson.name, 'Simple Copy');
+    assert.equal(dupJson.isDefault, false);
+    assert.equal(dupJson.layout, 'vertical');
+    hasNoSnakeCaseFields(dupJson);
+
+    assert.equal((await deleteTemplate(request('DELETE', '/templates/missing'), env, 'missing')).status, 404);
+    const deleted = await deleteTemplate(request('DELETE', '/templates/template-1'), env, 'template-1');
+    assert.equal(deleted.status, 200);
+  });
 });
 
 test('real pitches route requires camelCase IDs and validates musical notation', async t => {
@@ -165,40 +213,135 @@ test('real pitches route requires camelCase IDs and validates musical notation',
     assert.equal(result.createdBy, 'system');
     hasNoSnakeCaseFields(result);
   }
+
+  databaseCalls.length = 0;
+  const listResponse = await getPitches(request('GET', '/pitches'), env);
+  assert.equal(listResponse.status, 200);
+  const [pitch] = await json(listResponse);
+  assert.equal(pitch.songName, 'Hari Song');
+  assert(databaseCalls.some(call => call.sql.includes('LEFT JOIN songs')));
+  hasNoSnakeCaseFields(pitch);
+
+  // Verify Worker router supports PUT & DELETE for pitches, songs, and sessions with or without /api prefix
+  databaseCalls.length = 0;
+  const putPitch = await apiWorker.fetch(request('PUT', '/pitches/pitch-1', { pitch: 'D4' }), env);
+  assert.equal(putPitch.status, 200);
+  assert(databaseCalls.some(call => call.sql.startsWith('UPDATE song_singer_pitches') && call.params.at(-1) === 'pitch-1'));
+
+  databaseCalls.length = 0;
+  const deletePitchRes = await apiWorker.fetch(request('DELETE', '/pitches/pitch-1'), env);
+  assert.equal(deletePitchRes.status, 200);
+  assert(databaseCalls.some(call => call.sql === 'DELETE FROM song_singer_pitches WHERE id = ?' && call.params[0] === 'pitch-1'));
+
+  databaseCalls.length = 0;
+  const deletePitchApiRes = await apiWorker.fetch(request('DELETE', '/api/pitches/pitch-2'), env);
+  assert.equal(deletePitchApiRes.status, 200);
+  assert(databaseCalls.some(call => call.sql === 'DELETE FROM song_singer_pitches WHERE id = ?' && call.params[0] === 'pitch-2'));
+
+  databaseCalls.length = 0;
+  const putSong = await apiWorker.fetch(request('PUT', '/songs/song-1', { name: 'Updated Song' }), env);
+  assert.equal(putSong.status, 200);
+  assert(databaseCalls.some(call => call.sql.startsWith('UPDATE songs') && call.params.at(-1) === 'song-1'));
+
+  databaseCalls.length = 0;
+  const deleteSongRes = await apiWorker.fetch(request('DELETE', '/songs/song-1'), env);
+  assert.equal(deleteSongRes.status, 200);
+  assert(databaseCalls.some(call => call.sql === 'DELETE FROM songs WHERE id = ?' && call.params[0] === 'song-1'));
+
+  databaseCalls.length = 0;
+  const deleteSessionRes = await apiWorker.fetch(request('DELETE', '/sessions/session-1'), env);
+  assert.equal(deleteSessionRes.status, 200);
+  assert(databaseCalls.some(call => call.sql === 'DELETE FROM song_sessions WHERE id = ?' && call.params[0] === 'session-1'));
+
+  const preflightRes = await apiWorker.fetch(
+    new Request('https://api.test/songs', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://saibhajanstudio.s9veda.org',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'cache-control, pragma, x-custom-header, bad header!',
+      },
+    }),
+    env,
+  );
+  assert.equal(preflightRes.status, 204);
+  const allowedHeaders = preflightRes.headers.get('Access-Control-Allow-Headers') || '';
+  assert(allowedHeaders.includes('Content-Type'));
+  assert(allowedHeaders.includes('Accept'));
+  assert(allowedHeaders.includes('Cache-Control'));
+  assert(allowedHeaders.includes('x-custom-header'));
+  assert.equal(allowedHeaders.includes('bad header!'), false);
 });
 
-test('real singers routes call SaiCommons and map its response to centerIds', async t => {
+test('real singers routes call SaiCommons /v1/admin/users and map its response to centerIds', async t => {
   const originalFetch = globalThis.fetch;
   const calls = [];
+  const baseUser = {
+    id: 'singer-1', name: 'Singer One', email: 'singer@example.test', gender: 'Female',
+    associated_centers: [4, 9], is_admin: false, editor_for: [4], role: 'editor',
+  };
   globalThis.fetch = async (url, options) => {
     calls.push({ url: String(url), options });
-    const user = {
-      id: 'singer-1', name: 'Singer One', email: 'singer@example.test', gender: 'Female',
-      associated_centers: [4, 9], is_admin: false, editor_for: [], role: 'viewer',
-    };
-    return Response.json(options.method === 'POST' ? { ...user, ...JSON.parse(options.body) } : [user]);
+    if (options.method === 'POST') {
+      return Response.json({ user: { ...baseUser, ...JSON.parse(options.body), id: 'singer-2' } }, { status: 201 });
+    }
+    if (options.method === 'PUT') {
+      return Response.json({ user: { ...baseUser, ...JSON.parse(options.body) } });
+    }
+    if (options.headers?.authorization === 'Bearer expired-token') {
+      return Response.json({ error: 'Management authorization required' }, { status: 401 });
+    }
+    return Response.json({ users: [baseUser] });
   };
   try {
     const singerEnv = { ...env, SAICOMMONS_API_URL: 'https://saicommons.test', SAICOMMONS_API_KEY: 'test-key' };
-    await t.test('list reads SaiCommons users rather than a local table', async () => {
-      const response = await listSingers(request('GET', '/singers'), singerEnv);
+    await t.test('list reads SaiCommons /v1/admin/users and forwards Bearer auth', async () => {
+      const response = await listSingers(request('GET', '/singers', undefined, { authorization: 'Bearer user-jwt' }), singerEnv);
       assert.equal(response.status, 200);
       const [singer] = await json(response);
       assert.deepEqual(singer.centerIds, [4, 9]);
+      assert.deepEqual(singer.editorFor, [4]);
+      assert.equal(singer.isAdmin, false);
       assert(singer.createdAt);
-      assert.equal(calls.at(-1).url, 'https://saicommons.test/api/users');
+      assert.equal(calls.at(-1).url, 'https://saicommons.test/v1/admin/users');
       assert.equal(calls.at(-1).options.headers['x-api-key'], 'test-key');
+      assert.equal(calls.at(-1).options.headers.authorization, 'Bearer user-jwt');
       hasNoSnakeCaseFields(singer);
+    });
+    await t.test('get resolves a single singer from /v1/admin/users and returns 404 when missing', async () => {
+      const found = await getSinger(request('GET', '/singers/singer-1', undefined, { authorization: 'Bearer user-jwt' }), singerEnv, 'singer-1');
+      assert.equal(found.status, 200);
+      assert.equal((await json(found)).id, 'singer-1');
+      const missing = await getSinger(request('GET', '/singers/unknown', undefined, { authorization: 'Bearer user-jwt' }), singerEnv, 'unknown');
+      assert.equal(missing.status, 404);
     });
     await t.test('create sends centerIds as SaiCommons associated_centers', async () => {
       const response = await createSinger(request('POST', '/singers', {
         name: 'New Singer', centerIds: [2, 8],
-      }), singerEnv);
+      }, { authorization: 'Bearer user-jwt' }), singerEnv);
       assert.equal(response.status, 201);
+      assert.equal(calls.at(-1).url, 'https://saicommons.test/v1/admin/users');
       assert.deepEqual(JSON.parse(calls.at(-1).options.body).associated_centers, [2, 8]);
       const singer = await json(response);
       assert.deepEqual(singer.centerIds, [2, 8]);
       hasNoSnakeCaseFields(singer);
+    });
+    await t.test('update preserves existing editor_for and is_admin when editing singer fields', async () => {
+      const response = await updateSinger(request('PUT', '/singers/singer-1', {
+        name: 'Renamed Singer',
+      }, { authorization: 'Bearer user-jwt' }), singerEnv, 'singer-1');
+      assert.equal(response.status, 200);
+      assert.equal(calls.at(-1).url, 'https://saicommons.test/v1/admin/users/singer-1');
+      const sentBody = JSON.parse(calls.at(-1).options.body);
+      assert.equal(sentBody.name, 'Renamed Singer');
+      assert.deepEqual(sentBody.associated_centers, [4, 9]);
+      assert.deepEqual(sentBody.editor_for, [4]);
+      assert.equal(sentBody.is_admin, false);
+    });
+    await t.test('surfaces SaiCommons authorization status codes instead of masking as 500', async () => {
+      const response = await listSingers(request('GET', '/singers', undefined, { authorization: 'Bearer expired-token' }), singerEnv);
+      assert.equal(response.status, 401);
+      assert.equal((await json(response)).error, 'Management authorization required');
     });
   } finally {
     globalThis.fetch = originalFetch;

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowRight, ChevronDown, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { ArrowLeft, ArrowRight, ChevronDown, Layers3, Maximize2, Minimize2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
 import { StatusBar } from 'expo-status-bar';
@@ -15,9 +15,12 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { liveSessionItemKey, useLiveSession } from '../../contexts/LiveSessionContext';
+import { usePresentationAudio } from '../../hooks/usePresentationAudio';
+import { useTranslation } from '../../i18n';
 import {
   fetchPresentationSession,
   fetchPresentationTemplates,
@@ -28,137 +31,54 @@ import {
   type PresentationTextOverlay,
   type PresentationTextStyle,
 } from '../../lib/presentation';
+import { navigateBackOrReplace } from '../../lib/navigation';
+import {
+  buildSlideLyricsHtml,
+  nativeHtml,
+  SLIDE_HTML_TAGS_STYLES,
+} from '../../lib/presentationHtml';
+import {
+  adjustLyricsZoom,
+  clampSlideIndex,
+  isEditableEventTarget,
+  nextSlideIndex,
+  previousSlideIndex,
+  resolveSwipeDirection,
+  resolveWebPresentationKeyAction,
+  shouldCaptureHorizontalSwipe,
+} from '../../lib/presentationNavigation';
+import { formatSongSlidePitchDisplay } from '../../lib/pitch';
 import { fetchSong, type Song } from '../../lib/songs';
+import {
+  positionedElementStyle,
+  rgbaFromHex,
+  templateContentBox,
+  templateTextStyle,
+  type SlideDimensions,
+} from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
 import { singerNameColor } from '../../lib/singerColors';
-
-function rgbaFromHex(value: string, opacity: number) {
-  const match = value.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
-  if (!match) return value;
-  const [, red, green, blue] = match;
-  return `rgba(${parseInt(red, 16)}, ${parseInt(green, 16)}, ${parseInt(blue, 16)}, ${opacity})`;
-}
-
-interface SlideDimensions {
-  width: number;
-  height: number;
-}
+import { hasOpenModalDialog, useWebKeyEvents } from '../../lib/webKeyboard';
 
 type PresentationDeckSlide =
   | { kind: 'song'; songIndex: number }
   | { kind: 'static'; templateSlide: PresentationTemplateSlide };
 
-interface PositionedElement {
-  x?: number | string;
-  y?: number | string;
-  width?: number | string;
-  height?: number | string;
-  position?: string;
-  opacity?: number;
-  zIndex?: number;
-  rotation?: number;
-}
-
-function templateFontSize(value: string | undefined, fallback: number, scale: number) {
-  const match = value?.trim().match(/^([\d.]+)(px|rem|em)?$/i);
-  if (!match) return fallback * scale;
-  const size = Number.parseFloat(match[1]) * (match[2] === 'rem' || match[2] === 'em' ? 16 : 1);
-  return Number.isFinite(size) ? size * scale : fallback * scale;
-}
-
-function nativeHtml(html: string) {
-  return html
-    .replace(/<c:([\da-f]{6})\s*>/gi, '<span style="color: #$1">')
-    .replace(/<\/c:[\da-f]{6}\s*>/gi, '</span>');
-}
-
-function templateTextStyle(style: PresentationTextStyle | undefined, fallback: { fontSize: number; color: string; fontWeight?: '400' | '700' }, scale = 1) {
-  const rawWeight = style?.fontWeight;
-  const fontWeight = rawWeight === 'normal'
-    ? '400' as const
-    : rawWeight === 'bold'
-      ? '700' as const
-      : ['100', '200', '300', '400', '500', '600', '700', '800', '900'].includes(rawWeight || '')
-        ? rawWeight as '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900'
-        : fallback.fontWeight || '400' as const;
-  return {
-    color: style?.color || fallback.color,
-    fontSize: templateFontSize(style?.fontSize, fallback.fontSize, scale),
-    fontWeight,
-    fontStyle: style?.fontStyle || 'normal',
-    textAlign: style?.textAlign || 'center',
-    ...(style?.fontFamily ? { fontFamily: style.fontFamily } : {}),
-  };
-}
-
-function scaleCanvasValue(value: number | string | undefined, sourceSize: number, canvasSize: number) {
-  if (value === undefined || sourceSize <= 0) return undefined;
-  if (typeof value === 'string' && value.trim().endsWith('%')) {
-    return (Number.parseFloat(value) / 100) * canvasSize;
-  }
-  const parsed = typeof value === 'number' ? value : Number.parseFloat(value.replace(/px$/i, '').trim());
-  return Number.isFinite(parsed) ? parsed * canvasSize / sourceSize : undefined;
-}
-
-function positionedElementStyle(
-  element: PositionedElement,
-  source: SlideDimensions,
-  canvas: SlideDimensions,
-  fallbackWidth?: number | null,
-  fallbackHeight?: number | null,
-  fallbackPosition = 'top-left',
-) {
-  const width = scaleCanvasValue(element.width, source.width, canvas.width)
-    ?? (fallbackWidth === null ? undefined : scaleCanvasValue(fallbackWidth ?? source.width, source.width, canvas.width));
-  const height = scaleCanvasValue(element.height, source.height, canvas.height)
-    ?? (fallbackHeight === null || fallbackHeight === undefined ? undefined : scaleCanvasValue(fallbackHeight, source.height, canvas.height));
-  const x = scaleCanvasValue(element.x, source.width, canvas.width);
-  const y = scaleCanvasValue(element.y, source.height, canvas.height);
-  const position = element.position || fallbackPosition;
-  const horizontal = position.split('-').at(-1);
-  const vertical = position.split('-')[0];
-  const left = x ?? (horizontal === 'right'
-    ? canvas.width - (width ?? 0)
-    : horizontal === 'center'
-      ? (canvas.width - (width ?? 0)) / 2
-      : 0);
-  const top = y ?? (vertical === 'bottom'
-    ? canvas.height - (height ?? 0)
-    : vertical === 'center'
-      ? (canvas.height - (height ?? 0)) / 2
-      : 0);
-  return {
-    position: 'absolute' as const,
-    left,
-    top,
-    ...(width === undefined ? {} : { width }),
-    ...(height === undefined ? {} : { height }),
-    opacity: element.opacity ?? 1,
-    zIndex: element.zIndex ?? 0,
-    ...(element.rotation === undefined || element.position ? {} : { transform: [{ rotate: `${element.rotation}deg` }] }),
-  };
-}
-
-function templateContentBox(
-  style: PresentationTextStyle | undefined,
-  fallback: Required<Pick<PresentationTextStyle, 'x' | 'y' | 'width'>> & Pick<PresentationTextStyle, 'height' | 'zIndex'>,
-  source: SlideDimensions,
-  canvas: SlideDimensions,
-  includeHeight = true,
-) {
-  return positionedElementStyle({
-    x: style?.x ?? fallback.x,
-    y: style?.y ?? fallback.y,
-    width: style?.width ?? fallback.width,
-    height: includeHeight ? style?.height ?? fallback.height : undefined,
-    zIndex: style?.zIndex ?? fallback.zIndex,
-  }, source, canvas);
-}
-
 export default function SessionPresentationScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, songId, singerName, singerGender, pitch, returnTo } = useLocalSearchParams<{
+    id: string;
+    songId?: string;
+    singerName?: string;
+    singerGender?: string;
+    pitch?: string;
+    returnTo?: string;
+  }>();
+  const isSingleSong = id === 'song';
   const insets = useSafeAreaInsets();
   const { items: liveItems, isLoading: isLiveSessionLoading } = useLiveSession();
+  const { t } = useTranslation();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [session, setSession] = useState<PresentationSession | null>(null);
   const [templates, setTemplates] = useState<PresentationTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
@@ -182,7 +102,7 @@ export default function SessionPresentationScreen() {
   const referenceSlide = selectedTemplate?.slides?.[referenceIndex];
   const liveSession: PresentationSession | null = isLiveSessionLoading ? null : {
     id: 'live',
-    name: 'Live session',
+    name: t('presentations.liveSessionName'),
     items: liveItems.map((item, sequenceOrder) => ({
         id: liveSessionItemKey(item),
       songId: item.songId,
@@ -193,9 +113,32 @@ export default function SessionPresentationScreen() {
       sequenceOrder,
     })),
   };
-  const activeSession = id === 'live' ? liveSession : session;
+  const singleSongSession: PresentationSession | null =
+    isSingleSong && songId && loadedSong?.id === songId
+      ? {
+          id: `song:${songId}`,
+          name: loadedSong.song.name,
+          items: [
+            {
+              id: loadedSong.song.id,
+              songId: loadedSong.song.id,
+              songName: loadedSong.song.name,
+              singerName: singerName || undefined,
+              singerGender: singerGender || undefined,
+              pitch: pitch || undefined,
+              language: loadedSong.song.language,
+              deity: loadedSong.song.deity,
+              sequenceOrder: 0,
+            },
+          ],
+        }
+      : null;
+  const activeSession = id === 'live' ? liveSession : isSingleSong ? singleSongSession : session;
   const deck: PresentationDeckSlide[] = (() => {
     if (!activeSession?.items.length) return [];
+    if (isSingleSong) {
+      return [{ kind: 'song', songIndex: 0 }];
+    }
     const slides = selectedTemplate?.slides || [];
     const deckSlides: PresentationDeckSlide[] = [];
     if (slides.length) {
@@ -259,13 +202,35 @@ export default function SessionPresentationScreen() {
 
   useEffect(() => {
     if (id === 'live') return;
+    if (isSingleSong) {
+      if (!songId) {
+        setIsLoadingSession(false);
+        setError(tRef.current('presentations.unableToLoadLyrics'));
+        return;
+      }
+      setIsLoadingSession(true);
+      let isActive = true;
+      void fetchSong(songId)
+        .then((loaded) => {
+          if (isActive) setLoadedSong({ id: songId, song: loaded });
+        })
+        .catch((cause: unknown) => {
+          if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
+        })
+        .finally(() => {
+          if (isActive) setIsLoadingSession(false);
+        });
+      return () => {
+        isActive = false;
+      };
+    }
     let isActive = true;
     void fetchPresentationSession(id)
       .then((loadedSession) => {
         if (isActive) setSession(loadedSession);
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to open this session.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToOpenSession'));
       })
       .finally(() => {
         if (isActive) setIsLoadingSession(false);
@@ -273,7 +238,7 @@ export default function SessionPresentationScreen() {
     return () => {
       isActive = false;
     };
-  }, [id]);
+  }, [id, isSingleSong, songId]);
 
   useEffect(() => {
     let isActive = true;
@@ -288,7 +253,7 @@ export default function SessionPresentationScreen() {
         );
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load templates.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadTemplates'));
       })
       .finally(() => {
         if (isActive) setIsLoadingTemplates(false);
@@ -299,19 +264,19 @@ export default function SessionPresentationScreen() {
   }, []);
 
   useEffect(() => {
-    if (!currentSongId) return;
+    if (!currentSongId || isSingleSong) return;
     let isActive = true;
     void fetchSong(currentSongId)
       .then((loaded) => {
         if (isActive) setLoadedSong({ id: currentSongId, song: loaded });
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : 'Unable to load song lyrics.');
+        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
       });
     return () => {
       isActive = false;
     };
-  }, [currentSongId]);
+  }, [currentSongId, isSingleSong]);
 
   useEffect(() => {
     if (Platform.OS === 'android') NavigationBar.setHidden(isFullscreen);
@@ -322,27 +287,126 @@ export default function SessionPresentationScreen() {
   }, []);
 
   const deckLength = useRef(0);
+  const showTemplatePickerRef = useRef(showTemplatePicker);
+  const isSongSlideRef = useRef(deckSlide?.kind === 'song');
+  const swipeHandledRef = useRef(false);
   useEffect(() => {
     deckLength.current = deck.length;
+    showTemplatePickerRef.current = showTemplatePicker;
+    isSongSlideRef.current = deckSlide?.kind === 'song';
   });
 
+  const exitPresentation = useCallback(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+    const singleSongFallback = returnTo === '/pitches' ? '/pitches' : '/';
+    navigateBackOrReplace(id === 'live' ? '/live' : isSingleSong ? singleSongFallback : '/presentation');
+  }, [id, isSingleSong, returnTo]);
+
+  useWebKeyEvents((event) => {
+    if (!showTemplatePickerRef.current && hasOpenModalDialog()) return false;
+    const action = resolveWebPresentationKeyAction({
+      key: event.key,
+      code: event.code,
+      keyCode: event.keyCode,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      isEditableTarget: isEditableEventTarget(event.target),
+      showTemplatePicker: showTemplatePickerRef.current,
+      isSongSlide: isSongSlideRef.current,
+    });
+    if (!action) return false;
+
+    switch (action) {
+      case 'closeTemplatePicker':
+        setShowTemplatePicker(false);
+        break;
+      case 'exitPresentation':
+        exitPresentation();
+        break;
+      case 'next':
+        setIndex((current) => nextSlideIndex(current, deckLength.current));
+        break;
+      case 'previous':
+        setIndex((current) => previousSlideIndex(current, deckLength.current));
+        break;
+      case 'first':
+        setIndex(0);
+        break;
+      case 'last':
+        setIndex(clampSlideIndex(deckLength.current - 1, deckLength.current));
+        break;
+      case 'toggleFullscreen':
+        setIsFullscreen((current) => !current);
+        break;
+      case 'zoomIn':
+        setLyricsZoom((current) => adjustLyricsZoom(current, 0.1));
+        break;
+      case 'zoomOut':
+        setLyricsZoom((current) => adjustLyricsZoom(current, -0.1));
+        break;
+      case 'zoomReset':
+        setLyricsZoom(1);
+        break;
+    }
+    return true;
+  });
+
+  const handleSwipeEnd = useCallback((dx: number, dy: number, vx: number) => {
+    if (swipeHandledRef.current) return;
+    const direction = resolveSwipeDirection(dx, dy, vx);
+    if (!direction) return;
+    swipeHandledRef.current = true;
+    setIndex((current) => (
+      direction === 'next'
+        ? nextSlideIndex(current, deckLength.current)
+        : previousSlideIndex(current, deckLength.current)
+    ));
+  }, []);
+
   const [swipeResponder] = useState(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, gesture) => Math.abs(gesture.dx) > 20 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderRelease: (_, gesture) => {
-      if (Math.abs(gesture.dx) < 50) return;
-      setIndex((current) => (gesture.dx < 0 ? Math.min(deckLength.current - 1, current + 1) : Math.max(0, current - 1)));
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
+    onMoveShouldSetPanResponder: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
+    onPanResponderGrant: () => {
+      swipeHandledRef.current = false;
     },
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
+    onPanResponderRelease: (_, gesture) => handleSwipeEnd(gesture.dx, gesture.dy, gesture.vx),
+    onPanResponderTerminate: (_, gesture) => handleSwipeEnd(gesture.dx, gesture.dy, gesture.vx),
   }));
 
-  const isPresentationLoading = id === 'live' ? isLiveSessionLoading : isLoadingSession || session?.id !== id;
+  const webSwipeStyle: ViewStyle | undefined = Platform.OS === 'web'
+    ? ({ touchAction: 'pan-y', userSelect: 'none' } as unknown as ViewStyle)
+    : undefined;
+
+  const isPresentationLoading = id === 'live'
+    ? isLiveSessionLoading
+    : isSingleSong
+      ? isLoadingSession || loadedSong?.id !== songId
+      : isLoadingSession || session?.id !== id;
+  const presentationAudio = usePresentationAudio({
+    enabled: !isPresentationLoading && Boolean(activeSession) && deck.length > 0,
+    slides: isSingleSong
+      ? (referenceSlide ? [referenceSlide] : [])
+      : selectedTemplate?.slides || (templateSlide ? [templateSlide] : []),
+    currentSlideIndex: index,
+    backgroundAudio: selectedTemplate?.backgroundAudio,
+    totalDeckSlides: deck.length,
+    referenceSlideIndex: isSingleSong ? 0 : referenceIndex,
+    songCount: activeSession?.items.length ?? 0,
+  });
+
   if (isPresentationLoading || !activeSession) {
     return (
       <SafeAreaView style={styles.loadingScreen}>
-        {error ? <Text style={styles.errorTitle}>Unable to present session</Text> : <ActivityIndicator color={colors.saffronLight} />}
-        {error ? <Text style={styles.errorText}>{error}</Text> : <Text style={styles.loadingText}>Preparing presentation</Text>}
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.exitLoading}>
-          <Text style={styles.exitLoadingLabel}>Back to sessions</Text>
+        {error ? <Text style={styles.errorTitle}>{t('presentations.unableToPresentTitle')}</Text> : <ActivityIndicator color={colors.saffronLight} />}
+        {error ? <Text style={styles.errorText}>{error}</Text> : <Text style={styles.loadingText}>{t('presentations.preparing')}</Text>}
+        <Pressable accessibilityRole="button" onPress={exitPresentation} style={styles.exitLoading}>
+          <Text style={styles.exitLoadingLabel}>{t('presentations.backToSessions')}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -355,7 +419,7 @@ export default function SessionPresentationScreen() {
     <View style={styles.zoomControls}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Zoom lyrics out"
+        accessibilityLabel={t('presentations.zoomOut')}
         accessibilityState={{ disabled: lyricsZoom <= 0.5 }}
         disabled={lyricsZoom <= 0.5}
         onPress={() => setLyricsZoom((current) => Math.max(0.5, Math.round((current - 0.1) * 10) / 10))}
@@ -366,7 +430,7 @@ export default function SessionPresentationScreen() {
       <Text style={styles.zoomValue}>{Math.round(lyricsZoom * 100)}%</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Zoom lyrics in"
+        accessibilityLabel={t('presentations.zoomIn')}
         accessibilityState={{ disabled: lyricsZoom >= 1.5 }}
         disabled={lyricsZoom >= 1.5}
         onPress={() => setLyricsZoom((current) => Math.min(1.5, Math.round((current + 0.1) * 10) / 10))}
@@ -382,23 +446,39 @@ export default function SessionPresentationScreen() {
       <StatusBar hidden={isFullscreen} style="light" animated />
       {!isFullscreen ? <>
       <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Exit presentation" onPress={() => router.back()} style={styles.topButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={styles.topButton}>
           <X color={colors.white} size={21} strokeWidth={1.8} />
         </Pressable>
         <Text numberOfLines={1} style={styles.sessionTitle}>{activeSession.name}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Choose template. Current: ${selectedTemplate?.name || (isLoadingTemplates ? 'Loading' : 'Default')}`}
+          accessibilityLabel={t('presentations.chooseTemplateLabel', {
+            name: selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate')),
+          })}
           onPress={() => setShowTemplatePicker(true)}
           style={styles.templateButton}
         >
           <Layers3 color={colors.white} size={14} strokeWidth={1.8} />
-          <Text numberOfLines={1} style={styles.templateButtonText}>{selectedTemplate?.name || (isLoadingTemplates ? 'Loading' : 'Template')}</Text>
+          <Text numberOfLines={1} style={styles.templateButtonText}>{selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.templateButton'))}</Text>
           <ChevronDown color={colors.white} size={14} strokeWidth={1.8} />
         </Pressable>
+        {presentationAudio.hasAudioTracks ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={presentationAudio.isMuted ? t('templates.unmuteAudio') : t('templates.muteAudio')}
+            onPress={presentationAudio.toggleMute}
+            style={styles.fullscreenToggle}
+          >
+            {presentationAudio.isMuted ? (
+              <VolumeX color={colors.white} size={17} strokeWidth={1.8} />
+            ) : (
+              <Volume2 color={colors.white} size={17} strokeWidth={1.8} />
+            )}
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Enter full screen"
+          accessibilityLabel={t('presentations.enterFullscreen')}
           onPress={() => setIsFullscreen(true)}
           style={styles.fullscreenToggle}
         >
@@ -412,7 +492,7 @@ export default function SessionPresentationScreen() {
       </> : null}
       <View
         {...swipeResponder.panHandlers}
-        style={styles.stageArea}
+        style={[styles.stageArea, webSwipeStyle]}
         onLayout={(event) => setStageSize({
           width: event.nativeEvent.layout.width,
           height: event.nativeEvent.layout.height,
@@ -466,7 +546,7 @@ export default function SessionPresentationScreen() {
                     contentWidth={Number(textBox.width) || canvasDimensions.width}
                     baseStyle={{ ...textStyle, lineHeight: textStyle.fontSize }}
                     source={{ html: nativeHtml(text.content) }}
-                    tagsStyles={{ p: { marginTop: 0, marginBottom: 0 } }}
+                    tagsStyles={SLIDE_HTML_TAGS_STYLES}
                   />
                 </View>
               );
@@ -475,20 +555,27 @@ export default function SessionPresentationScreen() {
               <>
                 <View style={[styles.templateTextBox, titleBox]}>
                   <Text style={[styles.songTitle, titleTextStyle, { lineHeight: titleTextStyle.fontSize * 1.1 }]}>
-                    {song?.name || currentItem?.songName || 'Loading song'}
+                    {song?.name || currentItem?.songName || t('presentations.loadingSong')}
                   </Text>
                 </View>
                 <ScrollView
-                  style={[styles.songContentBox, lyricsBox]}
+                  nestedScrollEnabled
+                  style={[styles.songContentBox, lyricsBox, webSwipeStyle]}
                   showsVerticalScrollIndicator={false}
                 >
                   {song ? (
                     <RenderHtml
                       contentWidth={Number(lyricsBox.width) || canvasDimensions.width}
-                      defaultTextProps={{ selectable: true }}
+                      defaultTextProps={{ selectable: false }}
                       baseStyle={{ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * 1.25 }}
-                      source={{ html: nativeHtml(song.lyrics?.trim() || 'Lyrics have not been added for this song yet.') }}
-                      tagsStyles={{ p: { marginTop: 0, marginBottom: 0 } }}
+                      source={{
+                        html: buildSlideLyricsHtml({
+                          title: song.name || currentItem?.songName,
+                          lyrics: song.lyrics,
+                          fallbackText: t('songs.noLyricsYet'),
+                        }),
+                      }}
+                      tagsStyles={SLIDE_HTML_TAGS_STYLES}
                     />
                   ) : error ? (
                     <Text style={styles.slideError}>{error}</Text>
@@ -498,31 +585,50 @@ export default function SessionPresentationScreen() {
                 </ScrollView>
                 {song?.meaning?.trim() ? (
                   <ScrollView
-                    style={[styles.songContentBox, meaningBox]}
+                    nestedScrollEnabled
+                    style={[styles.songContentBox, meaningBox, webSwipeStyle]}
                     showsVerticalScrollIndicator={false}
                   >
                     <RenderHtml
                       contentWidth={Number(meaningBox.width) || canvasDimensions.width}
-                      defaultTextProps={{ selectable: true }}
+                      defaultTextProps={{ selectable: false }}
                       baseStyle={{ ...meaningTextStyle, lineHeight: meaningTextStyle.fontSize * 1.25 }}
                       source={{ html: nativeHtml(song.meaning.trim()) }}
-                      tagsStyles={{ p: { marginTop: 0, marginBottom: 0 } }}
+                      tagsStyles={SLIDE_HTML_TAGS_STYLES}
                     />
                   </ScrollView>
                 ) : null}
-                {currentItem?.singerName || currentItem?.pitch ? (
-                  <View style={[styles.templateTextBox, bottomLeftBox, styles.bottomText, { zIndex: (bottomLeftConfig?.zIndex ?? 23) + 1 }]}>
-                    <Text style={bottomLeftTextStyle}>
-                      Current: {currentItem.singerName ? <Text style={{ color: singerNameColor(currentItem.singerGender) }}>{currentItem.singerName}</Text> : null}
-                      {currentItem.singerName && currentItem.pitch ? ' - ' : ''}
-                      {currentItem.pitch}
-                    </Text>
-                  </View>
-                ) : null}
+                {(() => {
+                  const pitchDisplay = currentItem
+                    ? formatSongSlidePitchDisplay({
+                        singerName: currentItem.singerName,
+                        pitch: currentItem.pitch,
+                        refGents: song?.refGents,
+                        refLadies: song?.refLadies,
+                        gentsLabel: t('common.gents'),
+                        ladiesLabel: t('common.ladies'),
+                      })
+                    : {};
+                  if (!pitchDisplay.singerLabel && !pitchDisplay.pitchLabel) return null;
+                  return (
+                    <View style={[styles.templateTextBox, bottomLeftBox, styles.bottomText, { zIndex: (bottomLeftConfig?.zIndex ?? 23) + 1 }]}>
+                      <Text style={bottomLeftTextStyle}>
+                        {t('presentations.currentPrefix')}{' '}
+                        {pitchDisplay.singerLabel ? (
+                          <Text style={currentItem?.singerName ? { color: singerNameColor(currentItem.singerGender) } : undefined}>
+                            {pitchDisplay.singerLabel}
+                          </Text>
+                        ) : null}
+                        {pitchDisplay.singerLabel && pitchDisplay.pitchLabel ? ' - ' : ''}
+                        {pitchDisplay.pitchLabel}
+                      </Text>
+                    </View>
+                  );
+                })()}
                 {nextItem ? (
                   <View style={[styles.templateTextBox, bottomRightBox, styles.bottomText, { zIndex: (bottomRightConfig?.zIndex ?? 24) + 1 }]}>
                     <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
-                      Next: {nextItem.songName}
+                      {t('presentations.nextPrefix')} {nextItem.songName}
                       {nextItem.singerName ? <Text style={{ color: singerNameColor(nextItem.singerGender) }}> - {nextItem.singerName}</Text> : null}
                       {nextItem.pitch ? ` - ${nextItem.pitch}` : ''}
                     </Text>
@@ -536,30 +642,30 @@ export default function SessionPresentationScreen() {
       {!isFullscreen ? <View style={styles.controls}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Previous song"
+          accessibilityLabel={t('presentations.previousSong')}
           disabled={!canGoBack}
           onPress={() => setIndex((current) => Math.max(0, current - 1))}
           style={[styles.controlButton, !canGoBack && styles.disabledControl]}
         >
           <ArrowLeft color={colors.white} size={20} />
-          <Text style={styles.controlLabel}>Previous</Text>
+          <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
         </Pressable>
         {lyricZoomControls}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Next song"
+          accessibilityLabel={t('presentations.nextSong')}
           disabled={!canGoForward}
           onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
           style={[styles.controlButton, styles.nextButton, !canGoForward && styles.disabledControl]}
         >
-          <Text style={styles.controlLabel}>{canGoForward ? 'Next' : 'End'}</Text>
+          <Text style={styles.controlLabel}>{canGoForward ? t('presentations.next') : t('presentations.end')}</Text>
           <ArrowRight color={colors.white} size={20} />
         </Pressable>
       </View> : (
         <View pointerEvents="box-none" style={styles.fullscreenOverlay}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Exit full screen"
+            accessibilityLabel={t('presentations.exitFullscreen')}
             onPress={() => setIsFullscreen(false)}
             style={[styles.fullscreenExit, { top: Math.max(12, insets.top + 10), right: Math.max(12, insets.right + 10) }]}
           >
@@ -568,23 +674,23 @@ export default function SessionPresentationScreen() {
           <View style={[styles.controls, styles.fullscreenControls, { bottom: Math.max(12, insets.bottom + 10) }]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Previous slide"
+              accessibilityLabel={t('presentations.previousSlide')}
               disabled={!canGoBack}
               onPress={() => setIndex((current) => Math.max(0, current - 1))}
               style={[styles.controlButton, !canGoBack && styles.disabledControl]}
             >
               <ArrowLeft color={colors.white} size={20} />
-              <Text style={styles.controlLabel}>Previous</Text>
+              <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
             </Pressable>
             {lyricZoomControls}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Next slide"
+              accessibilityLabel={t('presentations.nextSlide')}
               disabled={!canGoForward}
               onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
               style={[styles.controlButton, styles.nextButton, !canGoForward && styles.disabledControl]}
             >
-              <Text style={styles.controlLabel}>{canGoForward ? 'Next' : 'End'}</Text>
+              <Text style={styles.controlLabel}>{canGoForward ? t('presentations.next') : t('presentations.end')}</Text>
               <ArrowRight color={colors.white} size={20} />
             </Pressable>
           </View>
@@ -599,13 +705,13 @@ export default function SessionPresentationScreen() {
       >
         <SafeAreaProvider style={styles.pickerSafeArea}>
           <View style={styles.pickerBackdrop}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close template picker" onPress={() => setShowTemplatePicker(false)} style={styles.pickerScrim} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.closeTemplatePicker')} onPress={() => setShowTemplatePicker(false)} style={styles.pickerScrim} />
             <View style={styles.pickerSheet}>
               <View style={styles.pickerHeader}>
                 <View>
-                  <Text style={styles.pickerTitle}>Choose a template</Text>
+                  <Text style={styles.pickerTitle}>{t('presentations.chooseTemplateTitle')}</Text>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Close template picker" onPress={() => setShowTemplatePicker(false)} style={styles.pickerClose}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.closeTemplatePicker')} onPress={() => setShowTemplatePicker(false)} style={styles.pickerClose}>
                   <X color={colors.ink} size={19} strokeWidth={1.8} />
                 </Pressable>
               </View>
@@ -614,6 +720,7 @@ export default function SessionPresentationScreen() {
                   <ActivityIndicator color={colors.forest} style={styles.templateLoader} />
                 ) : templates.length ? templates.map((template) => {
                   const selected = template.id === selectedTemplateId;
+                  const slideCount = template.slides?.length || 1;
                   return (
                     <Pressable
                       key={template.id}
@@ -629,18 +736,18 @@ export default function SessionPresentationScreen() {
                       <View style={styles.templateOptionCopy}>
                         <View style={styles.templateNameRow}>
                           <Text numberOfLines={1} style={styles.templateName}>{template.name}</Text>
-                          {template.isDefault ? <Text style={styles.defaultBadge}>DEFAULT</Text> : null}
+                          {template.isDefault ? <Text style={styles.defaultBadge}>{t('presentations.defaultBadge')}</Text> : null}
                         </View>
                         {template.description ? <Text numberOfLines={2} style={styles.templateDescription}>{template.description}</Text> : null}
                         <Text style={styles.templateMeta}>
-                          {template.aspectRatio || '16:9'}  ·  {template.slides?.length || 1} {(template.slides?.length || 1) === 1 ? 'slide' : 'slides'}
+                          {template.aspectRatio || '16:9'}  ·  {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })}
                         </Text>
                       </View>
                       {selected ? <Layers3 color={colors.forest} size={18} /> : null}
                     </Pressable>
                   );
                 }) : (
-                  <Text style={styles.emptyTemplates}>No templates are available for this account.</Text>
+                  <Text style={styles.emptyTemplates}>{t('presentations.noTemplatesAvailable')}</Text>
                 )}
               </ScrollView>
             </View>
@@ -653,7 +760,6 @@ export default function SessionPresentationScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.forestDeep },
-  fullBackground: { ...StyleSheet.absoluteFill },
   stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   slideCanvas: { position: 'relative', overflow: 'hidden' },
   canvasBackground: { ...StyleSheet.absoluteFill },
@@ -676,14 +782,8 @@ const styles = StyleSheet.create({
   templateButton: { minHeight: 34, maxWidth: 112, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#426756' },
   templateButtonText: { color: colors.white, fontSize: 10, fontWeight: '600', flexShrink: 1 },
   fullscreenToggle: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
-  slide: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 14 },
   songTitle: { color: colors.white, fontFamily: 'Georgia', fontSize: 28, lineHeight: 35, textAlign: 'center' },
-  songMeta: { color: '#C3D2C8', fontSize: 12, textAlign: 'center', marginTop: 9 },
-  lyricsRule: { height: 1, backgroundColor: '#426756', marginVertical: 24 },
-  lyrics: { color: '#F7F4EC', fontFamily: 'Georgia', fontSize: 19, lineHeight: 34, textAlign: 'center' },
-  meaning: { marginTop: 24 },
   slideError: { color: '#F0C4B8', fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  lyricsLoader: { marginVertical: 26 },
   controls: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#426756' },
   controlButton: { flexShrink: 1, minHeight: 48, minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 4 },
   fullscreenOverlay: { ...StyleSheet.absoluteFill, zIndex: 50 },

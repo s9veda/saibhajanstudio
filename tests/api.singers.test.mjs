@@ -32,19 +32,16 @@ const saiCommonsUsers = [
 
 async function mockSaiCommonsFetch(path, method = 'GET', body) {
   saiCommonsCalls.push({ path, method, body });
-  if (method === 'GET' && path === '/api/users') return saiCommonsUsers;
-  if (method === 'GET' && path.startsWith('/api/users/')) {
-    return saiCommonsUsers.find(user => user.id === path.split('/').pop()) || null;
+  if (method === 'GET' && path === '/v1/admin/users') return { users: saiCommonsUsers };
+  if (method === 'POST' && path === '/v1/admin/users') {
+    return { user: { id: 'uuid-1', ...body } };
   }
-  if (method === 'POST' && path === '/api/users') {
-    return { id: 'uuid-1', ...body };
-  }
-  if (method === 'PUT' && path.startsWith('/api/users/')) {
+  if (method === 'PUT' && path.startsWith('/v1/admin/users/')) {
     const id = path.split('/').pop();
     const existing = saiCommonsUsers.find(user => user.id === id) || saiCommonsUsers[0];
-    return { ...existing, ...body, id };
+    return { user: { ...existing, ...body, id } };
   }
-  return { success: true };
+  return { ok: true };
 }
 
 function mapSaiCommonsUser(user) {
@@ -63,7 +60,7 @@ function mapSaiCommonsUser(user) {
 
 async function listSingers(req, env) {
   try {
-    const users = await mockSaiCommonsFetch('/api/users', 'GET');
+    const { users } = await mockSaiCommonsFetch('/v1/admin/users', 'GET');
     return mockHttp.createJsonResponse(users.map(mapSaiCommonsUser));
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to fetch singers', STATUS.INTERNAL_ERROR);
@@ -73,7 +70,8 @@ async function listSingers(req, env) {
 async function getSinger(req, env, id) {
   try {
     if (!id) return mockHttp.createErrorResponse('Singer ID is required', STATUS.BAD_REQUEST);
-    const user = await mockSaiCommonsFetch(`/api/users/${id}`, 'GET');
+    const { users } = await mockSaiCommonsFetch('/v1/admin/users', 'GET');
+    const user = users.find(candidate => candidate.id === id) || null;
     if (!user) return mockHttp.createErrorResponse('Singer not found', STATUS.NOT_FOUND);
     return mockHttp.createJsonResponse(mapSaiCommonsUser(user));
   } catch (error) {
@@ -98,7 +96,7 @@ async function createSinger(req, env) {
       return mockHttp.createJsonResponse({ error: `Singer "${name}" already exists`, existingSingerId: 'existing-1' }, STATUS.CONFLICT);
     }
 
-    const created = await mockSaiCommonsFetch('/api/users', 'POST', {
+    const { user: created } = await mockSaiCommonsFetch('/v1/admin/users', 'POST', {
       name: name.trim(),
       email: email || null,
       gender: gender || null,
@@ -134,7 +132,7 @@ async function updateSinger(req, env, id) {
     if (!Object.keys(userInput).length) {
       return mockHttp.createErrorResponse('No fields to update', STATUS.BAD_REQUEST);
     }
-    const updated = await mockSaiCommonsFetch(`/api/users/${id}`, 'PUT', userInput);
+    const { user: updated } = await mockSaiCommonsFetch(`/v1/admin/users/${id}`, 'PUT', userInput);
     return mockHttp.createJsonResponse({ ...mapSaiCommonsUser(updated), updatedBy: updatedBy || null });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to update singer', STATUS.INTERNAL_ERROR);
@@ -150,7 +148,7 @@ async function deleteSinger(req, env, id) {
         message: 'This singer has 5 pitch(es) and cannot be deleted. Please remove all pitch associations first.',
       }, STATUS.BAD_REQUEST);
     }
-    await mockSaiCommonsFetch(`/api/users/${id}`, 'DELETE');
+    await mockSaiCommonsFetch(`/v1/admin/users/${id}`, 'DELETE');
     return mockHttp.createJsonResponse({ success: true });
   } catch (error) {
     return mockHttp.createErrorResponse('Failed to delete singer', STATUS.INTERNAL_ERROR);
@@ -169,7 +167,7 @@ test('Singers API - GET all singers', async (t) => {
     assert(Array.isArray(body));
     assert.strictEqual(body.length, 2);
     assert.strictEqual(body[0].name, 'Singer 1');
-    assert.deepStrictEqual(saiCommonsCalls.at(-1), { path: '/api/users', method: 'GET', body: undefined });
+    assert.deepStrictEqual(saiCommonsCalls.at(-1), { path: '/v1/admin/users', method: 'GET', body: undefined });
     assert.strictEqual(body[0].createdAt, '2024-01-01T00:00:00Z');
   });
 
