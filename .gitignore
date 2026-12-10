@@ -44,10 +44,12 @@ yarn-error.*
 /src/.expo
 /src/dist
 
-# Environment configuration
+# Environment configuration (both env/ and nested api/ locations)
 .wrangler/
-/env/.dev.vars
-/env/.dev.vars.*
-/env/.prod.vars
-/env/.prod.vars.*
+.dev.vars
+.dev.vars.*
+.prod.vars
+.prod.vars.*
+/env/*.vars
+!/env/.env.vars.example
 
