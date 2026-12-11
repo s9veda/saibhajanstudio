@@ -53,3 +53,10 @@ yarn-error.*
 /env/*.vars
 !/env/.env.vars.example
 
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
