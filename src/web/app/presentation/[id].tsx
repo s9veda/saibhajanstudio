@@ -24,6 +24,8 @@ import { useTranslation } from '../../i18n';
 import {
   fetchPresentationSession,
   fetchPresentationTemplates,
+  getCachedPresentationSessionSync,
+  getCachedPresentationTemplatesSync,
   type PresentationImageOverlay,
   type PresentationSession,
   type PresentationTemplate,
@@ -48,7 +50,7 @@ import {
   shouldCaptureHorizontalSwipe,
 } from '../../lib/presentationNavigation';
 import { formatSongSlidePitchDisplay } from '../../lib/pitch';
-import { fetchSong, type Song } from '../../lib/songs';
+import { fetchSong, getCachedSongSync, type Song } from '../../lib/songs';
 import {
   positionedElementStyle,
   rgbaFromHex,
@@ -79,17 +81,26 @@ export default function SessionPresentationScreen() {
   const { t } = useTranslation();
   const tRef = useRef(t);
   tRef.current = t;
-  const [session, setSession] = useState<PresentationSession | null>(null);
-  const [templates, setTemplates] = useState<PresentationTemplate[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
+  const initialTemplates = getCachedPresentationTemplatesSync();
+  const initialSession = !isSingleSong && id && id !== 'live' ? getCachedPresentationSessionSync(id) : null;
+  const initialSong = isSingleSong && songId ? getCachedSongSync(songId) : null;
+  const [session, setSession] = useState<PresentationSession | null>(initialSession);
+  const [templates, setTemplates] = useState<PresentationTemplate[]>(() => initialTemplates ?? []);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
+    () => initialTemplates?.find((template) => template.isDefault)?.id || initialTemplates?.[0]?.id || null,
+  );
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(() => !initialTemplates);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
-  const [loadedSong, setLoadedSong] = useState<{ id: string; song: Song } | null>(null);
+  const [loadedSong, setLoadedSong] = useState<{ id: string; song: Song } | null>(
+    () => (songId && initialSong ? { id: songId, song: initialSong } : null),
+  );
   const [index, setIndex] = useState(0);
   const [lyricsZoom, setLyricsZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
-  const [isLoadingSession, setIsLoadingSession] = useState(true);
+  const [isLoadingSession, setIsLoadingSession] = useState(
+    () => !(id === 'live' || (isSingleSong ? Boolean(initialSong) : Boolean(initialSession))),
+  );
   const [error, setError] = useState<string | null>(null);
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || null;
   const slideDimensions: SlideDimensions = selectedTemplate?.aspectRatio === '4:3'
@@ -208,14 +219,18 @@ export default function SessionPresentationScreen() {
         setError(tRef.current('presentations.unableToLoadLyrics'));
         return;
       }
-      setIsLoadingSession(true);
+      if (!initialSong) {
+        setIsLoadingSession(true);
+      }
       let isActive = true;
       void fetchSong(songId)
         .then((loaded) => {
           if (isActive) setLoadedSong({ id: songId, song: loaded });
         })
         .catch((cause: unknown) => {
-          if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
+          if (isActive && !initialSong) {
+            setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
+          }
         })
         .finally(() => {
           if (isActive) setIsLoadingSession(false);
@@ -266,12 +281,18 @@ export default function SessionPresentationScreen() {
   useEffect(() => {
     if (!currentSongId || isSingleSong) return;
     let isActive = true;
+    const cachedSnapshot = getCachedSongSync(currentSongId);
+    if (cachedSnapshot) {
+      setLoadedSong({ id: currentSongId, song: cachedSnapshot });
+    }
     void fetchSong(currentSongId)
       .then((loaded) => {
         if (isActive) setLoadedSong({ id: currentSongId, song: loaded });
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
+        if (isActive && !cachedSnapshot) {
+          setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
+        }
       });
     return () => {
       isActive = false;

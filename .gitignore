@@ -38,13 +38,13 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-# Platform projects now live in src/ios and src/android
+# Generated native platform projects (Continuous Native Generation) and src build artifacts
 /src/ios
 /src/android
 /src/.expo
 /src/dist
 
-# Environment configuration (both env/ and nested api/ locations)
+# Wrangler and environment configuration (both env/ and nested api/web locations)
 .wrangler/
 .dev.vars
 .dev.vars.*
@@ -59,4 +59,3 @@ yarn-error.*
 *.db-shm
 *.sqlite
 *.sqlite3
-

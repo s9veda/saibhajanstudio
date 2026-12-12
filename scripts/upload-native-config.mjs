@@ -13,6 +13,7 @@ const config = JSON.stringify({
   EXPO_PUBLIC_SAICOMMONS_API_URL: process.env.EXPO_PUBLIC_SAICOMMONS_API_URL ?? '',
   EXPO_PUBLIC_SAICOMMONS_API_KEY: process.env.EXPO_PUBLIC_SAICOMMONS_API_KEY ?? '',
   EXPO_PUBLIC_ENABLE_REVIEW_LOGIN: process.env.EXPO_PUBLIC_ENABLE_REVIEW_LOGIN ?? '',
+  ...(process.env.EXPO_PUBLIC_ANDROID_SSO_SHA256 ? { EXPO_PUBLIC_ANDROID_SSO_SHA256: process.env.EXPO_PUBLIC_ANDROID_SSO_SHA256 } : {}),
 });
 const result = spawnSync('npx', [
   'eas-cli@latest', 'env:set', '--environment', 'production', '--scope', 'project',

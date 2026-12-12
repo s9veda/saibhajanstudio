@@ -10,7 +10,13 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useTranslation } from '../i18n';
-import { fetchSongs, type Song } from '../lib/songs';
+import {
+  fetchSongs,
+  getCachedSongs,
+  getCachedSongsSync,
+  type Song,
+} from '../lib/songs';
+import { appCache, CACHE_KEYS } from '../lib/cache';
 
 const SAVED_SONGS_KEY = 'sai-bhajans:saved-song-ids';
 
@@ -33,17 +39,23 @@ export function SongsProvider({ children }: PropsWithChildren) {
   const { t } = useTranslation();
   const tRef = useRef(t);
   tRef.current = t;
-  const [songs, setSongs] = useState<Song[]>([]);
+  const initialCachedSongs = getCachedSongsSync();
+  const [songs, setSongs] = useState<Song[]>(() => initialCachedSongs ?? []);
+  const songsCountRef = useRef(initialCachedSongs?.length ?? 0);
   const [savedSongIds, setSavedSongIds] = useState<string[]>([]);
   const savedSongIdsRef = useRef<string[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !initialCachedSongs);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    songsCountRef.current = songs.length;
+  }, [songs.length]);
 
   const refreshSongs = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      setSongs(await fetchSongs());
+      setSongs(await fetchSongs({ forceRefresh: true }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tRef.current('songs.unableToLoadSongs'));
     } finally {
@@ -64,12 +76,37 @@ export function SongsProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let isActive = true;
-    void fetchSongs()
+
+    // Hydrate cached catalog from AsyncStorage/localStorage immediately before network revalidation.
+    void getCachedSongs().then((cachedSongs) => {
+      if (!isActive || !cachedSongs?.length) return;
+      songsCountRef.current = cachedSongs.length;
+      setSongs((current) => (current.length > 0 ? current : cachedSongs));
+      setIsLoading(false);
+    });
+
+    // Keep context synced when mutations invalidate or update the songs cache.
+    const unsubscribe = appCache.subscribe<Song[]>(CACHE_KEYS.songsAll, (entry) => {
+      if (isActive && entry?.value) {
+        songsCountRef.current = entry.value.length;
+        setSongs(entry.value);
+        setIsLoading(false);
+      }
+    });
+
+    void fetchSongs({ forceRefresh: true })
       .then((loadedSongs) => {
-        if (isActive) setSongs(loadedSongs);
+        if (isActive) {
+          songsCountRef.current = loadedSongs.length;
+          setSongs(loadedSongs);
+          setError(null);
+        }
       })
       .catch((cause: unknown) => {
-        if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('songs.unableToLoadSongs'));
+        // Only surface an error screen when we have no cached songs to display.
+        if (isActive && songsCountRef.current === 0) {
+          setError(cause instanceof Error ? cause.message : tRef.current('songs.unableToLoadSongs'));
+        }
       })
       .finally(() => {
         if (isActive) setIsLoading(false);
@@ -89,6 +126,7 @@ export function SongsProvider({ children }: PropsWithChildren) {
     });
     return () => {
       isActive = false;
+      unsubscribe();
     };
   }, []);
 

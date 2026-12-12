@@ -7,7 +7,17 @@ import { SearchBar } from '../components/SearchBar';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
 import { confirmAction, showAlert } from '../lib/alerts';
-import { createAccountCenter, deleteAccountCenter, fetchAccountCenters, fetchSingers, updateAccountCenter, type AccountCenter, type Singer } from '../lib/singers';
+import {
+  createAccountCenter,
+  deleteAccountCenter,
+  fetchAccountCenters,
+  fetchSingers,
+  getCachedAccountCentersSync,
+  getCachedSingersSync,
+  updateAccountCenter,
+  type AccountCenter,
+  type Singer,
+} from '../lib/singers';
 import { colors } from '../lib/theme';
 import { formatCount } from '../lib/count';
 
@@ -19,10 +29,12 @@ export default function CentersScreen() {
   const tRef = useRef(t);
   tRef.current = t;
   const [query, setQuery] = useState('');
-  const [centers, setCenters] = useState<AccountCenter[]>([]);
+  const initialCenters = getCachedAccountCentersSync();
+  const initialSingers = getCachedSingersSync();
+  const [centers, setCenters] = useState<AccountCenter[]>(() => initialCenters ?? []);
   const visibleCenters = centers.filter((center) => center.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const [users, setUsers] = useState<Singer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [users, setUsers] = useState<Singer[]>(() => (initialSingers ?? []).filter((singer) => singer.email?.trim()));
+  const [isLoading, setIsLoading] = useState(() => !(initialCenters && initialSingers));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -38,7 +50,10 @@ export default function CentersScreen() {
     if (refresh) setIsRefreshing(true);
     setError(null);
     try {
-      const [loadedCenters, loadedUsers] = await Promise.all([fetchAccountCenters(), fetchSingers()]);
+      const [loadedCenters, loadedUsers] = await Promise.all([
+        fetchAccountCenters({ forceRefresh: refresh }),
+        fetchSingers({ forceRefresh: refresh }),
+      ]);
       setCenters(loadedCenters);
       setUsers(loadedUsers.filter((singer) => singer.email?.trim()));
     } catch (cause) {

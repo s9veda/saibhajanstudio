@@ -8,24 +8,20 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.sai.saibhajanstudio",
-      "associatedDomains": [
-        "applinks:saibhajanstudio.s9veda.org"
-      ],
+      "bundleIdentifier": "org.s9veda.saibhajanstudio",
+      "entitlements": {
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)org.s9veda.saibhajanstudio",
+          "$(AppIdentifierPrefix)org.s9veda.shared"
+        ]
+      },
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
-          "UIInterfaceOrientationPortrait",
-          "UIInterfaceOrientationLandscapeLeft",
-          "UIInterfaceOrientationLandscapeRight",
           "UIInterfaceOrientationPortrait",
           "UIInterfaceOrientationLandscapeLeft",
           "UIInterfaceOrientationLandscapeRight"
         ],
         "UISupportedInterfaceOrientations~ipad": [
-          "UIInterfaceOrientationPortrait",
-          "UIInterfaceOrientationPortraitUpsideDown",
-          "UIInterfaceOrientationLandscapeLeft",
-          "UIInterfaceOrientationLandscapeRight",
           "UIInterfaceOrientationPortrait",
           "UIInterfaceOrientationPortraitUpsideDown",
           "UIInterfaceOrientationLandscapeLeft",
@@ -35,7 +31,7 @@
       }
     },
     "android": {
-      "package": "com.sai.saibhajanstudio",
+      "package": "org.s9veda.saibhajanstudio",
       "intentFilters": [
         {
           "action": "VIEW",
@@ -95,7 +91,12 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-localization",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-font",
+      "@saicommons/drawer"
     ],
     "extra": {
       "router": {
@@ -104,7 +105,7 @@
         }
       },
       "eas": {
-        "projectId": "76ebe980-6f80-429a-b0fe-65e22fc96a98"
+        "projectId": "007ebd18-be10-41ce-89f0-9d4e3babfa3e"
       }
     },
     "owner": "s9veda"

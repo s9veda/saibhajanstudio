@@ -19,7 +19,12 @@ import { confirmAction, showAlert } from '../../lib/alerts';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
 import { SHARE_BASE_URL, shareContent } from '../../lib/shareSong';
-import { deletePresentationSession, fetchPresentationSessions, type PresentationSession } from '../../lib/presentation';
+import {
+  deletePresentationSession,
+  fetchPresentationSessions,
+  getCachedPresentationSessionsSync,
+  type PresentationSession,
+} from '../../lib/presentation';
 
 function shareSession(session: PresentationSession, t: TranslateFn) {
   const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
@@ -36,7 +41,8 @@ export default function PresentationScreen() {
   const tRef = useRef(t);
   tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, replaceItems } = useLiveSession();
-  const [sessions, setSessions] = useState<PresentationSession[]>([]);
+  const initialSessions = getCachedPresentationSessionsSync();
+  const [sessions, setSessions] = useState<PresentationSession[]>(() => initialSessions ?? []);
   const [query, setQuery] = useState('');
   const visibleSessions = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -45,12 +51,12 @@ export default function PresentationScreen() {
       : sessions;
     return [...matching].sort((first, second) => compareNames(first.name, second.name));
   }, [sessions, query]);
-  const [loadedForAccount, setLoadedForAccount] = useState<string | null>(null);
+  const accountKey = user?.id || 'public';
+  const [loadedForAccount, setLoadedForAccount] = useState<string | null>(() => (initialSessions ? accountKey : null));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const accountKey = user?.id || 'public';
   const isLoading = isAuthLoading || loadedForAccount !== accountKey || isRefreshing;
 
   function canDeleteSession(session: PresentationSession) {
@@ -119,7 +125,7 @@ export default function PresentationScreen() {
     setIsRefreshing(true);
     setError(null);
     try {
-      setSessions(await fetchPresentationSessions());
+      setSessions(await fetchPresentationSessions({ forceRefresh: true }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadBody'));
     } finally {

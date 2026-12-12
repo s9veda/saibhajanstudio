@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2020",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
@@ -21,6 +25,11 @@
     "scripts/**/*.mjs"
   ],
   "exclude": [
-    "node_modules"
-  ]
+    "node_modules",
+    "src/dist",
+    "src/ios",
+    "src/android",
+    "src/api/node_modules"
+  ],
+  "extends": "expo/tsconfig.base"
 }

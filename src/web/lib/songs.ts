@@ -1,3 +1,5 @@
+import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
+
 export interface Song {
   id: string;
   name: string;
@@ -44,6 +46,7 @@ function resolveDefaultApiUrl(): string {
   }
   if (
     typeof window !== 'undefined' &&
+    typeof window.location?.hostname === 'string' &&
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
   ) {
     return 'http://localhost:8787';
@@ -77,13 +80,20 @@ function normalizeSongRecord(song: Record<string, unknown>): Song {
   };
 }
 
-export async function fetchSongs(signal?: AbortSignal): Promise<Song[]> {
-  const response = await fetch(`${apiBaseUrl}/songs`, { signal });
-  if (!response.ok) {
-    throw new Error(`The song service returned ${response.status}.`);
-  }
+export interface FetchSongsOptions {
+  signal?: AbortSignal;
+  forceRefresh?: boolean;
+}
 
-  const songs: unknown = await response.json();
+function resolveFetchOptions(options?: AbortSignal | FetchSongsOptions): FetchSongsOptions {
+  if (!options) return {};
+  if ('aborted' in options) {
+    return { signal: options };
+  }
+  return options;
+}
+
+function normalizeSongsList(songs: unknown): Song[] {
   if (!Array.isArray(songs)) {
     throw new Error('The song service returned an unexpected response.');
   }
@@ -99,22 +109,82 @@ export async function fetchSongs(signal?: AbortSignal): Promise<Song[]> {
   return validSongs.map((song) => normalizeSongRecord(song as unknown as Record<string, unknown>));
 }
 
-export async function fetchSong(songId: string, signal?: AbortSignal): Promise<Song> {
-  const response = await fetch(`${apiBaseUrl}/songs/${encodeURIComponent(songId)}`, { signal });
-  if (!response.ok) {
-    throw new Error(response.status === 404 ? 'This song is no longer available.' : `The song service returned ${response.status}.`);
-  }
+/** Returns cached song catalog synchronously from memory if already loaded. */
+export function getCachedSongsSync(): Song[] | null {
+  return appCache.getSync<Song[]>(CACHE_KEYS.songsAll)?.value ?? null;
+}
 
-  const song: unknown = await response.json();
-  if (typeof song !== 'object' || song === null) {
-    throw new Error('The song service returned an unexpected response.');
-  }
-  const songRecord = song as Record<string, unknown>;
-  if (typeof songRecord.id !== 'string' || typeof songRecord.name !== 'string') {
-    throw new Error('The song service returned an unexpected response.');
-  }
+/** Reads cached song catalog from memory or AsyncStorage/localStorage. */
+export async function getCachedSongs(): Promise<Song[] | null> {
+  return (await appCache.get<Song[]>(CACHE_KEYS.songsAll))?.value ?? null;
+}
 
-  return normalizeSongRecord(songRecord);
+/** Returns a single song snapshot from memory cache (detail cache or loaded song catalog). */
+export function getCachedSongSync(songId: string): Song | null {
+  const detail = appCache.getSync<Song>(CACHE_KEYS.songDetail(songId))?.value;
+  if (detail) return detail;
+  const catalog = getCachedSongsSync();
+  return catalog?.find((song) => song.id === songId) ?? null;
+}
+
+export async function fetchSongs(options?: AbortSignal | FetchSongsOptions): Promise<Song[]> {
+  const { signal, forceRefresh } = resolveFetchOptions(options);
+  return appCache.fetch<Song[]>(
+    CACHE_KEYS.songsAll,
+    async ({ cached }) => {
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/songs`,
+        init: {
+          headers: { Accept: 'application/json' },
+          ...(signal ? { signal } : {}),
+        },
+        etag: cached?.etag,
+        fallbackError: 'The song service returned',
+      });
+      if (result.notModified) {
+        return result;
+      }
+      return {
+        value: normalizeSongsList(result.value),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.songsMs, forceRefresh },
+  );
+}
+
+export async function fetchSong(songId: string, options?: AbortSignal | FetchSongsOptions): Promise<Song> {
+  const { signal, forceRefresh } = resolveFetchOptions(options);
+  return appCache.fetch<Song>(
+    CACHE_KEYS.songDetail(songId),
+    async ({ cached }) => {
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/songs/${encodeURIComponent(songId)}`,
+        init: {
+          headers: { Accept: 'application/json' },
+          ...(signal ? { signal } : {}),
+        },
+        etag: cached?.etag,
+        fallbackError: 'The song service returned',
+      });
+      if (result.notModified) {
+        return result;
+      }
+      const song = result.value;
+      if (typeof song !== 'object' || song === null) {
+        throw new Error('The song service returned an unexpected response.');
+      }
+      const songRecord = song as Record<string, unknown>;
+      if (typeof songRecord.id !== 'string' || typeof songRecord.name !== 'string') {
+        throw new Error('The song service returned an unexpected response.');
+      }
+      return {
+        value: normalizeSongRecord(songRecord),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.songDetailMs, forceRefresh },
+  );
 }
 
 async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: SongInput): Promise<unknown> {
@@ -134,18 +204,29 @@ async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?
 
 export async function createSong(input: SongInput): Promise<Song | null> {
   const result = await mutateSong('/songs', 'POST', input);
+  await appCache.invalidate(CACHE_KEYS.songsAll);
   if (typeof result === 'object' && result !== null && typeof (result as Record<string, unknown>).id === 'string') {
-    return result as Song;
+    const created = normalizeSongRecord(result as Record<string, unknown>);
+    await appCache.set(CACHE_KEYS.songDetail(created.id), created);
+    return created;
   }
-  const songs = await fetchSongs();
+  const songs = await fetchSongs({ forceRefresh: true });
   return songs.find((song) => song.name === input.name) || null;
 }
 
 export async function updateSong(songId: string, input: SongInput): Promise<Song> {
   await mutateSong(`/songs/${encodeURIComponent(songId)}`, 'PUT', input);
-  return fetchSong(songId);
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.songsAll),
+    appCache.invalidate(CACHE_KEYS.songDetail(songId)),
+  ]);
+  return fetchSong(songId, { forceRefresh: true });
 }
 
 export async function deleteSong(songId: string): Promise<void> {
   await mutateSong(`/songs/${encodeURIComponent(songId)}`, 'DELETE');
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.songsAll),
+    appCache.invalidate(CACHE_KEYS.songDetail(songId)),
+  ]);
 }

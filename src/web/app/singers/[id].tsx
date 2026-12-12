@@ -11,24 +11,41 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
+import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation } from '../../i18n';
 import { colors } from '../../lib/theme';
 import { singerNameColor } from '../../lib/singerColors';
 import { keepProgressVisible } from '../../lib/progress';
 import { formatReferencePitch } from '../../lib/pitch';
-import { fetchSongs, type Song } from '../../lib/songs';
-import { fetchSingers, fetchSingerSongPitches, type Singer, type SingerSongPitch } from '../../lib/singers';
+import { type Song } from '../../lib/songs';
+import {
+  fetchSingers,
+  fetchSingerSongPitches,
+  getCachedSingerSongPitchesSync,
+  getCachedSingersSync,
+  type Singer,
+  type SingerSongPitch,
+} from '../../lib/singers';
 
 export default function SingerDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
+  const { songs: catalogSongs } = useSongCatalog();
   const { t } = useTranslation();
   const tRef = useRef(t);
   tRef.current = t;
-  const [singer, setSinger] = useState<Singer | null>(null);
-  const [songs, setSongs] = useState<SingerSongPitch[]>([]);
-  const [songsById, setSongsById] = useState<Record<string, Song>>({});
-  const [isLoading, setIsLoading] = useState(true);
+  const cachedSingers = getCachedSingersSync();
+  const cachedPitches = getCachedSingerSongPitchesSync();
+  const initialSinger = cachedSingers?.find((item) => item.id === id) ?? null;
+  const [singer, setSinger] = useState<Singer | null>(initialSinger);
+  const [songs, setSongs] = useState<SingerSongPitch[]>(() =>
+    cachedPitches ? cachedPitches.filter((item) => item.singerId === id) : [],
+  );
+  const songsById = useMemo<Record<string, Song>>(
+    () => Object.fromEntries(catalogSongs.map((song) => [song.id, song])),
+    [catalogSongs],
+  );
+  const [isLoading, setIsLoading] = useState(() => !initialSinger);
   const [error, setError] = useState<string | null>(null);
   const [pendingLiveKey, setPendingLiveKey] = useState<string | null>(null);
   const liveSongKeys = useMemo(() => new Set(liveItems.map((item) => `${item.songId}|${item.singerId || ''}`)), [liveItems]);
@@ -49,11 +66,6 @@ export default function SingerDetailScreen() {
 
   useEffect(() => {
     let isActive = true;
-    void fetchSongs()
-      .then((all) => {
-        if (isActive) setSongsById(Object.fromEntries(all.map((song) => [song.id, song])));
-      })
-      .catch(() => undefined);
     void Promise.all([fetchSingers(), fetchSingerSongPitches()])
       .then(([singers, associations]) => {
         if (!isActive) return;
@@ -66,7 +78,7 @@ export default function SingerDetailScreen() {
         setSongs(associations.filter((item) => item.singerId === id));
       })
       .catch((cause: unknown) => {
-        if (isActive) {
+        if (isActive && !initialSinger) {
           setError(cause instanceof Error ? cause.message : tRef.current('singers.unableToLoadSinger'));
         }
       })
@@ -76,7 +88,7 @@ export default function SingerDetailScreen() {
     return () => {
       isActive = false;
     };
-  }, [id]);
+  }, [id, initialSinger]);
 
   const genderKey = singer?.gender ? `gender.${singer.gender}` : '';
   const localizedGender = singer?.gender ? (t(genderKey) !== genderKey ? t(genderKey) : singer.gender) : null;

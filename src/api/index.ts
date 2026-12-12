@@ -1,5 +1,5 @@
 import type { Env } from './env';
-import { corsHeaders, json } from './http';
+import { applyConditionalCacheHeaders, corsHeaders, json } from './http';
 import { getSongs, getSong, createSong, updateSong, deleteSong } from './routes/songs';
 import { getPitches, getPitch, getSongPitches, createPitch, updatePitch, deletePitch } from './routes/pitches';
 import { getSessions, getSession, createSession, updateSession, deleteSession } from './routes/sessions';
@@ -153,6 +153,19 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 }
 
+function resolveReadCacheControl(request: Request): string | null {
+  if (request.method !== 'GET') return null;
+  const path = new URL(request.url).pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+  const resource = path.split('/').filter(Boolean)[0];
+  if (resource === 'songs' || resource === 'templates') {
+    return 'public, max-age=0, must-revalidate';
+  }
+  if (resource === 'pitches' || resource === 'sessions' || resource === 'singers') {
+    return 'private, no-cache';
+  }
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: Env, _ctx?: unknown): Promise<Response> {
     const cors = corsHeaders(request, env);
@@ -161,6 +174,10 @@ export default {
     let response: Response;
     try {
       response = await route(request, env);
+      const cacheControl = resolveReadCacheControl(request);
+      if (cacheControl) {
+        response = await applyConditionalCacheHeaders(request, response, cacheControl);
+      }
     } catch (err) {
       console.error('Unhandled error', err);
       response = json(500, { error: 'Internal server error' });

@@ -21,7 +21,7 @@ import { SongEditorModal } from '../../components/SongEditorModal';
 import { useTranslation } from '../../i18n';
 import { keepProgressVisible } from '../../lib/progress';
 import { navigateBackOrReplace } from '../../lib/navigation';
-import { fetchSong, updateSong, type Song, type SongInput } from '../../lib/songs';
+import { fetchSong, getCachedSongSync, updateSong, type Song, type SongInput } from '../../lib/songs';
 import { formatReferencePitch } from '../../lib/pitch';
 import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../lib/presentationHtml';
 import { shareSong } from '../../lib/shareSong';
@@ -46,7 +46,9 @@ export default function SongDetailScreen() {
   tRef.current = t;
   const canEdit = user?.role === 'editor' || user?.role === 'admin';
   const [isEditing, setIsEditing] = useState(false);
-  const [song, setSong] = useState<Song | null>(null);
+  const [song, setSong] = useState<Song | null>(() => (id ? getCachedSongSync(id) : null));
+  const songRef = useRef<Song | null>(song);
+  songRef.current = song;
   const [detailError, setDetailError] = useState<string | null>(null);
   const [isFavoritePending, setIsFavoritePending] = useState(false);
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
@@ -77,9 +79,9 @@ export default function SongDetailScreen() {
 
   async function saveSong(input: SongInput) {
     if (!song) return;
-    await updateSong(song.id, input);
+    const updated = await updateSong(song.id, input);
     setIsEditing(false);
-    setSong(await fetchSong(song.id));
+    setSong(updated);
     void refreshSongs();
   }
 
@@ -97,12 +99,21 @@ export default function SongDetailScreen() {
 
   useEffect(() => {
     let isActive = true;
+    const cachedSnapshot = id ? getCachedSongSync(id) : null;
+    if (cachedSnapshot) {
+      setSong((current) => (current?.id === id ? current : cachedSnapshot));
+    }
     void fetchSong(id)
       .then((loadedSong) => {
-        if (isActive) setSong(loadedSong);
+        if (isActive) {
+          setSong(loadedSong);
+          setDetailError(null);
+        }
       })
       .catch((cause: unknown) => {
-        if (isActive) setDetailError(cause instanceof Error ? cause.message : tRef.current('songs.unableToOpenBody'));
+        if (isActive && !songRef.current && !cachedSnapshot) {
+          setDetailError(cause instanceof Error ? cause.message : tRef.current('songs.unableToOpenBody'));
+        }
       });
     return () => {
       isActive = false;

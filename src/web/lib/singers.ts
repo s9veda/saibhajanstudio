@@ -1,4 +1,12 @@
 import { getToken, loadToken, setToken } from '@saicommons/drawer';
+import {
+  appCache,
+  CACHE_KEYS,
+  CACHE_TTLS,
+  clearUserCacheScope,
+  fetchConditionalJson,
+  getActiveCacheScope,
+} from './cache';
 import { SAICOMMONS_API_KEY, saicommonsApi, setSaiCommonsToken, type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
 import { apiBaseUrl } from './songs';
 
@@ -113,14 +121,18 @@ function toAccountCenter(center: SaiCommonsCenter): AccountCenter {
   };
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function buildAuthHeaders(extraHeaders?: HeadersInit): Promise<Record<string, string>> {
   const token = getToken() ?? (await loadToken());
-  const headers: Record<string, string> = {
+  return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(SAICOMMONS_API_KEY ? { 'X-API-Key': SAICOMMONS_API_KEY } : {}),
-    ...(init.headers as Record<string, string> | undefined),
+    ...(extraHeaders as Record<string, string> | undefined),
   };
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = await buildAuthHeaders(init.headers);
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     credentials: 'include',
@@ -246,18 +258,42 @@ export async function submitFeedback(input: { feedback: string; email?: string; 
 }
 
 export async function logoutSingerSession(): Promise<void> {
+  await clearUserCacheScope();
   await setToken(null);
   setSaiCommonsToken(null);
 }
 
-export async function fetchAccountCenters(): Promise<AccountCenter[]> {
-  const centers = await saicommonsApi.centers();
-  return centers.map(toAccountCenter);
+export interface CacheReadOptions {
+  forceRefresh?: boolean;
 }
 
-export async function fetchEditableCenters(editorFor?: number[]): Promise<AccountCenter[]> {
+export function getCachedAccountCentersSync(): AccountCenter[] | null {
+  return appCache.getSync<AccountCenter[]>(CACHE_KEYS.centersAll(getActiveCacheScope()))?.value ?? null;
+}
+
+export function getCachedSingersSync(): Singer[] | null {
+  return appCache.getSync<Singer[]>(CACHE_KEYS.singersAll(getActiveCacheScope()))?.value ?? null;
+}
+
+export function getCachedSingerSongPitchesSync(): SingerSongPitch[] | null {
+  return appCache.getSync<SingerSongPitch[]>(CACHE_KEYS.pitchesAll(getActiveCacheScope()))?.value ?? null;
+}
+
+export async function fetchAccountCenters(options?: CacheReadOptions): Promise<AccountCenter[]> {
+  const scope = getActiveCacheScope();
+  return appCache.fetch<AccountCenter[]>(
+    CACHE_KEYS.centersAll(scope),
+    async () => {
+      const centers = await saicommonsApi.centers();
+      return { value: centers.map(toAccountCenter) };
+    },
+    { ttlMs: CACHE_TTLS.centersMs, forceRefresh: options?.forceRefresh },
+  );
+}
+
+export async function fetchEditableCenters(editorFor?: number[], options?: CacheReadOptions): Promise<AccountCenter[]> {
   const [centers, allowedIds] = await Promise.all([
-    fetchAccountCenters(),
+    fetchAccountCenters(options),
     editorFor ? Promise.resolve(editorFor) : saicommonsApi.session().then((result) => result.user.editor_for),
   ]);
   return centers.filter((center) => allowedIds.includes(center.id));
@@ -269,6 +305,7 @@ export async function createAccountCenter(input: CenterInput): Promise<AccountCe
     badge_text_color: input.badgeTextColor,
     editor_ids: input.editorIds,
   });
+  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
   return toAccountCenter(center);
 }
 
@@ -278,35 +315,79 @@ export async function updateAccountCenter(centerId: number, input: CenterInput):
     badge_text_color: input.badgeTextColor,
     editor_ids: input.editorIds,
   });
+  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
   return toAccountCenter(center);
 }
 
 export async function deleteAccountCenter(centerId: number): Promise<void> {
   await saicommonsApi.deleteCenter(centerId);
+  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
 }
 
-export async function fetchSingers(): Promise<Singer[]> {
-  const result = await request<unknown>('/singers');
-  if (!Array.isArray(result)) throw new Error('The singers service returned an unexpected response.');
-  return result.map(normalizeSinger).sort((first, second) => first.name.localeCompare(second.name));
+export async function fetchSingers(options?: CacheReadOptions): Promise<Singer[]> {
+  const scope = getActiveCacheScope();
+  return appCache.fetch<Singer[]>(
+    CACHE_KEYS.singersAll(scope),
+    async ({ cached }) => {
+      const headers = await buildAuthHeaders();
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/singers`,
+        init: { credentials: 'include', headers },
+        etag: cached?.etag,
+        fallbackError: 'The service returned',
+      });
+      if (result.notModified) return result;
+      if (!Array.isArray(result.value)) {
+        throw new Error('The singers service returned an unexpected response.');
+      }
+      return {
+        value: result.value.map(normalizeSinger).sort((first, second) => first.name.localeCompare(second.name)),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.singersMs, forceRefresh: options?.forceRefresh },
+  );
 }
 
 export async function createSingerProfile(input: SingerInput): Promise<Singer> {
-  return normalizeSinger(await request<unknown>('/singers', { method: 'POST', body: JSON.stringify(input) }));
+  const singer = normalizeSinger(await request<unknown>('/singers', { method: 'POST', body: JSON.stringify(input) }));
+  await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
+  return singer;
 }
 
 export async function updateSingerProfile(singerId: string, input: SingerInput): Promise<void> {
   await request(`/singers/${encodeURIComponent(singerId)}`, { method: 'PUT', body: JSON.stringify(input) });
+  await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
 }
 
 export async function deleteSingerProfile(singerId: string): Promise<void> {
   await request(`/singers/${encodeURIComponent(singerId)}`, { method: 'DELETE' });
+  await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
 }
 
-export async function fetchSingerSongPitches(): Promise<SingerSongPitch[]> {
-  const result = await request<unknown>('/pitches');
-  if (!Array.isArray(result)) throw new Error('The pitch service returned an unexpected response.');
-  return result.map(normalizePitch);
+export async function fetchSingerSongPitches(options?: CacheReadOptions): Promise<SingerSongPitch[]> {
+  const scope = getActiveCacheScope();
+  return appCache.fetch<SingerSongPitch[]>(
+    CACHE_KEYS.pitchesAll(scope),
+    async ({ cached }) => {
+      const headers = await buildAuthHeaders();
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/pitches`,
+        init: { credentials: 'include', headers },
+        etag: cached?.etag,
+        fallbackError: 'The service returned',
+      });
+      if (result.notModified) return result;
+      if (!Array.isArray(result.value)) {
+        throw new Error('The pitch service returned an unexpected response.');
+      }
+      return {
+        value: result.value.map(normalizePitch),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.pitchesMs, forceRefresh: options?.forceRefresh },
+  );
 }
 
 export async function createSingerSongPitch(input: { songId: string; singerId: string; pitch: string }): Promise<SingerSongPitch> {
@@ -314,6 +395,11 @@ export async function createSingerSongPitch(input: { songId: string; singerId: s
     method: 'POST',
     body: JSON.stringify(input),
   });
+  const scope = getActiveCacheScope();
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.pitchesAll(scope)),
+    appCache.invalidate(CACHE_KEYS.singersAll(scope)),
+  ]);
   return normalizePitch(result);
 }
 
@@ -322,8 +408,14 @@ export async function updateSingerSongPitch(pitchId: string, pitch: string): Pro
     method: 'PUT',
     body: JSON.stringify({ pitch }),
   });
+  await appCache.invalidate(CACHE_KEYS.pitchesAll(getActiveCacheScope()));
 }
 
 export async function deleteSingerSongPitch(pitchId: string): Promise<void> {
   await request(`/pitches/${encodeURIComponent(pitchId)}`, { method: 'DELETE' });
+  const scope = getActiveCacheScope();
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.pitchesAll(scope)),
+    appCache.invalidate(CACHE_KEYS.singersAll(scope)),
+  ]);
 }

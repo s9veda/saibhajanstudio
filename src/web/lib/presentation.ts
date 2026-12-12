@@ -1,3 +1,4 @@
+import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
 import { apiBaseUrl } from './songs';
 
 export interface PresentationItem {
@@ -199,17 +200,6 @@ function normalizeSession(value: unknown): PresentationSession {
   };
 }
 
-async function fetchSessionData(path: string): Promise<unknown> {
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) {
-    throw new Error(`The sessions service returned ${response.status}.`);
-  }
-  return response.json();
-}
-
 async function sendSessionData(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<unknown> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
@@ -265,6 +255,24 @@ function normalizeTemplate(value: unknown): PresentationTemplate | null {
   } as unknown as PresentationTemplate;
 }
 
+export interface PresentationFetchOptions {
+  forceRefresh?: boolean;
+}
+
+export function getCachedPresentationSessionsSync(): PresentationSession[] | null {
+  return appCache.getSync<PresentationSession[]>(CACHE_KEYS.sessionsAll)?.value ?? null;
+}
+
+export function getCachedPresentationSessionSync(sessionId: string): PresentationSession | null {
+  const detail = appCache.getSync<PresentationSession>(CACHE_KEYS.sessionDetail(sessionId))?.value;
+  if (detail) return detail;
+  return getCachedPresentationSessionsSync()?.find((session) => session.id === sessionId) ?? null;
+}
+
+export function getCachedPresentationTemplatesSync(): PresentationTemplate[] | null {
+  return appCache.getSync<PresentationTemplate[]>(CACHE_KEYS.templatesAll)?.value ?? null;
+}
+
 export async function savePresentationSession(
   name: string,
   items: { songId: string; singerId?: string; pitch?: string }[],
@@ -284,37 +292,95 @@ export async function savePresentationSession(
     throw cause;
   }
 
-  return fetchPresentationSession(sessionId);
+  await appCache.invalidate(CACHE_KEYS.sessionsAll);
+  return fetchPresentationSession(sessionId, { forceRefresh: true });
 }
 
-export async function fetchPresentationSessions(): Promise<PresentationSession[]> {
-  const result: unknown = await fetchSessionData('/sessions');
-  if (!Array.isArray(result)) throw new Error('The sessions service returned an unexpected response.');
-  return result.map(normalizeSession).filter((session) => session.items.length > 0);
+export async function fetchPresentationSessions(options?: PresentationFetchOptions): Promise<PresentationSession[]> {
+  return appCache.fetch<PresentationSession[]>(
+    CACHE_KEYS.sessionsAll,
+    async ({ cached }) => {
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/sessions`,
+        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        etag: cached?.etag,
+        fallbackError: 'The sessions service returned',
+      });
+      if (result.notModified) return result;
+      if (!Array.isArray(result.value)) {
+        throw new Error('The sessions service returned an unexpected response.');
+      }
+      return {
+        value: result.value.map(normalizeSession).filter((session) => session.items.length > 0),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.sessionsMs, forceRefresh: options?.forceRefresh },
+  );
 }
 
-export async function fetchPresentationSession(sessionId: string): Promise<PresentationSession> {
-  const result = await fetchSessionData(`/sessions/${encodeURIComponent(sessionId)}`);
-  return normalizeSession(result);
+export async function fetchPresentationSession(
+  sessionId: string,
+  options?: PresentationFetchOptions,
+): Promise<PresentationSession> {
+  return appCache.fetch<PresentationSession>(
+    CACHE_KEYS.sessionDetail(sessionId),
+    async ({ cached }) => {
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}`,
+        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        etag: cached?.etag,
+        fallbackError: 'The sessions service returned',
+      });
+      if (result.notModified) return result;
+      return {
+        value: normalizeSession(result.value),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.sessionsMs, forceRefresh: options?.forceRefresh },
+  );
 }
 
 export async function deletePresentationSession(sessionId: string): Promise<void> {
   await sendSessionData(`/sessions/${encodeURIComponent(sessionId)}`, 'DELETE');
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.sessionsAll),
+    appCache.invalidate(CACHE_KEYS.sessionDetail(sessionId)),
+  ]);
 }
 
-export async function fetchPresentationTemplates(): Promise<PresentationTemplate[]> {
-  const result: unknown = await fetchSessionData('/templates');
-  if (!Array.isArray(result)) throw new Error('The templates service returned an unexpected response.');
-  return result.flatMap((value) => {
-    const template = normalizeTemplate(value);
-    return template ? [template] : [];
-  });
+export async function fetchPresentationTemplates(options?: PresentationFetchOptions): Promise<PresentationTemplate[]> {
+  return appCache.fetch<PresentationTemplate[]>(
+    CACHE_KEYS.templatesAll,
+    async ({ cached }) => {
+      const result = await fetchConditionalJson<unknown>({
+        url: `${apiBaseUrl}/templates`,
+        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        etag: cached?.etag,
+        fallbackError: 'The templates service returned',
+      });
+      if (result.notModified) return result;
+      if (!Array.isArray(result.value)) {
+        throw new Error('The templates service returned an unexpected response.');
+      }
+      return {
+        value: result.value.flatMap((value) => {
+          const template = normalizeTemplate(value);
+          return template ? [template] : [];
+        }),
+        etag: result.etag,
+      };
+    },
+    { ttlMs: CACHE_TTLS.templatesMs, forceRefresh: options?.forceRefresh },
+  );
 }
 
 export async function createPresentationTemplate(input: PresentationTemplateInput): Promise<PresentationTemplate> {
   const result = await sendSessionData('/templates', 'POST', input);
   const template = normalizeTemplate(result);
   if (!template) throw new Error('The templates service returned an invalid template.');
+  await appCache.invalidate(CACHE_KEYS.templatesAll);
   return template;
 }
 
@@ -325,11 +391,13 @@ export async function updatePresentationTemplate(
   const result = await sendSessionData(`/templates/${encodeURIComponent(templateId)}`, 'PUT', input);
   const template = normalizeTemplate(result);
   if (!template) throw new Error('The templates service returned an invalid template.');
+  await appCache.invalidate(CACHE_KEYS.templatesAll);
   return template;
 }
 
 export async function deletePresentationTemplate(templateId: string): Promise<void> {
   await sendSessionData(`/templates/${encodeURIComponent(templateId)}`, 'DELETE');
+  await appCache.invalidate(CACHE_KEYS.templatesAll);
 }
 
 export async function setDefaultPresentationTemplate(templateId: string, updatedBy?: string): Promise<PresentationTemplate> {
@@ -341,6 +409,7 @@ export async function setDefaultPresentationTemplate(templateId: string, updated
   const record = asRecord(result);
   const template = normalizeTemplate(record.template ?? record);
   if (!template) throw new Error('The templates service returned an invalid template.');
+  await appCache.invalidate(CACHE_KEYS.templatesAll);
   return template;
 }
 
@@ -356,5 +425,6 @@ export async function duplicatePresentationTemplate(
   );
   const template = normalizeTemplate(result);
   if (!template) throw new Error('The templates service returned an invalid template.');
+  await appCache.invalidate(CACHE_KEYS.templatesAll);
   return template;
 }

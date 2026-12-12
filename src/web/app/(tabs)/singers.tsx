@@ -16,6 +16,9 @@ import {
   fetchEditableCenters,
   fetchSingers,
   fetchSingerSongPitches,
+  getCachedAccountCentersSync,
+  getCachedSingerSongPitchesSync,
+  getCachedSingersSync,
   type Singer,
   type SingerSongPitch,
   type AccountCenter,
@@ -31,11 +34,16 @@ export default function SingersScreen() {
   const { t } = useTranslation();
   const tRef = useRef(t);
   tRef.current = t;
-  const [singers, setSingers] = useState<Singer[]>([]);
-  const [pitches, setPitches] = useState<SingerSongPitch[]>([]);
-  const [managementCenters, setManagementCenters] = useState<AccountCenter[]>([]);
+  const initialSingers = getCachedSingersSync();
+  const initialPitches = getCachedSingerSongPitchesSync();
+  const initialCenters = getCachedAccountCentersSync();
+  const [singers, setSingers] = useState<Singer[]>(() => initialSingers ?? []);
+  const [pitches, setPitches] = useState<SingerSongPitch[]>(() => initialPitches ?? []);
+  const [managementCenters, setManagementCenters] = useState<AccountCenter[]>(() => initialCenters ?? []);
   const [query, setQuery] = useState('');
-  const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
+  const [loadedForUser, setLoadedForUser] = useState<string | null>(() =>
+    user?.id && initialSingers && initialPitches ? user.id : null,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSingerFormVisible, setIsSingerFormVisible] = useState(false);
@@ -50,9 +58,11 @@ export default function SingersScreen() {
     setError(null);
     try {
       const [loadedSingers, loadedPitches, centers] = await Promise.all([
-        fetchSingers(),
-        fetchSingerSongPitches(),
-        user?.role === 'editor' ? fetchEditableCenters(user.editorFor) : fetchAccountCenters(),
+        fetchSingers({ forceRefresh: true }),
+        fetchSingerSongPitches({ forceRefresh: true }),
+        user?.role === 'editor'
+          ? fetchEditableCenters(user.editorFor, { forceRefresh: true })
+          : fetchAccountCenters({ forceRefresh: true }),
       ]);
       setSingers(loadedSingers);
       setPitches(loadedPitches);

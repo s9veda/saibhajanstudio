@@ -36,6 +36,7 @@ import {
   deletePresentationTemplate,
   duplicatePresentationTemplate,
   fetchPresentationTemplates,
+  getCachedPresentationTemplatesSync,
   setDefaultPresentationTemplate,
   updatePresentationTemplate,
   type PresentationTemplate,
@@ -57,9 +58,10 @@ export default function TemplatesScreen() {
 
   const canManage = user?.role === 'editor' || user?.role === 'admin';
 
-  const [templates, setTemplates] = useState<PresentationTemplate[]>([]);
+  const initialTemplates = getCachedPresentationTemplatesSync();
+  const [templates, setTemplates] = useState<PresentationTemplate[]>(() => initialTemplates ?? []);
   const [query, setQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !initialTemplates);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export default function TemplatesScreen() {
     if (refresh) setIsRefreshing(true);
     setError(null);
     try {
-      const loaded = await fetchPresentationTemplates();
+      const loaded = await fetchPresentationTemplates({ forceRefresh: refresh });
       setTemplates(loaded);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tRef.current('templates.unableToLoad'));

@@ -21,10 +21,19 @@ try {
 }
 const keys = [
   'EXPO_PUBLIC_API_URL',
+  'EXPO_PUBLIC_SAICOMMONS_API_URL',
+  'EXPO_PUBLIC_SAICOMMONS_API_KEY',
+  'EXPO_PUBLIC_ENABLE_REVIEW_LOGIN',
 ];
-if (!config || keys.some((key) => typeof config[key] !== 'string')) {
+if (config && typeof config === 'object' && !config.EXPO_PUBLIC_API_URL && typeof config.EXPO_PUBLIC_API_BASE_URL === 'string') {
+  config.EXPO_PUBLIC_API_URL = config.EXPO_PUBLIC_API_BASE_URL;
+}
+if (!config || typeof config !== 'object' || keys.some((key) => typeof config[key] !== 'string')) {
   console.error(`${name} contains invalid app configuration.`);
   process.exit(1);
+}
+if (typeof config.EXPO_PUBLIC_ANDROID_SSO_SHA256 === 'string' && config.EXPO_PUBLIC_ANDROID_SSO_SHA256) {
+  keys.push('EXPO_PUBLIC_ANDROID_SSO_SHA256');
 }
 for (const key of keys) {
   const result = spawnSync('set-env', [key, config[key]], { stdio: 'inherit' });

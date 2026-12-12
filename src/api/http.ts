@@ -40,7 +40,54 @@ const DEFAULT_ALLOW_HEADERS = [
   'Accept',
   'Cache-Control',
   'Pragma',
+  'If-None-Match',
 ];
+
+function normalizeEtag(value: string): string {
+  return value.trim().replace(/^W\//i, '');
+}
+
+export function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  const target = normalizeEtag(etag);
+  return ifNoneMatch
+    .split(',')
+    .map((candidate) => candidate.trim())
+    .some((candidate) => candidate === '*' || normalizeEtag(candidate) === target);
+}
+
+async function computeStrongEtag(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-1', bytes);
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `"${hex}"`;
+}
+
+export async function applyConditionalCacheHeaders(
+  request: Request,
+  response: Response,
+  cacheControl: string,
+): Promise<Response> {
+  if (request.method !== 'GET' || response.status !== 200) {
+    return response;
+  }
+
+  const body = await response.arrayBuffer();
+  const etag = await computeStrongEtag(body);
+  const headers = new Headers(response.headers);
+  headers.set('ETag', etag);
+  headers.set('Cache-Control', cacheControl);
+
+  if (etagMatches(request.headers.get('if-none-match'), etag)) {
+    headers.delete('Content-Length');
+    return new Response(null, { status: 304, headers });
+  }
+
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 export function corsHeaders(request: Request, _env?: unknown): Record<string, string> {
   const requestOrigin = request.headers.get('origin');
@@ -65,6 +112,7 @@ export function corsHeaders(request: Request, _env?: unknown): Record<string, st
     ...(varyParts.length ? { Vary: varyParts.join(', ') } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': allowHeaders.join(', '),
+    'Access-Control-Expose-Headers': 'ETag',
     'Access-Control-Max-Age': '86400',
   };
 }

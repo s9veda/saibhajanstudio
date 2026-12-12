@@ -18,6 +18,9 @@ import {
   fetchAccountCenters,
   fetchSingers,
   fetchSingerSongPitches,
+  getCachedAccountCentersSync,
+  getCachedSingerSongPitchesSync,
+  getCachedSingersSync,
   type AccountCenter,
   type SingerSongPitch,
   type Singer,
@@ -235,12 +238,17 @@ export default function PitchesScreen() {
   tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
   const { songs } = useSongCatalog();
-  const [pitches, setPitches] = useState<SingerSongPitch[]>([]);
-  const [singers, setSingers] = useState<Singer[]>([]);
-  const [centers, setCenters] = useState<AccountCenter[]>([]);
+  const initialPitches = getCachedSingerSongPitchesSync();
+  const initialSingers = getCachedSingersSync();
+  const initialCenters = getCachedAccountCentersSync();
+  const [pitches, setPitches] = useState<SingerSongPitch[]>(() => initialPitches ?? []);
+  const [singers, setSingers] = useState<Singer[]>(() => initialSingers ?? []);
+  const [centers, setCenters] = useState<AccountCenter[]>(() => initialCenters ?? []);
   const [query, setQuery] = useState('');
   const [pitchScope, setPitchScope] = useState<'mine' | 'all'>('mine');
-  const [loadedForUser, setLoadedForUser] = useState<string | null>(null);
+  const [loadedForUser, setLoadedForUser] = useState<string | null>(() =>
+    user?.id && initialPitches ? user.id : null,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPitchFormVisible, setIsPitchFormVisible] = useState(false);
@@ -304,9 +312,9 @@ export default function PitchesScreen() {
     setError(null);
     try {
       const [loadedPitches, loadedSingers, loadedCenters] = await Promise.all([
-        fetchSingerSongPitches(),
-        canManageAllPitches ? fetchSingers() : fetchSingers().catch(() => []),
-        fetchAccountCenters().catch(() => []),
+        fetchSingerSongPitches({ forceRefresh: true }),
+        canManageAllPitches ? fetchSingers({ forceRefresh: true }) : fetchSingers({ forceRefresh: true }).catch(() => []),
+        fetchAccountCenters({ forceRefresh: true }).catch(() => []),
       ]);
       setPitches(loadedPitches);
       setSingers(loadedSingers);

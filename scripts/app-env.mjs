@@ -54,6 +54,7 @@ const publicNames = [
   'EXPO_PUBLIC_SAICOMMONS_API_URL',
   'EXPO_PUBLIC_SAICOMMONS_API_KEY',
   'EXPO_PUBLIC_ENABLE_REVIEW_LOGIN',
+  'EXPO_PUBLIC_ANDROID_SSO_SHA256',
 ];
 const env = { ...process.env, EXPO_NO_DOTENV: '1' };
 for (const name of publicNames) {

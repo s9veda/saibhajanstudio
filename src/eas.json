@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "ios": {
-        "buildType": "simulator"
+        "simulator": true
       }
     },
     "preview": {
@@ -16,7 +16,10 @@
     },
     "production": {
       "autoIncrement": true,
-      "postInstallScript": "node eas-app-env.cjs"
+      "environment": "production",
+      "env": {
+        "EXPO_NO_DOTENV": "1"
+      }
     }
   },
   "submit": {

@@ -22,21 +22,33 @@ function convertSnakeToCamel(obj: any): any {
 export async function getSessions(_req: Request, env: Env) {
   try {
     const sessions = await query('SELECT * FROM song_sessions ORDER BY created_at DESC', [], env) as unknown as any[];
+    if (sessions.length === 0) {
+      return json(200, []);
+    }
 
-    // For each session, fetch its items
-    const sessionsWithItems = await Promise.all(
-      sessions.map(async (session) => {
-        const itemsResult = await query(
-          'SELECT * FROM song_session_items WHERE session_id = ? ORDER BY sequence_order',
-          [session.id],
-          env
-        );
-        return {
-          ...convertSnakeToCamel(session),
-          items: convertSnakeToCamel(itemsResult),
-        };
-      })
-    );
+    // Batch-load all session items in one query instead of N+1 per-session queries.
+    const allItems = await query(
+      'SELECT * FROM song_session_items ORDER BY session_id, sequence_order',
+      [],
+      env
+    ) as unknown as any[];
+
+    const itemsBySessionId = new Map<string, any[]>();
+    for (const item of allItems) {
+      const sessionId = typeof item?.session_id === 'string' ? item.session_id : undefined;
+      if (!sessionId) continue;
+      const bucket = itemsBySessionId.get(sessionId);
+      if (bucket) {
+        bucket.push(item);
+      } else {
+        itemsBySessionId.set(sessionId, [item]);
+      }
+    }
+
+    const sessionsWithItems = sessions.map((session) => ({
+      ...convertSnakeToCamel(session),
+      items: convertSnakeToCamel(itemsBySessionId.get(session.id) || []),
+    }));
 
     return json(200, sessionsWithItems);
   } catch (error) {
