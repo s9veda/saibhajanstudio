@@ -13,6 +13,7 @@ import {
 import { SearchBar } from '../../components/SearchBar';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
+import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
 import { compareNames } from '../../lib/alphabetIndex';
 import { confirmAction, showAlert } from '../../lib/alerts';
@@ -41,6 +42,7 @@ export default function PresentationScreen() {
   const tRef = useRef(t);
   tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, replaceItems } = useLiveSession();
+  const { songs } = useSongCatalog();
   const initialSessions = getCachedPresentationSessionsSync();
   const [sessions, setSessions] = useState<PresentationSession[]>(() => initialSessions ?? []);
   const [query, setQuery] = useState('');
@@ -69,16 +71,20 @@ export default function PresentationScreen() {
   }
 
   function loadSession(session: PresentationSession) {
-    const nextItems: LiveSessionItem[] = session.items.map((item) => ({
-      songId: item.songId,
-      songName: item.songName,
-      singerId: item.singerId,
-      singerName: item.singerName,
-      singerGender: item.singerGender,
-      pitch: item.pitch,
-      language: item.language,
-      deity: item.deity,
-    }));
+    const songById = new Map(songs.map((s) => [s.id, s]));
+    const nextItems: LiveSessionItem[] = session.items.map((item) => {
+      const song = songById.get(item.songId);
+      return {
+        songId: item.songId,
+        songName: song?.name ?? item.songName ?? 'Bhajan',
+        singerId: item.singerId,
+        singerName: item.singerName,
+        singerGender: item.singerGender,
+        pitch: item.pitch,
+        language: item.language,
+        deity: item.deity,
+      };
+    });
     const confirmLoad = () => {
       setLoadingSessionId(session.id);
       requestAnimationFrame(() => {
@@ -203,7 +209,7 @@ export default function PresentationScreen() {
               style={[styles.actionButton, (isLiveLoading || loadingSessionId !== null) && styles.disabledAction]}
             >
               {isLoadingSession ? <ActivityIndicator color={colors.forest} size="small" /> : <ListMusic color={colors.forest} size={18} strokeWidth={1.8} />}
-              <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('common.live')}</Text>
+              <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('presentations.loadToLive')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -272,7 +278,7 @@ const styles = StyleSheet.create({
   presentButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
   presentLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600' },
   actionButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600' },
+  actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   disabledAction: { opacity: 0.45 },
   deleteButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   deleteLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600' },

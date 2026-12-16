@@ -1,5 +1,5 @@
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
-import { apiBaseUrl } from './songs';
+import { apiBaseUrl, getCachedSongSync, fetchSong } from './songs';
 
 export interface PresentationItem {
   id: string;
@@ -333,8 +333,19 @@ export async function fetchPresentationSession(
         fallbackError: 'The sessions service returned',
       });
       if (result.notModified) return result;
+      const session = normalizeSession(result.value);
+      // Enrich session items with song names from the song catalog
+      const enrichedItems = session.items.map((item) => {
+        const cachedSong = getCachedSongSync(item.songId);
+        if (cachedSong?.name) {
+          return { ...item, songName: cachedSong.name };
+        }
+        // Fire off async fetch for missing song (updates cache, UI will re-render)
+        fetchSong(item.songId).catch(() => {});
+        return item;
+      });
       return {
-        value: normalizeSession(result.value),
+        value: { ...session, items: enrichedItems },
         etag: result.etag,
       };
     },

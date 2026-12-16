@@ -104,15 +104,15 @@ export async function createPitch(req: Request, env: Env) {
     // Accept both camelCase and snake_case for backward compatibility
     const songId = body.songId || (body as any).song_id;
     const singerId = body.singerId || (body as any).singer_id;
-    const pitch = body.pitch;
+    const pitch = typeof body.pitch === 'string' ? body.pitch.trim() : '';
 
     if (!songId || !singerId || !pitch) {
       return json(400, { error: 'songId, singerId, and pitch are required' });
     }
 
-    // Validate pitch format (musical notation)
+    // Validate pitch format (Bhajan Studio scale options, numeric kattai, or scientific notation)
     if (!isValidPitch(pitch)) {
-      return json(400, { error: 'Invalid pitch format. Use notation like C4, D#4, Bb3, etc.' });
+      return json(400, { error: 'Invalid pitch format. Use formats like C, C# major, Bb3, or 1 Madhyam.' });
     }
 
     const id = crypto.randomUUID();
@@ -161,11 +161,12 @@ export async function updatePitch(req: Request, env: Env, routeId?: string) {
     const values: any[] = [];
 
     if (body.pitch !== undefined) {
-      if (!isValidPitch(body.pitch)) {
-        return json(400, { error: 'Invalid pitch format. Use notation like C4, D#4, Bb3, etc.' });
+      const normalizedPitch = typeof body.pitch === 'string' ? body.pitch.trim() : '';
+      if (!isValidPitch(normalizedPitch)) {
+        return json(400, { error: 'Invalid pitch format. Use formats like C, C# major, Bb3, or 1 Madhyam.' });
       }
       updates.push('pitch = ?');
-      values.push(body.pitch);
+      values.push(normalizedPitch);
     }
 
     if (updates.length === 0) {
@@ -210,8 +211,12 @@ export async function deletePitch(req: Request, env: Env, routeId?: string) {
 }
 
 function isValidPitch(pitch: string): boolean {
-  // Valid format: Note (C-B) + optional accidental (#/b) + octave number
-  // Examples: C4, D#4, Bb3, A1, G#5
-  const pitchRegex = /^[A-G][#b]?\d+$/;
-  return pitchRegex.test(pitch);
+  const value = pitch.trim();
+  // Scientific pitch notation (C4, D#4, Bb3), scale notation (C, C#, C major, A# minor, Bb),
+  // or numeric kattai notation (1, 1.5, 2M, 4m, 1 Madhyam, 4.5 Madhyam, 5 Pancham).
+  return (
+    /^[A-G][#b]?\d+$/.test(value) ||
+    /^[A-G][#b]?(?:\s+(?:major|minor)|[Mm])?$/.test(value) ||
+    /^[1-7](?:\.5)?(?:\s*(?:Madhyam|Pancham(?:\/[A-G][#b]?)?)|[Mm])?$/.test(value)
+  );
 }

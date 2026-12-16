@@ -97,25 +97,21 @@ export async function createSession(req: Request, env: Env) {
       return json(400, { error: 'Session name is required' });
     }
 
-    if (!body.date) {
-      return json(400, { error: 'Session date is required' });
-    }
-
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
 
     await query(
-      `INSERT INTO song_sessions (id, name, date, created_at, updated_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, body.name.trim(), body.date, now, now, createdBy],
+      `INSERT INTO song_sessions (id, name, description, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [id, body.name.trim(), body.description ?? null, createdBy, createdBy],
       env
     );
 
     return json(201, {
       id,
       name: body.name.trim(),
-      date: body.date,
+      description: body.description ?? null,
       createdAt: now,
       updatedAt: now,
       createdBy,
@@ -150,9 +146,13 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
       updateFields.push('name = ?');
       updateParams.push(body.name ? body.name.trim() : null);
     }
-    if (body.date !== undefined) {
-      updateFields.push('date = ?');
-      updateParams.push(body.date || null);
+    if (body.description !== undefined) {
+      updateFields.push('description = ?');
+      updateParams.push(body.description ?? null);
+    }
+    if (body.updatedBy !== undefined) {
+      updateFields.push('updated_by = ?');
+      updateParams.push(body.updatedBy || 'system');
     }
 
     if (updateFields.length === 0) {
@@ -209,5 +209,61 @@ export async function deleteSession(req: Request, env: Env, routeId?: string) {
   } catch (error) {
     console.error('Error deleting session:', error);
     return json(500, { error: 'Failed to delete session' });
+  }
+}
+
+export async function updateSessionItems(req: Request, env: Env, routeId?: string) {
+  try {
+    const id = resolveRouteParam(req, 'sessions', 1, routeId);
+
+    if (!id) {
+      return json(400, { error: 'Session ID is required' });
+    }
+
+    // Check if session exists
+    const existing = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as any[];
+    if (existing.length === 0) {
+      return json(404, { error: 'Session not found' });
+    }
+
+    const body = await req.json() as { items?: { songId: string; singerId?: string; pitch?: string }[] };
+    const items = body.items;
+
+    if (!Array.isArray(items)) {
+      return json(400, { error: 'Items array is required' });
+    }
+
+    // Delete existing items for this session
+    await query('DELETE FROM song_session_items WHERE session_id = ?', [id], env);
+
+    // Insert new items in order
+    const now = new Date().toISOString();
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      await query(
+        `INSERT INTO song_session_items (id, session_id, song_id, singer_id, pitch, sequence_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), id, item.songId, item.singerId ?? null, item.pitch ?? null, i + 1, now, now],
+        env
+      );
+    }
+
+    // Fetch the updated session with items
+    const result = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as any[];
+    const itemsResult = await query(
+      'SELECT * FROM song_session_items WHERE session_id = ? ORDER BY sequence_order',
+      [id],
+      env
+    );
+
+    return json(200, {
+      ...convertSnakeToCamel(result[0]),
+      items: convertSnakeToCamel(itemsResult),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('Error updating session items:', message);
+    console.error('Error stack:', error instanceof Error ? error.stack : '');
+    return json(500, { error: 'Failed to update session items', detail: message });
   }
 }

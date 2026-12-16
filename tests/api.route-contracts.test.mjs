@@ -19,7 +19,7 @@ globalThis.__mockQuery = async (sql, params = [], env) => {
     created_by: 'admin', updated_by: 'editor',
   }];
   if (sql.includes('FROM song_sessions')) return [{
-    id: 'session-1', name: 'Morning', date: '2024-01-15',
+    id: 'session-1', name: 'Morning',
     created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
     created_by: 'admin', updated_by: 'editor',
   }];
@@ -129,12 +129,12 @@ test('real songs routes enforce required fields and emit camelCase DB rows', asy
 });
 
 test('real sessions and templates routes enforce required fields and camelCase responses', async t => {
-  await t.test('session date is required', async () => {
-    assert.equal((await createSession(request('POST', '/sessions', { name: 'Morning' }), env)).status, 400);
-    const response = await createSession(request('POST', '/sessions', { name: 'Morning', date: '2024-01-15' }), env);
+  await t.test('session name is required', async () => {
+    assert.equal((await createSession(request('POST', '/sessions', {}), env)).status, 400);
+    const response = await createSession(request('POST', '/sessions', { name: 'Morning' }), env);
     assert.equal(response.status, 201);
     const session = await json(response);
-    assert.equal(session.date, '2024-01-15');
+    assert.equal(session.name, 'Morning');
     assert.equal(session.createdBy, 'system');
     hasNoSnakeCaseFields(session);
   });
@@ -198,10 +198,11 @@ test('real pitches route requires camelCase IDs and validates musical notation',
     { songId: 'song-1', pitch: 'C4' },
     { singerId: 'singer-1', pitch: 'C4' },
     { songId: 'song-1', singerId: 'singer-1', pitch: 'H4' },
-    { songId: 'song-1', singerId: 'singer-1', pitch: 'C#' },
+    { songId: 'song-1', singerId: 'singer-1', pitch: '1.5M (C♯ major)' },
+    { songId: 'song-1', singerId: 'singer-1', pitch: '   ' },
   ]) assert.equal((await createPitch(request('POST', '/pitches', body), env)).status, 400);
 
-  for (const pitch of ['C4', 'D#4', 'Bb3']) {
+  for (const pitch of ['C', 'C#', 'C major', 'F# minor', '1 Madhyam', '4.5 Madhyam', 'C4', 'D#4', 'Bb3']) {
     const response = await createPitch(request('POST', '/pitches', {
       songId: 'song-1', singerId: 'singer-1', pitch,
     }), env);

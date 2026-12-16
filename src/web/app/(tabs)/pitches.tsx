@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowRight, AudioLines, Check, Pencil, Play, Search, Trash2 } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, Pencil, Play, Search, Trash2, X } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '../../components/AlphabetIndex';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
@@ -11,6 +11,7 @@ import { useTranslation, type TranslateFn } from '../../i18n';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
 import { formatReferencePitch } from '../../lib/pitch';
+import { getAccessibleSingerIds, resolveInitialPitchFilters } from '../../lib/pitchFilters';
 import { singerNameColor } from '../../lib/singerColors';
 import {
   createSingerSongPitch,
@@ -138,7 +139,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         accessibilityRole="button"
         accessibilityLabel={t('pitches.openRowLabel', { song: songLabel, singer: singerLabel, pitch: item.pitch })}
         onPress={() => router.push(groupKind === 'song'
-          ? { pathname: '/singers/[id]', params: { id: item.singerId } }
+          ? { pathname: '/(tabs)/pitches', params: { singerId: item.singerId } }
           : { pathname: '/song/[id]', params: { id: item.songId } })}
         style={({ pressed }) => [styles.pitchMain, pressed && styles.rowPressed]}
       >
@@ -155,19 +156,26 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
           ) : (
             <>
               <Text numberOfLines={1} style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
-              <Text numberOfLines={1} style={styles.refLine}>
-                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
-                {formatReferencePitch(refGents) || t('common.missing')}
-                {'  •  '}
-                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
-                {formatReferencePitch(refLadies) || t('common.missing')}
-              </Text>
+              <View style={styles.refPitchRow}>
+                <Text numberOfLines={1} style={styles.refLine}>
+                  <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                  {formatReferencePitch(refGents) || t('common.missing')}
+                  {'  •  '}
+                  <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                  {formatReferencePitch(refLadies) || t('common.missing')}
+                </Text>
+                <View style={styles.pitchBadgeInline}>
+                  <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
+                </View>
+              </View>
             </>
           )}
         </View>
-        <View style={styles.pitchBadge}>
-          <Text style={styles.pitchBadgeText}>{item.pitch}</Text>
-        </View>
+        {groupKind === 'song' ? (
+          <View style={styles.pitchBadge}>
+            <Text style={styles.pitchBadgeText}>{item.pitch}</Text>
+          </View>
+        ) : null}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -201,7 +209,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         {isLivePending
           ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
           : isInLiveSession ? <Check color={colors.white} size={17} /> : <ArrowRight color={colors.forest} size={18} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{t('common.live')}</Text>
+        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
       </Pressable>
       {showManagementActions ? (
         <View style={styles.pitchManagementActions}>
@@ -232,6 +240,11 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
 });
 
 export default function PitchesScreen() {
+  const { songId: routeSongId, singerId: routeSingerId } = useLocalSearchParams<{ songId?: string; singerId?: string }>();
+  const initialFilter = resolveInitialPitchFilters(
+    typeof routeSongId === 'string' ? routeSongId : undefined,
+    typeof routeSingerId === 'string' ? routeSingerId : undefined,
+  );
   const { user, isLoading: isAuthLoading } = useAuth();
   const { t } = useTranslation();
   const tRef = useRef(t);
@@ -245,7 +258,10 @@ export default function PitchesScreen() {
   const [singers, setSingers] = useState<Singer[]>(() => initialSingers ?? []);
   const [centers, setCenters] = useState<AccountCenter[]>(() => initialCenters ?? []);
   const [query, setQuery] = useState('');
-  const [pitchScope, setPitchScope] = useState<'mine' | 'all'>('mine');
+  const [selectedSongId, setSelectedSongId] = useState<string>(initialFilter.songId);
+  const [selectedSingerId, setSelectedSingerId] = useState<string>(initialFilter.singerId);
+  const [pitchScope, setPitchScope] = useState<'mine' | 'all'>(initialFilter.scope);
+  const [sortBy, setSortBy] = useState<'song' | 'singer'>(initialFilter.sortBy);
   const [loadedForUser, setLoadedForUser] = useState<string | null>(() =>
     user?.id && initialPitches ? user.id : null,
   );
@@ -364,11 +380,7 @@ export default function PitchesScreen() {
     () => user?.role === 'editor' ? user.editorFor : user?.centerIds || EMPTY_CENTER_IDS,
     [user],
   );
-  const allPitchSingerIds = useMemo(() => new Set(
-    isAdmin
-      ? singers.map((singer) => singer.id)
-      : singers.filter((singer) => singer.centerIds.some((centerId) => accessibleCenterIds.includes(centerId))).map((singer) => singer.id),
-  ), [isAdmin, singers, accessibleCenterIds]);
+  const allPitchSingerIds = useMemo(() => getAccessibleSingerIds(singers, user), [singers, user]);
   const singersById = useMemo(() => new Map(singers.map((singer) => [singer.id, singer])), [singers]);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   const centersById = useMemo(() => new Map(centers.map((center) => [center.id, center])), [centers]);
@@ -392,10 +404,33 @@ export default function PitchesScreen() {
       ? resolvedPitches
       : resolvedPitches.filter((item) => allPitchSingerIds.has(item.singerId)),
   [pitchScope, resolvedPitches, user?.id, isAdmin, allPitchSingerIds]);
-  const [sortBy, setSortBy] = useState<'song' | 'singer'>('singer');
+  useEffect(() => {
+    const nextSongId = typeof routeSongId === 'string' ? routeSongId.trim() : '';
+    const nextSingerId = typeof routeSingerId === 'string' ? routeSingerId.trim() : '';
+    if (nextSongId) {
+      setSelectedSongId(nextSongId);
+      setSelectedSingerId('');
+      setPitchScope('all');
+      setSortBy('song');
+    } else if (nextSingerId) {
+      setSelectedSingerId(nextSingerId);
+      setSelectedSongId('');
+      setPitchScope('all');
+      setSortBy('singer');
+    }
+  }, [routeSongId, routeSingerId]);
+
+  function clearEntityFilter() {
+    setSelectedSongId('');
+    setSelectedSingerId('');
+    router.setParams({ songId: '', singerId: '' });
+  }
+
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visiblePitches = useMemo(() => scopedPitches.filter((item) =>
-    [item.songName, item.singerName, item.pitch]
+    (!selectedSongId || item.songId === selectedSongId)
+    && (!selectedSingerId || item.singerId === selectedSingerId)
+    && [item.songName, item.singerName, item.pitch]
       .filter(Boolean)
       .join(' ')
       .toLocaleLowerCase()
@@ -403,7 +438,7 @@ export default function PitchesScreen() {
   ).sort((first, second) => sortBy === 'singer'
     ? compareNames(first.singerName || '', second.singerName || '') || compareNames(first.songName || '', second.songName || '')
     : compareNames(first.songName || '', second.songName || '') || compareNames(first.singerName || '', second.singerName || '')),
-  [scopedPitches, normalizedQuery, sortBy]);
+  [scopedPitches, selectedSongId, selectedSingerId, normalizedQuery, sortBy]);
   const groupedPitches = useMemo<PitchGroup[]>(() => {
     const groups = new Map<string, PitchGroup>();
     for (const item of visiblePitches) {
@@ -484,7 +519,7 @@ export default function PitchesScreen() {
       ) : (
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/singers/[id]', params: { id: group.singerId } })}
+          onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { singerId: group.singerId } })}
           style={({ pressed }) => [styles.groupHeader, pressed && styles.rowPressed]}
         >
           <Text numberOfLines={1} style={[styles.groupSingerTitle, { color: singerNameColor(group.gender) }]}>{group.title}</Text>
@@ -535,6 +570,12 @@ export default function PitchesScreen() {
 
   if (!user) return <Redirect href="/(tabs)" />;
 
+  const selectedSongName = selectedSongId
+    ? (songsById.get(selectedSongId)?.name || resolvedPitches.find((item) => item.songId === selectedSongId)?.songName || t('pitches.thisSong'))
+    : '';
+  const selectedSingerName = selectedSingerId
+    ? (singersById.get(selectedSingerId)?.name || resolvedPitches.find((item) => item.singerId === selectedSingerId)?.singerName || t('pitches.thisSinger'))
+    : '';
   const pitchCountText = formatCount(visiblePitches.length, scopedPitches.length);
 
   return (
@@ -579,6 +620,27 @@ export default function PitchesScreen() {
             onChange={setSortBy}
           />
         </ScrollView>
+        {selectedSongId || selectedSingerId ? (
+          <View style={styles.songFilterBar}>
+            <View style={styles.songFilterPill}>
+              <AudioLines color={colors.forestDeep} size={13} strokeWidth={2} />
+              <Text numberOfLines={1} style={styles.songFilterText}>
+                {selectedSongId
+                  ? t('pitches.filteredBySong', { name: selectedSongName })
+                  : t('pitches.filteredBySinger', { name: selectedSingerName })}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={selectedSongId ? t('pitches.clearSongFilter') : t('pitches.clearSingerFilter')}
+                hitSlop={8}
+                onPress={clearEntityFilter}
+                style={({ pressed }) => [styles.clearFilterButton, pressed && styles.rowPressed]}
+              >
+                <X color={colors.forestDeep} size={14} strokeWidth={2.2} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </View>
       <View style={alphabetIndexStyles.listArea}>
       <FlatList
@@ -599,7 +661,15 @@ export default function PitchesScreen() {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             {isRefreshing ? <ActivityIndicator color={colors.forest} /> : <AudioLines color={colors.saffron} size={23} />}
-            <Text style={styles.emptyTitle}>{error || (isRefreshing ? t('pitches.loadingPitches') : t('pitches.noPitchesFound'))}</Text>
+            <Text style={styles.emptyTitle}>
+              {error || (isRefreshing
+                ? t('pitches.loadingPitches')
+                : selectedSongId
+                  ? t('pitches.noPitchesForSong', { name: selectedSongName })
+                  : selectedSingerId
+                    ? t('pitches.noPitchesForSinger', { name: selectedSingerName })
+                    : t('pitches.noPitchesFound'))}
+            </Text>
           </View>
         }
         ListFooterComponent={hasMore ? <ActivityIndicator color={colors.forest} style={styles.loadingMore} /> : undefined}
@@ -614,6 +684,8 @@ export default function PitchesScreen() {
         <PitchEditorModal
           visible
           pitch={editingPitch}
+          defaultSongId={selectedSongId || undefined}
+          defaultSingerId={selectedSingerId || undefined}
           scope={pitchScope}
           user={user}
           songs={songs}
@@ -649,6 +721,10 @@ const styles = StyleSheet.create({
   groupLabelSpaced: { marginLeft: 8 },
   filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   filterLabelSelected: { color: colors.forestDeep },
+  songFilterBar: { paddingHorizontal: 16, paddingBottom: 10, alignItems: 'center' },
+  songFilterPill: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.saffronLight, borderRadius: 14, paddingLeft: 10, paddingRight: 6, paddingVertical: 5 },
+  songFilterText: { flexShrink: 1, color: colors.forestDeep, fontSize: 12, fontWeight: '600' },
+  clearFilterButton: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   listContent: { backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },
   groupCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 8, overflow: 'hidden' },
@@ -677,9 +753,12 @@ const styles = StyleSheet.create({
   pitchCopy: { flex: 1, paddingVertical: 8 },
   singerTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   subRowTitle: { color: colors.ink, fontSize: 12, fontWeight: '600', lineHeight: 16 },
-  refLine: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 2 },
+  refPitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  refLine: { color: colors.muted, fontSize: 10, lineHeight: 14, flexShrink: 1 },
   pitchBadge: { minWidth: 36, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
   pitchBadgeText: { color: colors.forestDeep, fontSize: 12, fontWeight: '700' },
+  pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeInlineText: { color: colors.forestDeep, fontSize: 10, fontWeight: '700', lineHeight: 14 },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   loadingMore: { paddingVertical: 14 },

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Pencil, Search, Trash2, UsersRound } from 'lucide-react-native';
+import { MailX, Pencil, Search, Trash2, UsersRound } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '../../components/AlphabetIndex';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { colors } from '../../lib/theme';
@@ -205,6 +205,7 @@ export default function SingersScreen() {
           keyExtractor={(singer) => singer.id}
           renderItem={({ item }) => {
             const songCount = pitchCounts.get(item.id) || 0;
+            const hasEmail = Boolean(item.email?.trim());
             const singerCenters = item.centerIds
               .map((centerId) => managementCenters.find((center) => center.id === centerId))
               .filter((center): center is AccountCenter => Boolean(center));
@@ -216,7 +217,7 @@ export default function SingersScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('singers.viewSongsFor', { name: item.name })}
-                  onPress={() => router.push({ pathname: '/singers/[id]', params: { id: item.id } })}
+                  onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { singerId: item.id } })}
                   style={({ pressed }) => [styles.singerMain, pressed && styles.rowPressed]}
                 >
                   <View style={styles.singerCopy}>
@@ -225,6 +226,12 @@ export default function SingersScreen() {
                       <Text numberOfLines={1} style={styles.singerMeta}>
                         {[t(songCount === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: songCount }), localizedGender].filter(Boolean).join('  ·  ')}
                       </Text>
+                      {!hasEmail ? (
+                        <View style={styles.noEmailBadge}>
+                          <MailX color={colors.error} size={11} strokeWidth={2} />
+                          <Text numberOfLines={1} style={styles.noEmailText}>{t('singers.noEmail')}</Text>
+                        </View>
+                      ) : null}
                       {singerCenters.map((center) => (
                         <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
                       ))}
@@ -302,6 +309,8 @@ const styles = StyleSheet.create({
   singerName: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: 2 },
   singerMeta: { color: colors.muted, fontSize: 10 },
   singerMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
+  noEmailBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  noEmailText: { color: colors.error, fontSize: 10, fontWeight: '600' },
   separator: { height: 1, backgroundColor: colors.line },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
   emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 12 },

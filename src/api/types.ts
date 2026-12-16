@@ -51,7 +51,8 @@ export interface SongSingerPitch {
 export interface SongSession {
   id: string;
   name: string;
-  date: string;
+  date?: string;
+  description?: string;
   centerId?: number;
   createdAt: string;
   updatedAt: string;

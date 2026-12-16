@@ -2,7 +2,7 @@ import type { Env } from './env';
 import { applyConditionalCacheHeaders, corsHeaders, json } from './http';
 import { getSongs, getSong, createSong, updateSong, deleteSong } from './routes/songs';
 import { getPitches, getPitch, getSongPitches, createPitch, updatePitch, deletePitch } from './routes/pitches';
-import { getSessions, getSession, createSession, updateSession, deleteSession } from './routes/sessions';
+import { getSessions, getSession, createSession, updateSession, deleteSession, updateSessionItems } from './routes/sessions';
 import {
   getTemplates,
   getTemplate,
@@ -27,6 +27,7 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/pitches/song/:songId': { GET: getSongPitches },
   '/sessions': { GET: getSessions, POST: createSession },
   '/sessions/:id': { GET: getSession, PUT: updateSession, DELETE: deleteSession },
+  '/sessions/:id/items': { PUT: updateSessionItems },
   '/templates': { GET: getTemplates, POST: createTemplate },
   '/templates/:id': { GET: getTemplate, PUT: updateTemplate, DELETE: deleteTemplate },
   '/templates/:id/set-default': { POST: setDefaultTemplate },
@@ -76,9 +77,15 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     // /sessions/:id
     else if (pathParts[0] === 'sessions' && pathParts[1]) {
-      entry = routes['/sessions/:id'];
-      handler = entry?.[request.method];
-      params.id = pathParts[1];
+      if (pathParts[2] === 'items') {
+        entry = routes['/sessions/:id/items'];
+        handler = entry?.[request.method];
+        params.id = pathParts[1];
+      } else {
+        entry = routes['/sessions/:id'];
+        handler = entry?.[request.method];
+        params.id = pathParts[1];
+      }
     }
     // /templates/:id, /templates/:id/set-default, /templates/:id/duplicate
     else if (pathParts[0] === 'templates' && pathParts[1]) {

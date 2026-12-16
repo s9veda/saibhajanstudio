@@ -1,6 +1,6 @@
 const { spawnSync } = require('node:child_process');
 
-if (process.env.EAS_BUILD !== 'true') {
+if (process.env.EAS_BUILD !== 'true' && process.env.EAS_BUILD !== '1') {
   console.error('The EAS app configuration hook requires an EAS build.');
   process.exit(1);
 }
@@ -12,10 +12,18 @@ if (!['ios', 'android'].includes(platform)) {
   process.exit(1);
 }
 const name = `SAIBHAJANSTUDIO_${platform.toUpperCase()}_APP_CONFIG`;
+const rawConfig = process.env[name];
 let config;
-try {
-  config = JSON.parse(process.env[name] || '');
-} catch {
+if (rawConfig) {
+  try {
+    config = JSON.parse(rawConfig);
+  } catch {
+    console.error(`${name} must contain the uploaded app configuration.`);
+    process.exit(1);
+  }
+} else if (process.env.EAS_BUILD_RUNNER === 'local-build-plugin') {
+  config = { ...process.env };
+} else {
   console.error(`${name} must contain the uploaded app configuration.`);
   process.exit(1);
 }

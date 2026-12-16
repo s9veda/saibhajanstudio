@@ -23,6 +23,8 @@ import { singerNameColor } from '../lib/singerColors';
 interface PitchEditorModalProps {
   visible: boolean;
   pitch: SingerSongPitch | null;
+  defaultSongId?: string;
+  defaultSingerId?: string;
   scope: 'mine' | 'all';
   user: SingerUser;
   songs: Song[];
@@ -34,10 +36,10 @@ interface PitchEditorModalProps {
 
 type PickerMode = 'song' | 'singer' | 'pitch' | null;
 
-export function PitchEditorModal({ visible, pitch, scope, user, songs, singers, existingPitches, onClose, onSubmit }: PitchEditorModalProps) {
+export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerId, scope, user, songs, singers, existingPitches, onClose, onSubmit }: PitchEditorModalProps) {
   const { t } = useTranslation();
-  const [songId, setSongId] = useState(pitch?.songId || '');
-  const [singerId, setSingerId] = useState(pitch?.singerId || (scope === 'mine' ? user.id : ''));
+  const [songId, setSongId] = useState(pitch?.songId || defaultSongId || '');
+  const [singerId, setSingerId] = useState(pitch?.singerId || defaultSingerId || (scope === 'mine' ? user.id : ''));
   const [pitchValue, setPitchValue] = useState(pitch?.pitch || '');
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [pickerSearch, setPickerSearch] = useState('');

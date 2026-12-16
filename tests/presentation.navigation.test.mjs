@@ -7,7 +7,9 @@ import {
   nextSlideIndex,
   previousSlideIndex,
   resolveSwipeDirection,
+  resolveMeaningZoom,
   resolveWebPresentationKeyAction,
+  resolveZoomedSlideBoxes,
   shouldCaptureHorizontalSwipe,
 } from '../src/web/lib/presentationNavigation.ts';
 
@@ -99,5 +101,49 @@ describe('presentation keyboard and swipe navigation', () => {
     assert.equal(adjustLyricsZoom(1, 0.1), 1.1);
     assert.equal(adjustLyricsZoom(1.5, 0.1), 1.5);
     assert.equal(adjustLyricsZoom(0.5, -0.1), 0.5);
+  });
+
+  it('keeps lyrics top-anchored and translation bottom-anchored while expanding boxes inversely', () => {
+    const base = {
+      slideHeight: 1080,
+      titleY: 54,
+      titleFontSize: 48,
+      lyrics: { x: 40, y: 216, width: 1840, height: 500, zIndex: 21 },
+      lyricsFontSize: 36,
+      meaning: { x: 40, y: 810, width: 1840, height: 200, zIndex: 22 },
+      meaningFontSize: 24,
+    };
+
+    const neutral = resolveZoomedSlideBoxes({ ...base, zoom: 1, hasMeaning: true });
+    assert.equal(resolveMeaningZoom(1), 1);
+    assert.equal(neutral.lyrics.y, 216);
+    assert.equal(neutral.lyrics.height, 500);
+    assert.equal(neutral.meaning.y + neutral.meaning.height, 972);
+
+    const zoomedIn = resolveZoomedSlideBoxes({ ...base, zoom: 1.4, hasMeaning: true });
+    assert.equal(resolveMeaningZoom(1.4), 0.6);
+    assert.equal(resolveMeaningZoom(1.5), 0.5);
+    assert.equal(resolveMeaningZoom(0.7), 1.3);
+    assert.equal(resolveMeaningZoom(0.5), 1.5);
+    assert.equal(zoomedIn.lyrics.y, 216);
+    assert.ok(zoomedIn.lyrics.height > 500);
+    assert.ok(zoomedIn.meaning.y > 810);
+    assert.ok(zoomedIn.meaning.height < 200);
+    assert.equal(zoomedIn.meaning.y + zoomedIn.meaning.height, 972);
+    assert.ok(zoomedIn.lyrics.y + zoomedIn.lyrics.height <= zoomedIn.meaning.y - 12);
+
+    const zoomedOutWithMeaning = resolveZoomedSlideBoxes({ ...base, zoom: 0.7, hasMeaning: true });
+    assert.equal(zoomedOutWithMeaning.lyrics.y, 216);
+    assert.ok(zoomedOutWithMeaning.meaning.height > 200);
+    assert.equal(zoomedOutWithMeaning.meaning.y + zoomedOutWithMeaning.meaning.height, 972);
+    assert.ok(zoomedOutWithMeaning.lyrics.height >= Math.round(500 * 0.7));
+    assert.ok(
+      zoomedOutWithMeaning.lyrics.y + zoomedOutWithMeaning.lyrics.height <= zoomedOutWithMeaning.meaning.y - 12,
+    );
+
+    const zoomedOutNoMeaning = resolveZoomedSlideBoxes({ ...base, zoom: 0.6, hasMeaning: false });
+    assert.equal(zoomedOutNoMeaning.lyrics.y, 216);
+    assert.ok(zoomedOutNoMeaning.lyrics.height > zoomedOutWithMeaning.lyrics.height);
+    assert.ok(zoomedOutNoMeaning.lyrics.y + zoomedOutNoMeaning.lyrics.height <= 972);
   });
 });

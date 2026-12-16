@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import RenderHtml from '@native-html/render';
-import { ArrowLeft, ArrowRight, Check, Heart, Headphones, Pause, Pencil, Play, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, AudioLines, Check, Heart, Headphones, Pause, Pencil, Play, Share2 } from 'lucide-react-native';
 import {
   ActivityIndicator,
   Pressable,
@@ -23,6 +23,15 @@ import { keepProgressVisible } from '../../lib/progress';
 import { navigateBackOrReplace } from '../../lib/navigation';
 import { fetchSong, getCachedSongSync, updateSong, type Song, type SongInput } from '../../lib/songs';
 import { formatReferencePitch } from '../../lib/pitch';
+import { countAccessiblePitchesBySong } from '../../lib/pitchFilters';
+import {
+  fetchSingers,
+  fetchSingerSongPitches,
+  getCachedSingerSongPitchesSync,
+  getCachedSingersSync,
+  type Singer,
+  type SingerSongPitch,
+} from '../../lib/singers';
 import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../lib/presentationHtml';
 import { shareSong } from '../../lib/shareSong';
 import { colors } from '../../lib/theme';
@@ -58,6 +67,40 @@ export default function SongDetailScreen() {
   const playback = useAudioPlayerStatus(player);
   const [audioError, setAudioError] = useState<string | null>(null);
   const isSaved = song ? savedSongIds.includes(song.id) : false;
+  const [pitches, setPitches] = useState<SingerSongPitch[]>(() => (user?.id ? (getCachedSingerSongPitchesSync() ?? []) : []));
+  const [singers, setSingers] = useState<Singer[]>(() => (user?.id ? (getCachedSingersSync() ?? []) : []));
+  const [hasLoadedPitches, setHasLoadedPitches] = useState<boolean>(() => Boolean(user?.id && getCachedSingerSongPitchesSync()));
+
+  useEffect(() => {
+    if (!user?.id) {
+      setPitches([]);
+      setSingers([]);
+      setHasLoadedPitches(false);
+      return;
+    }
+    let isActive = true;
+    const cachedPitches = getCachedSingerSongPitchesSync();
+    setHasLoadedPitches(Boolean(cachedPitches));
+    void Promise.all([
+      fetchSingerSongPitches().catch(() => null),
+      fetchSingers().catch(() => null),
+    ]).then(([loadedPitches, loadedSingers]) => {
+      if (!isActive) return;
+      if (loadedPitches) {
+        setPitches(loadedPitches);
+        setHasLoadedPitches(true);
+      }
+      if (loadedSingers) setSingers(loadedSingers);
+    });
+    return () => {
+      isActive = false;
+    };
+  }, [user?.id]);
+
+  const songPitchCount = useMemo(
+    () => (song ? countAccessiblePitchesBySong(pitches, singers, user).get(song.id) || 0 : 0),
+    [pitches, singers, user, song],
+  );
 
   const goBackToSongs = useCallback(() => {
     navigateBackOrReplace('/');
@@ -248,6 +291,27 @@ export default function SongDetailScreen() {
               ) : null}
             </Text>
           ) : null}
+          {user ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('songs.viewPitchesNamed', { name: song.name })}
+              onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { songId: song.id } })}
+              style={({ pressed }) => [
+                styles.pitchesButton,
+                hasLoadedPitches && songPitchCount === 0 && styles.pitchesButtonEmpty,
+                pressed && styles.playButtonPressed,
+              ]}
+            >
+              <AudioLines
+                color={hasLoadedPitches && songPitchCount === 0 ? colors.error : colors.forestDeep}
+                size={15}
+                strokeWidth={2}
+              />
+              <Text style={[styles.pitchesButtonText, hasLoadedPitches && songPitchCount === 0 && styles.pitchesButtonEmptyText]}>
+                {songPitchCount > 0 ? t('songs.pitchesCount', { count: songPitchCount }) : t('tabs.pitches')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {song.audioLink ? (
@@ -341,6 +405,10 @@ const styles = StyleSheet.create({
   deityName: { color: colors.muted, fontSize: 13, marginTop: 6 },
   metadataRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
   pitchLine: { color: colors.ink, fontSize: 12, textAlign: 'center', marginTop: 12 },
+  pitchesButton: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.sage, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 7, marginTop: 12 },
+  pitchesButtonEmpty: { backgroundColor: '#A6423718' },
+  pitchesButtonText: { color: colors.forestDeep, fontSize: 12, fontWeight: '700' },
+  pitchesButtonEmptyText: { color: colors.error },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   metadataText: { color: colors.forest, backgroundColor: colors.sage, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 6, fontSize: 11, overflow: 'hidden' },

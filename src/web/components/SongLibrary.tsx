@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,21 +11,43 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, Check, Heart, Pencil, Play, Search, Share2, Trash2, WifiOff } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, ChevronDown, Heart, Pencil, Play, Search, Share2, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSongs } from '../contexts/SongsContext';
 import { useLiveSession } from '../contexts/LiveSessionContext';
 import { useTranslation, type TranslateFn } from '../i18n';
 import { confirmAction, showAlert } from '../lib/alerts';
+import { appCache, CACHE_KEYS, getActiveCacheScope } from '../lib/cache';
 import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump } from './AlphabetIndex';
 import { AddFab } from './AddFab';
 import { formatCount } from '../lib/count';
 import { formatReferencePitch } from '../lib/pitch';
+import { countAccessiblePitchesBySong } from '../lib/pitchFilters';
+import {
+  createEmptySongFilters,
+  formatTagLabel,
+  getActiveSongFilterCount,
+  getAvailableFilterCategories,
+  indexSongsForFilter,
+  matchesSongFilters,
+  toggleSongFilterValue,
+  type SongFilterCategory,
+  type SongFilters,
+} from '../lib/songFilters';
 import { shareSong } from '../lib/shareSong';
+import {
+  fetchSingers,
+  fetchSingerSongPitches,
+  getCachedSingerSongPitchesSync,
+  getCachedSingersSync,
+  type Singer,
+  type SingerSongPitch,
+} from '../lib/singers';
 import { colors } from '../lib/theme';
 import { keepProgressVisible } from '../lib/progress';
 import { createSong, deleteSong, fetchSong, updateSong, type Song, type SongInput } from '../lib/songs';
 import { SongEditorModal } from './SongEditorModal';
+import { categoryLabelKey, SongFilterModal } from './SongFilterModal';
 
 interface SongLibraryProps {
   savedOnly?: boolean;
@@ -33,25 +55,15 @@ interface SongLibraryProps {
 
 const EMPTY_SONG_IDS = new Set<string>();
 
-function normalizeLanguage(language: string) {
-  return language.trim().toLocaleLowerCase();
-}
-
-function parseLanguages(language: string | null | undefined) {
-  return language
-    ? language.split(/[,/]/).map(normalizeLanguage).filter(Boolean)
-    : [];
-}
-
 function getSongName(song: Song) {
   return song.name;
 }
 
 function formatLabel(value: string) {
-  return value.replace(/\b\w/g, (letter) => letter.toLocaleUpperCase());
+  return formatTagLabel(value);
 }
 
-const ROW_HEIGHT = 64;
+const ROW_HEIGHT = 70;
 const ROW_SEPARATOR = 1;
 const ROW_STRIDE = ROW_HEIGHT + ROW_SEPARATOR;
 
@@ -62,6 +74,9 @@ interface SongRowProps {
   canManageSongs: boolean;
   canDeleteSong: boolean;
   isDeleting: boolean;
+  showPitchesAction: boolean;
+  hasLoadedPitches: boolean;
+  pitchCount: number;
   addSong: (
     song: Pick<Song, 'id' | 'name' | 'language' | 'deity'>,
     details?: { singerId?: string; singerName?: string; pitch?: string },
@@ -80,6 +95,9 @@ const SongRow = memo(function SongRow({
   canManageSongs,
   canDeleteSong,
   isDeleting,
+  showPitchesAction,
+  hasLoadedPitches,
+  pitchCount,
   addSong,
   removeSong,
   isLiveLoading,
@@ -106,34 +124,63 @@ const SongRow = memo(function SongRow({
 
   return (
     <View style={styles.songRow}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('songs.openNamed', { name: item.name })}
-        onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
-        style={({ pressed }) => [styles.songMain, pressed && styles.pressed]}
-      >
+      <View style={styles.songMain}>
         <View style={styles.songCopy}>
-          <Text numberOfLines={1} style={styles.songTitle}>{item.name}</Text>
-          <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
-          {item.refGents || item.refLadies ? (
-            <Text numberOfLines={1} style={styles.pitchLine}>
-              {item.refGents ? (
-                <>
-                  <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
-                  {formatReferencePitch(item.refGents)}
-                </>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('songs.openNamed', { name: item.name })}
+            onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
+            style={({ pressed }) => [pressed && styles.pressed]}
+          >
+            <Text numberOfLines={1} style={styles.songTitle}>{item.name}</Text>
+            <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
+          </Pressable>
+          <View style={styles.songPitchRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('songs.openNamed', { name: item.name })}
+              onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
+              style={styles.pitchLineWrap}
+            >
+              <Text numberOfLines={1} style={styles.pitchLine}>
+                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                {item.refGents ? formatReferencePitch(item.refGents) : 'NA'}
+                {' • '}
+                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                {item.refLadies ? formatReferencePitch(item.refLadies) : 'NA'}
+              </Text>
+            </Pressable>
+            {showPitchesAction ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('songs.viewPitchesNamed', { name: item.name })}
+                  onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { songId: item.id } })}
+                  hitSlop={6}
+                  style={({ pressed }) => [
+                    styles.pitchesChip,
+                    hasLoadedPitches && pitchCount === 0 && styles.pitchesChipEmpty,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <AudioLines
+                    color={hasLoadedPitches && pitchCount === 0 ? colors.error : colors.forest}
+                    size={11}
+                    strokeWidth={2}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.pitchesChipText,
+                      hasLoadedPitches && pitchCount === 0 && styles.pitchesChipEmptyText,
+                    ]}
+                  >
+                    {pitchCount > 0 ? t('songs.pitchesCount', { count: pitchCount }) : t('tabs.pitches')}
+                  </Text>
+                </Pressable>
               ) : null}
-              {item.refGents && item.refLadies ? ' • ' : null}
-              {item.refLadies ? (
-                <>
-                  <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
-                  {formatReferencePitch(item.refLadies)}
-                </>
-              ) : null}
-            </Text>
-          ) : null}
-        </View>
-      </Pressable>
+            </View>
+          </View>
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('songs.presentNamed', { name: item.name })}
@@ -168,7 +215,9 @@ const SongRow = memo(function SongRow({
           : isInLiveSession
           ? <Check color={colors.white} size={18} strokeWidth={2.2} />
           : <ArrowRight color={colors.forest} size={19} strokeWidth={1.9} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{t('common.live')}</Text>
+        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>
+          {isInLiveSession ? t('common.live') : t('songs.addToLive')}
+        </Text>
       </Pressable>
       {canManageSongs ? (
         <Pressable
@@ -208,37 +257,104 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
   const favoriteSongIds = useMemo(() => new Set(savedSongIds), [savedSongIds]);
   const liveSongIds = useMemo(() => new Set(liveItems.map((item) => item.songId)), [liveItems]);
   const [query, setQuery] = useState('');
-  const [selectedLanguage, setSelectedLanguage] = useState('all');
-  const deferredLanguage = useDeferredValue(selectedLanguage);
+  const [filters, setFilters] = useState<SongFilters>(createEmptySongFilters);
+  const deferredFilters = useDeferredValue(filters);
+  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+  const [filterModalCategory, setFilterModalCategory] = useState<SongFilterCategory>('language');
   const [isEditorVisible, setIsEditorVisible] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
   const [deletingSongId, setDeletingSongId] = useState<string | null>(null);
+  const [pitches, setPitches] = useState<SingerSongPitch[]>(() => (user?.id ? (getCachedSingerSongPitchesSync() ?? []) : []));
+  const [singers, setSingers] = useState<Singer[]>(() => (user?.id ? (getCachedSingersSync() ?? []) : []));
+  const [hasLoadedPitches, setHasLoadedPitches] = useState<boolean>(() => Boolean(user?.id && getCachedSingerSongPitchesSync()));
   const canManageSongs = user?.role === 'editor' || user?.role === 'admin';
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) {
+      setPitches([]);
+      setSingers([]);
+      setHasLoadedPitches(false);
+      return;
+    }
+    let isActive = true;
+    const scope = getActiveCacheScope();
+    const cachedPitches = getCachedSingerSongPitchesSync();
+    setPitches(cachedPitches ?? []);
+    setHasLoadedPitches(Boolean(cachedPitches));
+    setSingers(getCachedSingersSync() ?? []);
+    const unsubPitches = appCache.subscribe<SingerSongPitch[]>(CACHE_KEYS.pitchesAll(scope), (entry) => {
+      if (isActive && entry?.value) {
+        setPitches(entry.value);
+        setHasLoadedPitches(true);
+      }
+    });
+    const unsubSingers = appCache.subscribe<Singer[]>(CACHE_KEYS.singersAll(scope), (entry) => {
+      if (isActive && entry?.value) setSingers(entry.value);
+    });
+    void Promise.all([
+      fetchSingerSongPitches().catch(() => null),
+      fetchSingers().catch(() => null),
+    ]).then(([loadedPitches, loadedSingers]) => {
+      if (!isActive) return;
+      if (loadedPitches) {
+        setPitches(loadedPitches);
+        setHasLoadedPitches(true);
+      }
+      if (loadedSingers) setSingers(loadedSingers);
+    });
+    return () => {
+      isActive = false;
+      unsubPitches();
+      unsubSingers();
+    };
+  }, [userId]);
+
+  const pitchCountsBySongId = useMemo(
+    () => countAccessiblePitchesBySong(pitches, singers, user),
+    [pitches, singers, user],
+  );
   const favoriteIdsForFilter = savedOnly ? favoriteSongIds : EMPTY_SONG_IDS;
   const savedSongs = useMemo(
     () => savedOnly ? songs.filter((song) => favoriteIdsForFilter.has(song.id)) : songs,
     [songs, savedOnly, favoriteIdsForFilter],
   );
-  const searchableSongs = useMemo(() => savedSongs.map((song) => ({
-    song,
-    languages: parseLanguages(song.language),
-    searchText: [song.name, song.language, song.deity, song.lyrics, song.meaning]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase(),
-  })), [savedSongs]);
-  const languages = useMemo(() => [
-    'all',
-    ...new Set(searchableSongs.flatMap(({ languages: songLanguages }) => songLanguages)),
-  ], [searchableSongs]);
+  const indexedSongs = useMemo(() => indexSongsForFilter(savedSongs), [savedSongs]);
+  const availableCategories = useMemo(() => getAvailableFilterCategories(indexedSongs), [indexedSongs]);
+  const hasGoldenVoice = useMemo(() => indexedSongs.some((entry) => Boolean(entry.song.goldenVoice)), [indexedSongs]);
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const isFilteringLanguages = selectedLanguage !== deferredLanguage;
-  const visibleSongs = useMemo(() => searchableSongs.filter(({ languages: songLanguages, searchText }) => {
-    const matchesLanguage = deferredLanguage === 'all' || songLanguages.includes(deferredLanguage);
-    if (!matchesLanguage) return false;
-    return searchText.includes(normalizedQuery);
-  }).map(({ song }) => song).sort((first, second) => first.name.localeCompare(second.name, undefined, { sensitivity: 'base' })),
-  [searchableSongs, deferredLanguage, normalizedQuery]);
+  const activeFilterCount = getActiveSongFilterCount(filters);
+  const isFilteringTags = filters !== deferredFilters;
+  const visibleSongs = useMemo(() => indexedSongs
+    .filter((entry) => matchesSongFilters(entry, deferredFilters, normalizedQuery))
+    .map(({ song }) => song)
+    .sort((first, second) => first.name.localeCompare(second.name, undefined, { sensitivity: 'base' })),
+  [indexedSongs, deferredFilters, normalizedQuery]);
+
+  function openFilterModal(category?: SongFilterCategory) {
+    if (category) {
+      setFilterModalCategory(category);
+    } else if (availableCategories.length > 0 && !availableCategories.includes(filterModalCategory)) {
+      setFilterModalCategory(availableCategories[0]);
+    }
+    setIsFilterModalVisible(true);
+  }
+
+  function handleToggleFilterValue(category: SongFilterCategory, value: string) {
+    setFilters((current) => toggleSongFilterValue(current, category, value));
+  }
+
+  function handleToggleGoldenVoice() {
+    setFilters((current) => ({ ...current, goldenVoiceOnly: !current.goldenVoiceOnly }));
+  }
+
+  function handleClearCategory(category: SongFilterCategory) {
+    setFilters((current) => ({ ...current, [category]: [] }));
+  }
+
+  function handleClearAllFilters() {
+    setFilters(createEmptySongFilters());
+  }
   const {
     listRef, windowedItems: windowedSongs, availableLetters, scrollToLetter, loadEarlier, loadLater, showIndex,
   } = useAlphabetJump(visibleSongs, getSongName);
@@ -290,6 +406,9 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       canManageSongs={canManageSongs}
       canDeleteSong={user?.role === 'admin' || (user?.role === 'editor' && item.createdBy === user.email)}
       isDeleting={deletingSongId === item.id}
+      showPitchesAction={Boolean(user)}
+      hasLoadedPitches={hasLoadedPitches}
+      pitchCount={pitchCountsBySongId.get(item.id) || 0}
       addSong={addSong}
       removeSong={removeSong}
       isLiveLoading={isLiveLoading}
@@ -297,7 +416,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       onDeleteSong={confirmDeleteSong}
       t={t}
     />
-  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, addSong, removeSong, openSongEditor, confirmDeleteSong, t]);
+  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, hasLoadedPitches, pitchCountsBySongId, addSong, removeSong, openSongEditor, confirmDeleteSong, t]);
 
   function renderEmptyState() {
     if (isLoading) {
@@ -337,6 +456,11 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
         <Search color={colors.muted} size={24} strokeWidth={1.7} />
         <Text style={styles.emptyTitle}>{t('songs.noBhajansFound')}</Text>
         <Text style={styles.emptyBody}>{t('songs.noBhajansBody')}</Text>
+        {activeFilterCount > 0 ? (
+          <Pressable accessibilityRole="button" onPress={handleClearAllFilters} style={styles.retryButton}>
+            <Text style={styles.retryLabel}>{t('songs.clearFilters')}</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -370,23 +494,67 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
           />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {languages.map((language) => {
-            const selected = selectedLanguage === language;
+          {availableCategories.length > 0 || hasGoldenVoice ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openFilterModal()}
+              style={[styles.filterChip, styles.filterChipRow, activeFilterCount > 0 && styles.filterChipSelected]}
+            >
+              <SlidersHorizontal color={activeFilterCount > 0 ? colors.forestDeep : colors.muted} size={13} strokeWidth={2} />
+              <Text style={[styles.filterLabel, activeFilterCount > 0 && styles.filterLabelSelected]}>
+                {activeFilterCount > 0 ? t('songs.filtersCount', { count: activeFilterCount }) : t('songs.filters')}
+              </Text>
+              {isFilteringTags ? <ActivityIndicator color={colors.forest} size="small" /> : null}
+            </Pressable>
+          ) : null}
+          {activeFilterCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleClearAllFilters}
+              style={[styles.filterChip, styles.filterChipRow, styles.clearChip]}
+            >
+              <Text style={styles.clearChipLabel}>{t('songs.clearFilters')}</Text>
+            </Pressable>
+          ) : null}
+          {availableCategories.map((category) => {
+            const selectedValues = filters[category];
+            const selected = selectedValues.length > 0;
+            const selectedSummary = selected
+              ? selectedValues.map(formatTagLabel).join(', ')
+              : '';
             return (
               <Pressable
+                key={category}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
-                key={language}
-                onPress={() => setSelectedLanguage(language)}
-                style={[styles.filterChip, selected && styles.filterChipSelected]}
+                onPress={() => openFilterModal(category)}
+                style={[styles.filterChip, styles.filterChipStack, selected && styles.filterChipSelected]}
               >
-                <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>
-                  {language === 'all' ? t('common.all') : formatLabel(language)}
-                </Text>
-                {selected && isFilteringLanguages ? <ActivityIndicator color={colors.forest} size="small" /> : null}
+                <View style={styles.filterChipHeader}>
+                  <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>
+                    {t(categoryLabelKey(category))}
+                  </Text>
+                  <ChevronDown color={selected ? colors.forestDeep : colors.muted} size={13} strokeWidth={2} />
+                </View>
+                {selected ? (
+                  <Text numberOfLines={1} style={styles.filterValueText}>
+                    {selectedSummary}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
+          {hasGoldenVoice ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: filters.goldenVoiceOnly }}
+              onPress={handleToggleGoldenVoice}
+              style={[styles.filterChip, styles.filterChipRow, filters.goldenVoiceOnly && styles.filterChipSelected]}
+            >
+              <Sparkles color={filters.goldenVoiceOnly ? colors.forestDeep : colors.saffron} size={12} strokeWidth={2} />
+              <Text style={[styles.filterLabel, filters.goldenVoiceOnly && styles.filterLabelSelected]}>{t('songs.goldenVoice')}</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
       </View>
       <View style={[styles.listArea, alphabetIndexStyles.listArea]}>
@@ -425,6 +593,23 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
           onSubmit={saveSong}
         />
       ) : null}
+      {isFilterModalVisible ? (
+        <SongFilterModal
+          visible
+          initialCategory={filterModalCategory}
+          categories={availableCategories}
+          entries={indexedSongs}
+          filters={filters}
+          normalizedQuery={normalizedQuery}
+          matchingCount={visibleSongs.length}
+          hasGoldenVoice={hasGoldenVoice}
+          onToggleValue={handleToggleFilterValue}
+          onToggleGoldenVoice={handleToggleGoldenVoice}
+          onClearCategory={handleClearCategory}
+          onClearAll={handleClearAllFilters}
+          onClose={() => setIsFilterModalVisible(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -439,17 +624,29 @@ const styles = StyleSheet.create({
   intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
   searchWrap: { minHeight: 44, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 7, marginHorizontal: 16, marginTop: -10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
   searchInput: { flex: 1, minHeight: 42, color: colors.ink, fontSize: 13, marginLeft: 8, paddingVertical: 0 },
-  filterRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
-  filterChip: { minHeight: 27, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: colors.surface },
+  filterRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6, alignItems: 'center' },
+  filterChip: { minHeight: 34, borderRadius: 16, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center', backgroundColor: colors.surface },
+  filterChipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  filterChipStack: { maxWidth: 150 },
+  filterChipHeader: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   filterChipSelected: { backgroundColor: colors.saffronLight, borderColor: colors.saffronLight },
-  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  clearChip: { borderColor: colors.rose, backgroundColor: colors.surface },
+  clearChipLabel: { color: colors.rose, fontSize: 12, fontWeight: '600' },
+  filterLabel: { color: colors.muted, fontSize: 12, lineHeight: 14, fontWeight: '600' },
   filterLabelSelected: { color: colors.forestDeep },
-  songRow: { flexDirection: 'row', alignItems: 'center', height: 64 },
-  songMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingLeft: 2, paddingRight: 6 },
+  filterValueText: { color: colors.forestDeep, fontSize: 9, lineHeight: 11, fontWeight: '500', marginTop: 1 },
+  songRow: { flexDirection: 'row', alignItems: 'center', height: 70 },
+  songMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 68, paddingLeft: 2, paddingRight: 6 },
   pressed: { opacity: 0.72 },
   songCopy: { flex: 1, marginRight: 6 },
   songTitle: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: 2 },
-  pitchLine: { color: colors.ink, fontSize: 10, lineHeight: 13, marginTop: 1 },
+  songPitchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  pitchLineWrap: { flexShrink: 1, minWidth: 0 },
+  pitchLine: { color: colors.ink, fontSize: 10, lineHeight: 13 },
+  pitchesChip: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.sage, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  pitchesChipEmpty: { backgroundColor: '#A6423718' },
+  pitchesChipText: { color: colors.forestDeep, fontSize: 10, fontWeight: '700', lineHeight: 13 },
+  pitchesChipEmptyText: { color: colors.error },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   songSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 13 },

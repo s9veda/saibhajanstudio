@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Play, Save, Share2, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2, X } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,9 +16,13 @@ import {
 import { SearchBar } from '../../components/SearchBar';
 import { useAuth } from '../../contexts/AuthContext';
 import { liveSessionItemKey, useLiveSession } from '../../contexts/LiveSessionContext';
+import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation } from '../../i18n';
 import { confirmAction, showAlert } from '../../lib/alerts';
+import { parseLiveSessionFile, resolveLoadedLiveItems } from '../../lib/liveSessionFile';
+import { exportLiveSessionToFile, pickAndReadLiveSessionFile } from '../../lib/liveSessionIo';
 import { savePresentationSession } from '../../lib/presentation';
+import { fetchSingers, getCachedSingersSync } from '../../lib/singers';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
@@ -28,11 +32,14 @@ import { singerNameColor } from '../../lib/singerColors';
 export default function LiveScreen() {
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { items, isLoading, moveSong, moveSongTo, removeItem, clearSession } = useLiveSession();
+  const { items, isLoading, moveSong, moveSongTo, removeItem, replaceItems, clearSession } = useLiveSession();
+  const { songs } = useSongCatalog();
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [sessionName, setSessionName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingFile, setIsSavingFile] = useState(false);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [pendingItemAction, setPendingItemAction] = useState<string | null>(null);
   const [isClearing, setIsClearing] = useState(false);
   const [query, setQuery] = useState('');
@@ -80,6 +87,72 @@ export default function LiveScreen() {
       setSaveError(cause instanceof Error ? cause.message : t('live.unableToSaveSession'));
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function saveSessionToFile() {
+    if (!items.length) return;
+    setIsSavingFile(true);
+    setSaveError(null);
+    try {
+      await exportLiveSessionToFile(items, t('live.saveSessionLabel'));
+      setShowSaveModal(false);
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : t('live.unableToExportFile'));
+    } finally {
+      setIsSavingFile(false);
+    }
+  }
+
+  async function loadSessionFromFile() {
+    setIsLoadingFile(true);
+    try {
+      const picked = await pickAndReadLiveSessionFile();
+      if (!picked) return;
+      const rows = parseLiveSessionFile(picked.content);
+      if (!rows.length) {
+        showAlert(t('live.unableToLoadFile'), t('live.noValidSongsInFile'));
+        return;
+      }
+      const singers = user
+        ? (getCachedSingersSync() ?? (await fetchSingers().catch(() => [])))
+        : [];
+      const { items: nextItems, skippedCount } = resolveLoadedLiveItems(rows, songs, singers);
+      if (!nextItems.length) {
+        showAlert(t('live.unableToLoadFile'), t('live.noValidSongsInFile'));
+        return;
+      }
+
+      const applyLoadedItems = () => {
+        void replaceItems(nextItems)
+          .then(() => {
+            if (skippedCount > 0) {
+              showAlert(
+                t('live.loadedWithSkippedTitle'),
+                t('live.loadedWithSkippedBody', { loaded: nextItems.length, skipped: skippedCount }),
+              );
+            }
+          })
+          .catch((cause: unknown) => {
+            showAlert(t('live.unableToLoadFile'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
+          });
+      };
+
+      if (items.length > 0) {
+        confirmAction({
+          title: t('live.loadFileConfirmTitle'),
+          message: t('live.loadFileConfirmBody'),
+          cancelLabel: t('common.cancel'),
+          confirmLabel: t('common.load'),
+          onConfirm: applyLoadedItems,
+        });
+      } else {
+        applyLoadedItems();
+      }
+    } catch (cause) {
+      showAlert(t('live.unableToLoadFile'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
+    } finally {
+      setIsLoadingFile(false);
     }
   }
 
@@ -235,33 +308,40 @@ export default function LiveScreen() {
       />
       <View style={styles.footer}>
         <View style={styles.footerActions}>
-          {canSaveSession ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('live.saveSessionLabel')}
-              disabled={!items.length}
-              onPress={() => {
-                setSaveError(null);
-                setShowSaveModal(true);
-              }}
-              style={[styles.saveButton, !items.length && styles.presentButtonDisabled]}
-            >
-              <Save color={colors.white} size={14} />
-              <Text style={styles.saveLabel}>{t('common.save')}</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('live.loadFromFileLabel')}
+            disabled={isLoadingFile}
+            onPress={() => void loadSessionFromFile()}
+            style={[styles.loadFileButton, isLoadingFile && styles.presentButtonDisabled]}
+          >
+            {isLoadingFile ? <ActivityIndicator color={colors.forestDeep} size="small" /> : <FolderOpen color={colors.forestDeep} size={14} />}
+            <Text style={styles.loadFileLabel}>{t('common.load')}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('live.saveSessionLabel')}
+            disabled={!items.length || isSavingFile}
+            onPress={() => {
+              setSaveError(null);
+              setShowSaveModal(true);
+            }}
+            style={[styles.saveButton, (!items.length || isSavingFile) && styles.presentButtonDisabled]}
+          >
+            <Save color={colors.white} size={14} />
+            <Text style={styles.saveLabel}>{t('common.save')}</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('live.presentWithCount', { count: items.length })}
             disabled={!items.length}
             onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'live' } })}
-            style={[styles.presentButton, !canSaveSession && styles.presentButtonFull, !items.length && styles.presentButtonDisabled]}
+            style={[styles.presentButton, !items.length && styles.presentButtonDisabled]}
           >
             <Play color={colors.white} fill={colors.white} size={14} />
             <Text style={styles.presentLabel}>{t('common.present')} {items.length ? `(${items.length})` : ''}</Text>
           </Pressable>
         </View>
-        {!canSaveSession ? <Text style={styles.accessHint}>{t('live.editorRequiredHint')}</Text> : null}
       </View>
       <Modal
         animationType="slide"
@@ -280,34 +360,50 @@ export default function LiveScreen() {
           <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>{t('live.saveToPresentations')}</Text>
+                <Text style={styles.modalTitle}>{t('live.saveSessionLabel')}</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setShowSaveModal(false)} style={styles.closeButton}>
                 <X color={colors.ink} size={19} />
               </Pressable>
             </View>
-            <TextInput
-              accessibilityLabel={t('live.sessionName')}
-              autoCapitalize="sentences"
-              autoFocus
-              onChangeText={setSessionName}
-              onSubmitEditing={() => void saveSession()}
-              placeholder={t('live.sessionName')}
-              placeholderTextColor={colors.muted}
-              returnKeyType="done"
-              style={styles.nameInput}
-              value={sessionName}
-            />
-            {saveError ? <Text accessibilityRole="alert" style={styles.saveError}>{saveError}</Text> : null}
             <Pressable
               accessibilityRole="button"
-              disabled={isSaving}
-              onPress={() => void saveSession()}
-              style={[styles.confirmSaveButton, isSaving && styles.presentButtonDisabled]}
+              disabled={isSavingFile || isSaving}
+              onPress={() => void saveSessionToFile()}
+              style={[styles.saveFileButton, (isSavingFile || isSaving) && styles.presentButtonDisabled]}
             >
-              {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Save color={colors.white} size={17} />}
-              <Text style={styles.presentLabel}>{isSaving ? t('common.saving') : t('live.saveSessionButton')}</Text>
+              {isSavingFile ? <ActivityIndicator color={colors.forestDeep} size="small" /> : <Download color={colors.forestDeep} size={17} />}
+              <Text style={styles.saveFileLabel}>{t('live.saveToFileButton')}</Text>
             </Pressable>
+            <Text style={styles.saveFileHint}>{t('live.saveToFileHint')}</Text>
+            {canSaveSession ? (
+              <View style={styles.presentationsSection}>
+                <Text style={styles.sectionLabel}>{t('live.saveToPresentations')}</Text>
+                <TextInput
+                  accessibilityLabel={t('live.sessionName')}
+                  autoCapitalize="sentences"
+                  onChangeText={setSessionName}
+                  onSubmitEditing={() => void saveSession()}
+                  placeholder={t('live.sessionName')}
+                  placeholderTextColor={colors.muted}
+                  returnKeyType="done"
+                  style={styles.nameInput}
+                  value={sessionName}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isSaving || isSavingFile}
+                  onPress={() => void saveSession()}
+                  style={[styles.confirmSaveButton, (isSaving || isSavingFile) && styles.presentButtonDisabled]}
+                >
+                  {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Save color={colors.white} size={17} />}
+                  <Text style={styles.presentLabel}>{isSaving ? t('common.saving') : t('live.saveSessionButton')}</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={styles.accessHint}>{t('live.editorRequiredHint')}</Text>
+            )}
+            {saveError ? <Text accessibilityRole="alert" style={styles.saveError}>{saveError}</Text> : null}
           </View>
           </KeyboardAvoidingView>
         </View>
@@ -348,13 +444,14 @@ const styles = StyleSheet.create({
   browseLabel: { color: colors.forestDeep, fontSize: 13, fontWeight: '600' },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface },
   footerActions: { flexDirection: 'row', gap: 9 },
+  loadFileButton: { flex: 1, minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: colors.sage },
+  loadFileLabel: { color: colors.forestDeep, fontSize: 10, fontWeight: '700' },
   saveButton: { flex: 1, minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: colors.forest },
   saveLabel: { color: colors.white, fontSize: 10, fontWeight: '700' },
   presentButton: { flex: 1, minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: colors.forest },
-  presentButtonFull: { flex: 1 },
   presentButtonDisabled: { opacity: 0.4 },
   presentLabel: { color: colors.white, fontSize: 10, fontWeight: '700' },
-  accessHint: { color: colors.muted, fontSize: 10, textAlign: 'center', marginTop: 6 },
+  accessHint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 14 },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
   keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
   modalScrim: { ...StyleSheet.absoluteFill },
@@ -362,6 +459,11 @@ const styles = StyleSheet.create({
   modalHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   modalTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21 },
   closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surface },
+  saveFileButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, backgroundColor: colors.sage },
+  saveFileLabel: { color: colors.forestDeep, fontSize: 13, fontWeight: '700' },
+  saveFileHint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 6 },
+  presentationsSection: { marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
+  sectionLabel: { color: colors.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
   nameInput: { minHeight: 48, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.line, borderRadius: 7, color: colors.ink, fontSize: 14, backgroundColor: colors.surface },
   saveError: { color: colors.rose, fontSize: 12, lineHeight: 18, marginTop: 8 },
   confirmSaveButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, borderRadius: 8, backgroundColor: colors.forest },

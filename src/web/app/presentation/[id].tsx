@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowRight, ChevronDown, Layers3, Maximize2, Minimize2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Layers3, Maximize2, Minimize2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +14,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
@@ -47,6 +48,7 @@ import {
   previousSlideIndex,
   resolveSwipeDirection,
   resolveWebPresentationKeyAction,
+  resolveZoomedSlideBoxes,
   shouldCaptureHorizontalSwipe,
 } from '../../lib/presentationNavigation';
 import { formatSongSlidePitchDisplay } from '../../lib/pitch';
@@ -54,6 +56,7 @@ import { fetchSong, getCachedSongSync, type Song } from '../../lib/songs';
 import {
   positionedElementStyle,
   rgbaFromHex,
+  scaleCanvasValue,
   templateContentBox,
   templateTextStyle,
   type SlideDimensions,
@@ -65,6 +68,49 @@ import { hasOpenModalDialog, useWebKeyEvents } from '../../lib/webKeyboard';
 type PresentationDeckSlide =
   | { kind: 'song'; songIndex: number }
   | { kind: 'static'; templateSlide: PresentationTemplateSlide };
+
+/**
+ * Computes a dull contrasting color from a background color.
+ * Desaturates and adjusts lightness for subtle contrast.
+ */
+function dullContrastingColor(bgColor: string): string {
+  // Parse hex or rgba
+  let r = 0, g = 0, b = 0;
+  const hexMatch = bgColor.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  const rgbaMatch = bgColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (hexMatch) {
+    r = parseInt(hexMatch[1], 16);
+    g = parseInt(hexMatch[2], 16);
+    b = parseInt(hexMatch[3], 16);
+  } else if (rgbaMatch) {
+    r = parseInt(rgbaMatch[1], 10);
+    g = parseInt(rgbaMatch[2], 10);
+    b = parseInt(rgbaMatch[3], 10);
+  } else {
+    return 'rgba(200, 200, 200, 0.5)'; // fallback
+  }
+  // Calculate luminance
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  // Desaturate towards gray
+  const gray = (r + g + b) / 3;
+  const desatR = r * 0.4 + gray * 0.6;
+  const desatG = g * 0.4 + gray * 0.6;
+  const desatB = b * 0.4 + gray * 0.6;
+  // Adjust lightness for contrast: if bg is dark, lighten; if light, darken
+  let outR: number, outG: number, outB: number;
+  if (luminance < 0.5) {
+    // Dark bg -> dull light version
+    outR = desatR + (255 - desatR) * 0.45;
+    outG = desatG + (255 - desatG) * 0.45;
+    outB = desatB + (255 - desatB) * 0.45;
+  } else {
+    // Light bg -> dull dark version
+    outR = desatR * 0.45;
+    outG = desatG * 0.45;
+    outB = desatB * 0.45;
+  }
+  return `rgba(${Math.round(outR)}, ${Math.round(outG)}, ${Math.round(outB)}, 0.55)`;
+}
 
 export default function SessionPresentationScreen() {
   const { id, songId, singerName, singerGender, pitch, returnTo } = useLocalSearchParams<{
@@ -96,8 +142,38 @@ export default function SessionPresentationScreen() {
   );
   const [index, setIndex] = useState(0);
   const [lyricsZoom, setLyricsZoom] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [meaningZoom, setMeaningZoom] = useState(1);
+  const [dividerY, setDividerY] = useState<number | null>(null);
+  const [dividerStartY, setDividerStartY] = useState<number | null>(null);
+  const [isDraggingDivider, setIsDraggingDivider] = useState(false);
+  const [isDividerVisible, setIsDividerVisible] = useState(false);
+  const dividerVisibilityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mouseStartYRef = useRef<number | null>(null);
+
+  const showDividerTemporarily = useCallback(() => {
+    setIsDividerVisible(true);
+    if (dividerVisibilityTimeoutRef.current) {
+      clearTimeout(dividerVisibilityTimeoutRef.current);
+    }
+    dividerVisibilityTimeoutRef.current = setTimeout(() => {
+      if (!isDraggingDividerRef.current) {
+        setIsDividerVisible(false);
+      }
+    }, 2000);
+  }, []);
+
+  useEffect(() => () => {
+    if (dividerVisibilityTimeoutRef.current) {
+      clearTimeout(dividerVisibilityTimeoutRef.current);
+    }
+  }, []);
+  const [isChromeHidden, setIsChromeHidden] = useState(false);
+  const [isWebFullscreen, setIsWebFullscreen] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const { width: windowWidth } = useWindowDimensions();
+  const isWide = windowWidth >= 720;
+  const isCompact = windowWidth < 480;
+  const isFullscreen = isChromeHidden || isWebFullscreen;
   const [isLoadingSession, setIsLoadingSession] = useState(
     () => !(id === 'live' || (isSingleSong ? Boolean(initialSong) : Boolean(initialSession))),
   );
@@ -173,6 +249,8 @@ export default function SessionPresentationScreen() {
     : activeSession?.items[currentSongIndex + 1];
   const currentSongId = currentItem?.songId;
   const song = currentSongId && loadedSong?.id === currentSongId ? loadedSong.song : null;
+  const nextSongId = nextItem?.songId;
+  const nextSong = nextSongId ? getCachedSongSync(nextSongId) : null;
   const templateSlide = deckSlide?.kind === 'static' ? deckSlide.templateSlide : referenceSlide;
   const templateBackground = templateSlide?.background || selectedTemplate?.background;
   const stageColor = templateBackground?.type === 'color'
@@ -198,11 +276,82 @@ export default function SessionPresentationScreen() {
   const translationStyle = templateSlide?.songTranslationStyle || selectedTemplate?.songTranslationStyle;
   const titleTextStyle = templateTextStyle(titleStyle, { fontSize: 48, color: colors.white, fontWeight: '700' }, canvasScale);
   const lyricsTextStyle = templateTextStyle(lyricsStyle, { fontSize: 36, color: '#F7F4EC', fontWeight: '700' }, canvasScale);
-  const scaledLyricsTextStyle = { ...lyricsTextStyle, fontSize: lyricsTextStyle.fontSize * lyricsZoom };
   const meaningTextStyle = templateTextStyle(translationStyle, { fontSize: 24, color: colors.white, fontWeight: '400' }, canvasScale);
+  const scaledLyricsTextStyle = useMemo(
+    () => ({ ...lyricsTextStyle, fontSize: lyricsTextStyle.fontSize * lyricsZoom }),
+    [lyricsTextStyle, lyricsZoom],
+  );
+  const scaledMeaningTextStyle = useMemo(
+    () => ({ ...meaningTextStyle, fontSize: meaningTextStyle.fontSize * meaningZoom }),
+    [meaningTextStyle, meaningZoom],
+  );
+  // Memoized RenderHtml props to prevent TRenderEngineProvider warnings
+  const renderHtmlDefaultTextProps = useMemo(() => ({ selectable: false }), []);
+  const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as const, []);
+  const lyricsBaseStyle = useMemo(
+    () => ({ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * 1.25 }),
+    [scaledLyricsTextStyle],
+  );
+  const meaningBaseStyle = useMemo(
+    () => ({ ...scaledMeaningTextStyle, lineHeight: scaledMeaningTextStyle.fontSize * 1.25 }),
+    [scaledMeaningTextStyle],
+  );
+  const lyricsSource = useMemo(
+    () => ({
+      html: buildSlideLyricsHtml({
+        title: song?.name || currentItem?.songName || '',
+        lyrics: song?.lyrics || '',
+        fallbackText: t('songs.noLyricsYet'),
+      }),
+    }),
+    [song?.name, song?.lyrics, currentItem?.songName, t],
+  );
+  const meaningSource = useMemo(
+    () => ({ html: nativeHtml(song?.meaning?.trim() || '') }),
+    [song?.meaning],
+  );
   const titleBox = templateContentBox(titleStyle, { x: 40, y: 54, width: slideDimensions.width - 80, zIndex: 20 }, slideDimensions, canvasDimensions, false);
-  const lyricsBox = templateContentBox(lyricsStyle, { x: 40, y: 216, width: slideDimensions.width - 80, height: 500, zIndex: 21 }, slideDimensions, canvasDimensions);
-  const meaningBox = templateContentBox(translationStyle, { x: 40, y: 810, width: slideDimensions.width - 80, height: 200, zIndex: 22 }, slideDimensions, canvasDimensions);
+  const hasMeaning = Boolean(song?.meaning?.trim());
+  const zoomedBoxes = resolveZoomedSlideBoxes({
+    lyricsZoom: lyricsZoom,
+    meaningZoom: meaningZoom,
+    slideHeight: slideDimensions.height,
+    hasMeaning,
+    titleY: scaleCanvasValue(titleStyle?.y, slideDimensions.height, slideDimensions.height) ?? 54,
+    titleFontSize: templateTextStyle(titleStyle, { fontSize: 48, color: colors.white, fontWeight: '700' }, 1).fontSize,
+    lyrics: {
+      x: scaleCanvasValue(lyricsStyle?.x, slideDimensions.width, slideDimensions.width) ?? 40,
+      y: scaleCanvasValue(lyricsStyle?.y, slideDimensions.height, slideDimensions.height) ?? 216,
+      width: scaleCanvasValue(lyricsStyle?.width, slideDimensions.width, slideDimensions.width) ?? slideDimensions.width - 80,
+      height: scaleCanvasValue(lyricsStyle?.height, slideDimensions.height, slideDimensions.height) ?? 500,
+      zIndex: lyricsStyle?.zIndex ?? 21,
+    },
+    lyricsFontSize: templateTextStyle(lyricsStyle, { fontSize: 36, color: '#F7F4EC', fontWeight: '700' }, 1).fontSize,
+    meaning: {
+      x: scaleCanvasValue(translationStyle?.x, slideDimensions.width, slideDimensions.width) ?? 40,
+      y: scaleCanvasValue(translationStyle?.y, slideDimensions.height, slideDimensions.height) ?? 810,
+      width: scaleCanvasValue(translationStyle?.width, slideDimensions.width, slideDimensions.width) ?? slideDimensions.width - 80,
+      height: scaleCanvasValue(translationStyle?.height, slideDimensions.height, slideDimensions.height) ?? 200,
+      zIndex: translationStyle?.zIndex ?? 22,
+    },
+    meaningFontSize: templateTextStyle(translationStyle, { fontSize: 24, color: colors.white, fontWeight: '400' }, 1).fontSize,
+  });
+  const lyricsBox = templateContentBox(zoomedBoxes.lyrics, zoomedBoxes.lyrics, slideDimensions, canvasDimensions);
+  const meaningBox = templateContentBox(zoomedBoxes.meaning, zoomedBoxes.meaning, slideDimensions, canvasDimensions);
+
+  // Divider between lyrics and translation: when the user drags it, override
+  // the auto-computed box heights so both sections fit based on their font sizes.
+  const dividerGap = 12;
+  const defaultDividerY = hasMeaning
+    ? lyricsBox.top + (lyricsBox.height ?? 0) + dividerGap / 2
+    : null;
+  const effectiveDividerY = dividerY ?? defaultDividerY;
+  const adjustedLyricsBox = hasMeaning && dividerY !== null
+    ? { ...lyricsBox, height: Math.max(0, effectiveDividerY! - lyricsBox.top - dividerGap / 2) }
+    : lyricsBox;
+  const adjustedMeaningBox = hasMeaning && dividerY !== null
+    ? { ...meaningBox, top: effectiveDividerY! + dividerGap / 2, height: Math.max(0, (meaningBox.top + (meaningBox.height ?? 0)) - effectiveDividerY! - dividerGap / 2) }
+    : meaningBox;
   const bottomLeftConfig = referenceSlide?.bottomLeftTextStyle || selectedTemplate?.bottomLeftTextStyle;
   const bottomRightConfig = referenceSlide?.bottomRightTextStyle || selectedTemplate?.bottomRightTextStyle;
   const bottomLeftTextStyle = templateTextStyle(bottomLeftConfig, { fontSize: 20, color: colors.white, fontWeight: '400' }, canvasScale);
@@ -300,6 +449,56 @@ export default function SessionPresentationScreen() {
   }, [currentSongId, isSingleSong]);
 
   useEffect(() => {
+    if (!nextSongId || isSingleSong) return;
+    let isActive = true;
+    const cachedSnapshot = getCachedSongSync(nextSongId);
+    if (cachedSnapshot) {
+      // Song already in cache, no need to fetch
+    }
+    void fetchSong(nextSongId)
+      .then((loaded) => {
+        if (isActive) {
+          // Just fetch to populate cache; UI reads from getCachedSongSync
+        }
+      })
+      .catch(() => {
+        // Silently fail for next song
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [nextSongId, isSingleSong]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onFullscreenChange = () => {
+      setIsWebFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => setIsWebFullscreen(false));
+        setIsChromeHidden(false);
+        return;
+      }
+      const rootElement = document.documentElement;
+      if (typeof rootElement?.requestFullscreen === 'function') {
+        void rootElement.requestFullscreen().catch(() => {
+          setIsChromeHidden((current) => !current);
+        });
+        return;
+      }
+    }
+    setIsChromeHidden((current) => !current);
+  }, []);
+
+  useEffect(() => {
     if (Platform.OS === 'android') NavigationBar.setHidden(isFullscreen);
   }, [isFullscreen]);
 
@@ -311,10 +510,24 @@ export default function SessionPresentationScreen() {
   const showTemplatePickerRef = useRef(showTemplatePicker);
   const isSongSlideRef = useRef(deckSlide?.kind === 'song');
   const swipeHandledRef = useRef(false);
+  const dividerHasMeaningRef = useRef(false);
+  const dividerLyricsBoxRef = useRef<{ top: number; height?: number }>({ top: 0 });
+  const dividerMeaningBoxRef = useRef<{ top: number; height?: number }>({ top: 0 });
+  const dividerCanvasScaleRef = useRef(0);
+  const dividerYRef = useRef<number | null>(null);
+  const dividerStartYRef = useRef<number | null>(null);
+  const isDraggingDividerRef = useRef(false);
   useEffect(() => {
     deckLength.current = deck.length;
     showTemplatePickerRef.current = showTemplatePicker;
     isSongSlideRef.current = deckSlide?.kind === 'song';
+    dividerHasMeaningRef.current = hasMeaning;
+    dividerLyricsBoxRef.current = lyricsBox;
+    dividerMeaningBoxRef.current = meaningBox;
+    dividerCanvasScaleRef.current = canvasScale;
+    dividerYRef.current = dividerY;
+    dividerStartYRef.current = dividerStartY;
+    isDraggingDividerRef.current = isDraggingDivider;
   });
 
   const exitPresentation = useCallback(() => {
@@ -327,6 +540,7 @@ export default function SessionPresentationScreen() {
 
   useWebKeyEvents((event) => {
     if (!showTemplatePickerRef.current && hasOpenModalDialog()) return false;
+    const isShift = event.shiftKey === true;
     const action = resolveWebPresentationKeyAction({
       key: event.key,
       code: event.code,
@@ -339,6 +553,9 @@ export default function SessionPresentationScreen() {
       isSongSlide: isSongSlideRef.current,
     });
     if (!action) return false;
+
+    // Shift modifier targets the translation/meaning zoom instead of lyrics
+    const setZoom = isShift ? setMeaningZoom : setLyricsZoom;
 
     switch (action) {
       case 'closeTemplatePicker':
@@ -360,16 +577,16 @@ export default function SessionPresentationScreen() {
         setIndex(clampSlideIndex(deckLength.current - 1, deckLength.current));
         break;
       case 'toggleFullscreen':
-        setIsFullscreen((current) => !current);
+        toggleFullscreen();
         break;
       case 'zoomIn':
-        setLyricsZoom((current) => adjustLyricsZoom(current, 0.1));
+        setZoom((current) => adjustLyricsZoom(current, 0.1));
         break;
       case 'zoomOut':
-        setLyricsZoom((current) => adjustLyricsZoom(current, -0.1));
+        setZoom((current) => adjustLyricsZoom(current, -0.1));
         break;
       case 'zoomReset':
-        setLyricsZoom(1);
+        setZoom(1);
         break;
     }
     return true;
@@ -399,6 +616,98 @@ export default function SessionPresentationScreen() {
     onPanResponderRelease: (_, gesture) => handleSwipeEnd(gesture.dx, gesture.dy, gesture.vx),
     onPanResponderTerminate: (_, gesture) => handleSwipeEnd(gesture.dx, gesture.dy, gesture.vx),
   }));
+
+  const [dividerResponder] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => dividerHasMeaningRef.current && !isDraggingDividerRef.current,
+    onMoveShouldSetPanResponderCapture: (_, gesture) => dividerHasMeaningRef.current && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 2,
+    onMoveShouldSetPanResponder: (_, gesture) => dividerHasMeaningRef.current && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 2,
+    onPanResponderGrant: () => {
+      setIsDraggingDivider(true);
+      isDraggingDividerRef.current = true;
+      if (dividerVisibilityTimeoutRef.current) {
+        clearTimeout(dividerVisibilityTimeoutRef.current);
+      }
+      setIsDividerVisible(true);
+      const startY = dividerYRef.current ?? (dividerLyricsBoxRef.current.top + (dividerLyricsBoxRef.current.height ?? 0) + 6);
+      setDividerStartY(startY);
+      dividerStartYRef.current = startY;
+    },
+    onPanResponderMove: (_, gesture) => {
+      const startY = dividerStartYRef.current;
+      const scale = dividerCanvasScaleRef.current;
+      if (startY === null || scale <= 0) return;
+      const canvasDeltaY = gesture.dy / scale;
+      const lyricsBoxCurrent = dividerLyricsBoxRef.current;
+      const meaningBoxCurrent = dividerMeaningBoxRef.current;
+      const minY = lyricsBoxCurrent.top + 6;
+      const maxY = (meaningBoxCurrent.top + (meaningBoxCurrent.height ?? 0)) - 6;
+      const newY = Math.max(minY, Math.min(maxY, startY + canvasDeltaY));
+      setDividerY(newY);
+      dividerYRef.current = newY;
+    },
+    onPanResponderRelease: () => {
+      setIsDraggingDivider(false);
+      isDraggingDividerRef.current = false;
+      setDividerStartY(null);
+      dividerStartYRef.current = null;
+      showDividerTemporarily();
+    },
+    onPanResponderTerminate: () => {
+      setIsDraggingDivider(false);
+      isDraggingDividerRef.current = false;
+      setDividerStartY(null);
+      dividerStartYRef.current = null;
+      showDividerTemporarily();
+    },
+  }));
+
+  // Web mouse drag support for the divider (PanResponder is touch-focused).
+  const handleDividerMouseMoveRef = useRef<(e: MouseEvent) => void>((e) => {});
+  const handleDividerMouseUpRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    handleDividerMouseMoveRef.current = (e: MouseEvent) => {
+      const startY = dividerStartYRef.current;
+      const scale = dividerCanvasScaleRef.current;
+      if (mouseStartYRef.current === null || startY === null || scale <= 0) return;
+      const deltaY = (e.clientY - mouseStartYRef.current) / scale;
+      const lyricsBoxCurrent = dividerLyricsBoxRef.current;
+      const meaningBoxCurrent = dividerMeaningBoxRef.current;
+      const minLyricsBottom = lyricsBoxCurrent.top + 80;
+      const maxDividerTop = (meaningBoxCurrent.top + (meaningBoxCurrent.height ?? 0)) - 80;
+      const newY = Math.max(minLyricsBottom + 6, Math.min(maxDividerTop - 6, startY + deltaY));
+      setDividerY(newY);
+      dividerYRef.current = newY;
+    };
+    handleDividerMouseUpRef.current = () => {
+      mouseStartYRef.current = null;
+      setIsDraggingDivider(false);
+      isDraggingDividerRef.current = false;
+      setDividerStartY(null);
+      dividerStartYRef.current = null;
+      window.removeEventListener('mousemove', handleDividerMouseMoveRef.current);
+      window.removeEventListener('mouseup', handleDividerMouseUpRef.current);
+      window.removeEventListener('mouseleave', handleDividerMouseUpRef.current);
+      showDividerTemporarily();
+    };
+  }, []);
+
+  const handleDividerMouseDown = (e: MouseEvent) => {
+    e.preventDefault();
+    setIsDraggingDivider(true);
+    isDraggingDividerRef.current = true;
+    if (dividerVisibilityTimeoutRef.current) {
+      clearTimeout(dividerVisibilityTimeoutRef.current);
+    }
+    setIsDividerVisible(true);
+    mouseStartYRef.current = e.clientY;
+    const startY = dividerYRef.current ?? (dividerLyricsBoxRef.current.top + (dividerLyricsBoxRef.current.height ?? 0) + 6);
+    setDividerStartY(startY);
+    dividerStartYRef.current = startY;
+    window.addEventListener('mousemove', handleDividerMouseMoveRef.current);
+    window.addEventListener('mouseup', handleDividerMouseUpRef.current);
+    window.addEventListener('mouseleave', handleDividerMouseUpRef.current);
+  };
 
   const webSwipeStyle: ViewStyle | undefined = Platform.OS === 'web'
     ? ({ touchAction: 'pan-y', userSelect: 'none' } as unknown as ViewStyle)
@@ -436,81 +745,168 @@ export default function SessionPresentationScreen() {
   const total = deck.length;
   const canGoBack = index > 0;
   const canGoForward = index < total - 1;
+  const activeAspectRatio = selectedTemplate?.aspectRatio === '4:3' ? '4:3' : '16:9';
+  const headerTitle = currentItem?.songName || song?.name || activeSession.name;
+  const currentPitchDisplay = currentItem
+    ? formatSongSlidePitchDisplay({
+        singerName: currentItem.singerName,
+        pitch: currentItem.pitch,
+        refGents: song?.refGents,
+        refLadies: song?.refLadies,
+        gentsLabel: t('common.gents'),
+        ladiesLabel: t('common.ladies'),
+      })
+    : {};
+  const detailsParts = deckSlide?.kind === 'song' && currentItem
+    ? [
+        song?.name || currentItem.songName,
+        currentPitchDisplay.singerLabel,
+        currentPitchDisplay.pitchLabel ? t('presentations.pitchPrefix', { pitch: currentPitchDisplay.pitchLabel }) : undefined,
+        t('presentations.slideLabel', { current: index + 1, total }),
+      ].filter((part): part is string => Boolean(part))
+    : [activeSession.name, t('presentations.slideLabel', { current: index + 1, total })];
   const lyricZoomControls = deckSlide?.kind === 'song' ? (
-    <View style={styles.zoomControls}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('presentations.zoomOut')}
-        accessibilityState={{ disabled: lyricsZoom <= 0.5 }}
-        disabled={lyricsZoom <= 0.5}
-        onPress={() => setLyricsZoom((current) => Math.max(0.5, Math.round((current - 0.1) * 10) / 10))}
-        style={[styles.zoomButton, lyricsZoom <= 0.5 && styles.disabledControl]}
-      >
-        <ZoomOut color={colors.white} size={18} />
-      </Pressable>
-      <Text style={styles.zoomValue}>{Math.round(lyricsZoom * 100)}%</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('presentations.zoomIn')}
-        accessibilityState={{ disabled: lyricsZoom >= 1.5 }}
-        disabled={lyricsZoom >= 1.5}
-        onPress={() => setLyricsZoom((current) => Math.min(1.5, Math.round((current + 0.1) * 10) / 10))}
-        style={[styles.zoomButton, lyricsZoom >= 1.5 && styles.disabledControl]}
-      >
-        <ZoomIn color={colors.white} size={18} />
-      </Pressable>
-    </View>
-  ) : null;
-
-  return (
-    <SafeAreaView edges={isFullscreen ? [] : undefined} style={[styles.screen, { backgroundColor: stageColor }]}>
-      <StatusBar hidden={isFullscreen} style="light" animated />
-      {!isFullscreen ? <>
-      <View style={styles.topBar}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={styles.topButton}>
-          <X color={colors.white} size={21} strokeWidth={1.8} />
-        </Pressable>
-        <Text numberOfLines={1} style={styles.sessionTitle}>{activeSession.name}</Text>
+    <View style={[styles.zoomControls, isFullscreen && styles.fullscreenZoomControls]}>
+      <View style={styles.zoomGroup}>
+        <Text style={styles.zoomLabel}>{t('presentations.lyricsZoomLabel')}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('presentations.chooseTemplateLabel', {
-            name: selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate')),
-          })}
-          onPress={() => setShowTemplatePicker(true)}
-          style={styles.templateButton}
-        >
-          <Layers3 color={colors.white} size={14} strokeWidth={1.8} />
-          <Text numberOfLines={1} style={styles.templateButtonText}>{selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.templateButton'))}</Text>
-          <ChevronDown color={colors.white} size={14} strokeWidth={1.8} />
+          accessibilityLabel={t('presentations.zoomOut')}
+          accessibilityState={{ disabled: lyricsZoom <= 0.5 }}
+          disabled={lyricsZoom <= 0.5}
+          onPress={() => setLyricsZoom((current) => adjustLyricsZoom(current, -0.1))}
+          style={[styles.zoomButton, lyricsZoom <= 0.5 && styles.disabledControl]}>
+          <ZoomOut color={isFullscreen ? colors.white : colors.ink} size={16} />
         </Pressable>
-        {presentationAudio.hasAudioTracks ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('presentations.zoomReset')}
+          onPress={() => setLyricsZoom(1)}
+          style={styles.zoomResetButton}>
+          <Text style={[styles.zoomValue, isFullscreen && styles.fullscreenZoomValue]}>{Math.round(lyricsZoom * 100)}%</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('presentations.zoomIn')}
+          accessibilityState={{ disabled: lyricsZoom >= 1.5 }}
+          disabled={lyricsZoom >= 1.5}
+          onPress={() => setLyricsZoom((current) => adjustLyricsZoom(current, 0.1))}
+          style={[styles.zoomButton, lyricsZoom >= 1.5 && styles.disabledControl]}>
+          <ZoomIn color={isFullscreen ? colors.white : colors.ink} size={16} />
+        </Pressable>
+      </View>
+      {hasMeaning && (
+        <View style={styles.zoomGroup}>
+          <Text style={styles.zoomLabel}>{t('presentations.translationZoomLabel')}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={presentationAudio.isMuted ? t('templates.unmuteAudio') : t('templates.muteAudio')}
-            onPress={presentationAudio.toggleMute}
-            style={styles.fullscreenToggle}
-          >
-            {presentationAudio.isMuted ? (
-              <VolumeX color={colors.white} size={17} strokeWidth={1.8} />
-            ) : (
-              <Volume2 color={colors.white} size={17} strokeWidth={1.8} />
-            )}
+            accessibilityLabel={t('presentations.zoomOut')}
+            accessibilityState={{ disabled: meaningZoom <= 0.5 }}
+            disabled={meaningZoom <= 0.5}
+            onPress={() => setMeaningZoom((current) => adjustLyricsZoom(current, -0.1))}
+            style={[styles.zoomButton, meaningZoom <= 0.5 && styles.disabledControl]}>
+            <ZoomOut color={isFullscreen ? colors.white : colors.ink} size={16} />
           </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('presentations.enterFullscreen')}
-          onPress={() => setIsFullscreen(true)}
-          style={styles.fullscreenToggle}
-        >
-          <Maximize2 color={colors.white} size={17} strokeWidth={1.8} />
-        </Pressable>
-        <Text style={styles.counter}>{index + 1} / {total}</Text>
-      </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${total ? ((index + 1) / total) * 100 : 0}%` }]} />
-      </View>
-      </> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('presentations.zoomReset')}
+            onPress={() => setMeaningZoom(1)}
+            style={styles.zoomResetButton}>
+            <Text style={[styles.zoomValue, isFullscreen && styles.fullscreenZoomValue]}>{Math.round(meaningZoom * 100)}%</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('presentations.zoomIn')}
+            accessibilityState={{ disabled: meaningZoom >= 1.5 }}
+            disabled={meaningZoom >= 1.5}
+            onPress={() => setMeaningZoom((current) => adjustLyricsZoom(current, 0.1))}
+            style={[styles.zoomButton, meaningZoom >= 1.5 && styles.disabledControl]}>
+            <ZoomIn color={isFullscreen ? colors.white : colors.ink} size={16} />
+          </Pressable>
+        </View>
+      )}
+    </View>
+  ) : null
+
+  return (
+    <SafeAreaView edges={isFullscreen ? [] : undefined} style={[styles.screen, isFullscreen && { backgroundColor: stageColor }]}>
+      <StatusBar hidden={isFullscreen} style={isFullscreen ? 'light' : 'dark'} animated />
+      {!isFullscreen ? (
+        <View style={[styles.topBar, isCompact && styles.topBarCompact]}>
+          <View style={styles.headerTitleBlock}>
+            <Text numberOfLines={1} style={styles.headerTitle}>{headerTitle}</Text>
+            {Platform.OS === 'web' ? (
+              <Text numberOfLines={1} style={styles.headerEscHint}>{t('presentations.pressEscToClose')}</Text>
+            ) : null}
+          </View>
+          <View style={styles.headerActions}>
+            {isWide ? (
+              <>
+                <View style={styles.aspectPill}>
+                  <Text style={styles.aspectPillText}>{activeAspectRatio}</Text>
+                </View>
+                {canvasDimensions.width > 0 ? (
+                  <View style={styles.sizePill}>
+                    <Text style={styles.sizePillText}>
+                      {slideDimensions.width}×{slideDimensions.height} → {Math.round(canvasDimensions.width)}×{Math.round(canvasDimensions.height)}
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presentations.chooseTemplateLabel', {
+                name: selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate')),
+              })}
+              onPress={() => setShowTemplatePicker(true)}
+              style={[styles.templateButton, isCompact && styles.templateButtonCompact]}
+            >
+              <Layers3 color={colors.white} size={14} strokeWidth={1.9} />
+              <View style={styles.templateTextGroup}>
+                <Text numberOfLines={1} style={styles.templateButtonKicker}>{t('presentations.templateLabel')}</Text>
+                <Text numberOfLines={1} style={styles.templateButtonText}>
+                  {selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate'))}
+                </Text>
+              </View>
+              <ChevronDown color={colors.white} size={14} strokeWidth={1.9} />
+            </Pressable>
+            {presentationAudio.hasAudioTracks ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={presentationAudio.isMuted ? t('templates.unmuteAudio') : t('templates.muteAudio')}
+                onPress={presentationAudio.toggleMute}
+                style={styles.headerIconButton}
+              >
+                {presentationAudio.isMuted ? (
+                  <VolumeX color={colors.ink} size={17} strokeWidth={1.8} />
+                ) : (
+                  <Volume2 color={colors.ink} size={17} strokeWidth={1.8} />
+                )}
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presentations.hideChrome')}
+              onPress={() => setIsChromeHidden(true)}
+              style={styles.headerIconButton}
+            >
+              <Crop color={colors.ink} size={17} strokeWidth={1.8} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presentations.enterFullscreen')}
+              onPress={toggleFullscreen}
+              style={styles.headerIconButton}
+            >
+              <Maximize2 color={colors.ink} size={17} strokeWidth={1.8} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={styles.headerIconButton}>
+              <X color={colors.ink} size={19} strokeWidth={1.8} />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <View
         {...swipeResponder.panHandlers}
         style={[styles.stageArea, webSwipeStyle]}
@@ -518,6 +914,7 @@ export default function SessionPresentationScreen() {
           width: event.nativeEvent.layout.width,
           height: event.nativeEvent.layout.height,
         })}
+        onMouseMove={Platform.OS === 'web' && hasMeaning ? showDividerTemporarily : undefined}
       >
         {deckSlide && canvasScale > 0 ? (
           <View style={[styles.slideCanvas, { width: canvasDimensions.width, height: canvasDimensions.height, backgroundColor: stageColor }]}>
@@ -581,21 +978,16 @@ export default function SessionPresentationScreen() {
                 </View>
                 <ScrollView
                   nestedScrollEnabled
-                  style={[styles.songContentBox, lyricsBox, webSwipeStyle]}
-                  showsVerticalScrollIndicator={false}
+                  style={[styles.songContentBox, adjustedLyricsBox, webSwipeStyle]}
+                  showsVerticalScrollIndicator
                 >
                   {song ? (
                     <RenderHtml
-                      contentWidth={Number(lyricsBox.width) || canvasDimensions.width}
-                      defaultTextProps={{ selectable: false }}
-                      baseStyle={{ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * 1.25 }}
-                      source={{
-                        html: buildSlideLyricsHtml({
-                          title: song.name || currentItem?.songName,
-                          lyrics: song.lyrics,
-                          fallbackText: t('songs.noLyricsYet'),
-                        }),
-                      }}
+                      contentWidth={Number(adjustedLyricsBox.width) || canvasDimensions.width}
+                      defaultTextProps={renderHtmlDefaultTextProps}
+                      emSize={scaledLyricsTextStyle.fontSize}
+                      baseStyle={lyricsBaseStyle}
+                      source={lyricsSource}
                       tagsStyles={SLIDE_HTML_TAGS_STYLES}
                     />
                   ) : error ? (
@@ -604,17 +996,44 @@ export default function SessionPresentationScreen() {
                     <ActivityIndicator color={colors.saffronLight} />
                   )}
                 </ScrollView>
+                {hasMeaning && (
+                  <View
+                    {...dividerResponder.panHandlers}
+                    onMouseDown={Platform.OS === 'web' ? handleDividerMouseDown : undefined}
+                    onMouseEnter={Platform.OS === 'web' ? showDividerTemporarily : undefined}
+                    style={[
+                      styles.dividerContainer,
+                      {
+                        top: effectiveDividerY! - dividerHitHeight / 2,
+                        left: adjustedLyricsBox.left,
+                        width: adjustedLyricsBox.width,
+                        opacity: isDividerVisible || isDraggingDivider ? 1 : 0,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.dividerHandle,
+                        isDraggingDivider && styles.dividerHandleActive,
+                        { backgroundColor: dullContrastingColor(stageColor) },
+                      ]}
+                    />
+                  </View>
+                )}
                 {song?.meaning?.trim() ? (
                   <ScrollView
                     nestedScrollEnabled
-                    style={[styles.songContentBox, meaningBox, webSwipeStyle]}
-                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.meaningScrollContent}
+                    style={[styles.songContentBox, adjustedMeaningBox, webSwipeStyle]}
+                    showsVerticalScrollIndicator
                   >
                     <RenderHtml
-                      contentWidth={Number(meaningBox.width) || canvasDimensions.width}
-                      defaultTextProps={{ selectable: false }}
-                      baseStyle={{ ...meaningTextStyle, lineHeight: meaningTextStyle.fontSize * 1.25 }}
-                      source={{ html: nativeHtml(song.meaning.trim()) }}
+                      contentWidth={Number(adjustedMeaningBox.width) || canvasDimensions.width}
+                      defaultTextProps={renderHtmlDefaultTextProps}
+                      emSize={scaledMeaningTextStyle.fontSize}
+                      ignoredStyles={renderHtmlIgnoredStyles}
+                      baseStyle={meaningBaseStyle}
+                      source={meaningSource}
                       tagsStyles={SLIDE_HTML_TAGS_STYLES}
                     />
                   </ScrollView>
@@ -649,7 +1068,7 @@ export default function SessionPresentationScreen() {
                 {nextItem ? (
                   <View style={[styles.templateTextBox, bottomRightBox, styles.bottomText, { zIndex: (bottomRightConfig?.zIndex ?? 24) + 1 }]}>
                     <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
-                      {t('presentations.nextPrefix')} {nextItem.songName}
+                      {t('presentations.nextPrefix')} {nextSong?.name || nextItem.songName}
                       {nextItem.singerName ? <Text style={{ color: singerNameColor(nextItem.singerGender) }}> - {nextItem.singerName}</Text> : null}
                       {nextItem.pitch ? ` - ${nextItem.pitch}` : ''}
                     </Text>
@@ -660,34 +1079,85 @@ export default function SessionPresentationScreen() {
           </View>
         ) : null}
       </View>
-      {!isFullscreen ? <View style={styles.controls}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('presentations.previousSong')}
-          disabled={!canGoBack}
-          onPress={() => setIndex((current) => Math.max(0, current - 1))}
-          style={[styles.controlButton, !canGoBack && styles.disabledControl]}
-        >
-          <ArrowLeft color={colors.white} size={20} />
-          <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
-        </Pressable>
-        {lyricZoomControls}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('presentations.nextSong')}
-          disabled={!canGoForward}
-          onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
-          style={[styles.controlButton, styles.nextButton, !canGoForward && styles.disabledControl]}
-        >
-          <Text style={styles.controlLabel}>{canGoForward ? t('presentations.next') : t('presentations.end')}</Text>
-          <ArrowRight color={colors.white} size={20} />
-        </Pressable>
-      </View> : (
+      {!isFullscreen ? (
+        <View style={styles.footerChrome}>
+          <View style={[styles.navRow, isCompact && styles.navRowCompact]}>
+            <View style={styles.navCenterGroup}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('presentations.previousSlide')}
+                disabled={!canGoBack}
+                onPress={() => setIndex((current) => Math.max(0, current - 1))}
+                style={[styles.navArrowButton, !canGoBack && styles.disabledControl]}
+              >
+                <ChevronLeft color={colors.ink} size={18} strokeWidth={2} />
+              </Pressable>
+              {total > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.slideDotsRow}
+                  style={styles.slideDotsScroll}
+                >
+                  {deck.map((_, slideIdx) => {
+                    const isActive = slideIdx === index;
+                    return (
+                      <Pressable
+                        key={`slide-dot-${slideIdx}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('presentations.jumpToSlide', { index: slideIdx + 1 })}
+                        accessibilityState={{ selected: isActive }}
+                        onPress={() => setIndex(slideIdx)}
+                        style={styles.slideDotHitArea}
+                      >
+                        <View style={[styles.slideDot, isActive && styles.slideDotActive]} />
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('presentations.nextSlide')}
+                disabled={!canGoForward}
+                onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
+                style={[styles.navArrowButton, !canGoForward && styles.disabledControl]}
+              >
+                <ChevronRight color={colors.ink} size={18} strokeWidth={2} />
+              </Pressable>
+              <Text numberOfLines={1} style={styles.slideLabelText}>
+                {t('presentations.slideLabel', { current: index + 1, total })}
+                {isWide && headerTitle ? <Text style={styles.slideLabelSong}> • {headerTitle}</Text> : null}
+              </Text>
+            </View>
+            {lyricZoomControls}
+          </View>
+          <View style={[styles.detailsRow, isCompact && styles.detailsRowCompact]}>
+            <View style={styles.detailsCopy}>
+              <Text style={styles.detailsHeading}>{t('presentations.songDetails')}</Text>
+              <Text numberOfLines={2} style={styles.detailsMeta}>{detailsParts.join(' • ')}</Text>
+            </View>
+            <View style={styles.detailsRightGroup}>
+              {Platform.OS === 'web' && isWide && deckSlide?.kind === 'song' ? (
+                <Text style={styles.zoomHintText}>{t('presentations.zoomShortcutHint')}</Text>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={exitPresentation} style={styles.closeFooterButton}>
+                <Text style={styles.closeFooterButtonText}>{t('common.close')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      ) : (
         <View pointerEvents="box-none" style={styles.fullscreenOverlay}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('presentations.exitFullscreen')}
-            onPress={() => setIsFullscreen(false)}
+            accessibilityLabel={isWebFullscreen ? t('presentations.exitFullscreen') : t('presentations.showChrome')}
+            onPress={() => {
+              if (Platform.OS === 'web' && typeof document !== 'undefined' && document.fullscreenElement) {
+                void document.exitFullscreen?.().catch(() => {});
+              }
+              setIsChromeHidden(false);
+            }}
             style={[styles.fullscreenExit, { top: Math.max(12, insets.top + 10), right: Math.max(12, insets.right + 10) }]}
           >
             <Minimize2 color={colors.white} size={20} strokeWidth={1.8} />
@@ -779,46 +1249,105 @@ export default function SessionPresentationScreen() {
   );
 }
 
+const dividerHitHeight = 44;
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.forestDeep },
-  stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: '#111827' },
+  stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#111827' },
   slideCanvas: { position: 'relative', overflow: 'hidden' },
-  canvasBackground: { ...StyleSheet.absoluteFill },
+  canvasBackground: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   canvasImage: { position: 'absolute' },
   templateTextBox: { position: 'absolute' },
   songContentBox: { position: 'absolute' },
+  meaningScrollContent: { flexGrow: 1, justifyContent: 'flex-end' },
   bottomText: { backgroundColor: 'rgba(16, 29, 23, 0.5)', paddingHorizontal: 8, paddingVertical: 4 },
+  dividerContainer: {
+    position: 'absolute',
+    zIndex: 30,
+    pointerEvents: 'auto',
+    height: dividerHitHeight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    touchAction: Platform.OS === 'web' ? 'none' : undefined,
+    userSelect: Platform.OS === 'web' ? 'none' : undefined,
+  },
+  dividerHandle: {
+    height: 6,
+    width: '80%',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    borderRadius: 3,
+    cursor: Platform.OS === 'web' ? 'ns-resize' : undefined,
+  },
+  dividerHandleActive: {
+    backgroundColor: '#E6C08B',
+    height: 7,
+    cursor: Platform.OS === 'web' ? 'ns-resize' : undefined,
+  },
   loadingScreen: { flex: 1, backgroundColor: colors.forestDeep, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { color: '#D0DDD3', fontSize: 13, marginTop: 12 },
   errorTitle: { color: colors.white, fontFamily: 'Georgia', fontSize: 22, textAlign: 'center' },
   errorText: { color: '#F0C4B8', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 10 },
   exitLoading: { padding: 14, marginTop: 16 },
   exitLoadingLabel: { color: colors.saffronLight, fontSize: 14, fontWeight: '600' },
-  topBar: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, gap: 5 },
-  topButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
-  sessionTitle: { flex: 1, color: '#D0DDD3', fontSize: 11, textAlign: 'center', marginHorizontal: 3 },
-  counter: { color: '#D0DDD3', fontSize: 11, fontVariant: ['tabular-nums'], minWidth: 42, textAlign: 'right' },
-  progressTrack: { height: 2, backgroundColor: '#426756' },
-  progressFill: { height: 2, backgroundColor: colors.saffronLight },
-  templateButton: { minHeight: 34, maxWidth: 112, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#426756' },
-  templateButtonText: { color: colors.white, fontSize: 10, fontWeight: '600', flexShrink: 1 },
-  fullscreenToggle: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  topBar: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, gap: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line },
+  topBarCompact: { paddingHorizontal: 10, gap: 6 },
+  headerTitleBlock: { flex: 1, minWidth: 80, justifyContent: 'center' },
+  headerTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  headerEscHint: { color: colors.muted, fontSize: 11, marginTop: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  aspectPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F3E8FF' },
+  aspectPillText: { color: '#6B21A8', fontSize: 11, fontWeight: '700' },
+  sizePill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F3F4F6' },
+  sizePillText: { color: colors.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
+  templateButton: { minHeight: 36, maxWidth: 185, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EA580C' },
+  templateButtonCompact: { maxWidth: 128, paddingHorizontal: 9, gap: 5 },
+  templateTextGroup: { flexShrink: 1 },
+  templateButtonKicker: { color: 'rgba(255,255,255,0.86)', fontSize: 8, fontWeight: '800', letterSpacing: 0.7 },
+  templateButtonText: { color: colors.white, fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  headerIconButton: { width: 34, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  footerChrome: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
+  navRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, gap: 10 },
+  navRowCompact: { paddingHorizontal: 10, gap: 6 },
+  navCenterGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0 },
+  navArrowButton: { width: 32, height: 32, borderRadius: 7, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center' },
+  slideDotsScroll: { maxWidth: 220, flexGrow: 0 },
+  slideDotsRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
+  slideDotHitArea: { paddingHorizontal: 3, paddingVertical: 6 },
+  slideDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D1D5DB' },
+  slideDotActive: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#2563EB' },
+  slideLabelText: { color: colors.ink, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], flexShrink: 1 },
+  slideLabelSong: { color: colors.muted, fontWeight: '400' },
+  detailsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
+  detailsRowCompact: { paddingHorizontal: 10, gap: 8 },
+  detailsCopy: { flex: 1, minWidth: 0 },
+  detailsHeading: { color: colors.ink, fontSize: 12, fontWeight: '700' },
+  detailsMeta: { color: colors.muted, fontSize: 11, marginTop: 1 },
+  detailsRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  zoomHintText: { color: colors.muted, fontSize: 11 },
+  closeFooterButton: { minHeight: 34, paddingHorizontal: 16, borderRadius: 7, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center' },
+  closeFooterButtonText: { color: colors.white, fontSize: 13, fontWeight: '600' },
   songTitle: { color: colors.white, fontFamily: 'Georgia', fontSize: 28, lineHeight: 35, textAlign: 'center' },
   slideError: { color: '#F0C4B8', fontSize: 14, lineHeight: 21, textAlign: 'center' },
   controls: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#426756' },
   controlButton: { flexShrink: 1, minHeight: 48, minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 4 },
-  fullscreenOverlay: { ...StyleSheet.absoluteFill, zIndex: 50 },
+  fullscreenOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },
   fullscreenExit: { position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 29, 23, 0.72)', zIndex: 51 },
   fullscreenControls: { position: 'absolute', left: 0, right: 0, borderTopWidth: 0, backgroundColor: 'rgba(16, 29, 23, 0.46)' },
   nextButton: { backgroundColor: '#426756' },
-  zoomControls: { flexShrink: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 2, borderRadius: 8, backgroundColor: 'rgba(66, 103, 86, 0.82)' },
-  zoomButton: { width: 32, height: 42, alignItems: 'center', justifyContent: 'center' },
-  zoomValue: { minWidth: 32, color: colors.white, fontSize: 10, fontVariant: ['tabular-nums'], textAlign: 'center' },
+  zoomControls: { flexShrink: 0, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 3, borderRadius: 7, backgroundColor: '#F3F4F6' },
+  zoomGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
+  zoomLabel: { color: colors.muted, fontSize: 10, fontWeight: '600', minWidth: 70 },
+  fullscreenZoomControls: { minHeight: 48, borderRadius: 8, backgroundColor: 'rgba(66, 103, 86, 0.82)' },
+  zoomButton: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
+  zoomResetButton: { minWidth: 34, height: 32, alignItems: 'center', justifyContent: 'center' },
+  zoomValue: { color: colors.ink, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'], textAlign: 'center' },
+  fullscreenZoomValue: { color: colors.white, fontSize: 10 },
   disabledControl: { opacity: 0.38 },
   controlLabel: { color: colors.white, fontSize: 13, fontWeight: '600' },
   pickerSafeArea: { flex: 1 },
   pickerBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
-  pickerScrim: { ...StyleSheet.absoluteFill },
+  pickerScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   pickerSheet: { maxHeight: '78%', backgroundColor: colors.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden' },
   pickerHeader: { minHeight: 82, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line },
   pickerTitle: { color: colors.ink, fontSize: 21, fontFamily: 'Georgia' },

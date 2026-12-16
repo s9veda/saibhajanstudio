@@ -44,6 +44,82 @@ export function adjustLyricsZoom(current: number, delta: number): number {
   return Math.min(1.5, Math.max(0.5, next));
 }
 
+export function resolveMeaningZoom(lyricsZoom: number): number {
+  const inverse = Math.round((2 - lyricsZoom) * 10) / 10;
+  return Math.min(1.5, Math.max(0.5, inverse));
+}
+
+export interface ZoomableSlideBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex?: number;
+}
+
+/**
+ * Adjusts lyrics and translation boxes with independent zooms:
+ * - Lyrics stay top-anchored (`lyrics.y` unchanged); translations stay bottom-anchored (`bottomLimitY`).
+ * - Lyrics zoom (`lyricsZoom`) controls lyrics font size and box height.
+ * - Translation zoom (`meaningZoom`) controls translation font size and box height independently.
+ * - The divider between lyrics and translation can be dragged to adjust box sizes further.
+ */
+export function resolveZoomedSlideBoxes(params: {
+  lyricsZoom: number;
+  meaningZoom: number;
+  slideHeight: number;
+  hasMeaning: boolean;
+  titleY: number;
+  titleFontSize: number;
+  lyrics: ZoomableSlideBox;
+  lyricsFontSize: number;
+  meaning: ZoomableSlideBox;
+  meaningFontSize: number;
+  bottomLimitY?: number;
+}): { lyrics: ZoomableSlideBox; meaning: ZoomableSlideBox } {
+  const { lyricsZoom, meaningZoom, slideHeight, hasMeaning, lyrics, meaning, meaningFontSize } = params;
+  const bottomLimitY = params.bottomLimitY ?? slideHeight * 0.9;
+  const lyricsTopY = lyrics.y;
+
+  let adjustedMeaningY = meaning.y;
+  let adjustedMeaningHeight = meaning.height;
+  if (hasMeaning) {
+    const meaningBottomY = Math.min(Math.max(meaning.y + meaning.height, meaning.y), bottomLimitY);
+    const minLyricsReserve = Math.round(lyrics.height * Math.min(1, lyricsZoom));
+    const maxMeaningHeight = Math.max(0, Math.round(meaningBottomY - lyricsTopY - minLyricsReserve - 12));
+    const maxBaseMeaningHeight = Math.max(0, Math.round(meaningBottomY - meaning.y));
+    const desiredMeaningHeight = lyricsZoom === 1 && meaningZoom === 1
+      ? Math.min(meaning.height, maxBaseMeaningHeight)
+      : Math.max(
+          Math.round(meaning.height * meaningZoom),
+          Math.min(meaning.height, Math.round(meaningFontSize * meaningZoom * 4)),
+        );
+    adjustedMeaningHeight = Math.min(desiredMeaningHeight, maxMeaningHeight);
+    adjustedMeaningY = Math.round(meaningBottomY - adjustedMeaningHeight);
+  }
+
+  const maxBottomY = hasMeaning
+    ? adjustedMeaningY - 12
+    : bottomLimitY - 12;
+  const maxLyricsHeight = Math.max(0, Math.round(Math.min(slideHeight * 0.85, maxBottomY - lyricsTopY)));
+  const expandedLyricsHeight = lyricsZoom > 1 || !hasMeaning
+    ? Math.max(Math.min(lyrics.height, maxLyricsHeight), maxLyricsHeight)
+    : Math.min(lyrics.height, maxLyricsHeight);
+
+  return {
+    lyrics: {
+      ...lyrics,
+      y: Math.round(lyricsTopY),
+      height: expandedLyricsHeight,
+    },
+    meaning: {
+      ...meaning,
+      y: adjustedMeaningY,
+      height: adjustedMeaningHeight,
+    },
+  };
+}
+
 /**
  * Captures horizontal swipes early so child ScrollViews do not steal them,
  * while letting vertical scrolling and taps pass through.
