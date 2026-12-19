@@ -1,14 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DataCache } from './cacheCore';
+import { kvStorage } from './kvStorage';
 
 export * from './cacheCore';
 
-export const appCache = new DataCache({
-  getItem: (key) => AsyncStorage.getItem(key),
-  setItem: (key, value) => AsyncStorage.setItem(key, value),
-  removeItem: (key) => AsyncStorage.removeItem(key),
-  getAllKeys: () => AsyncStorage.getAllKeys(),
-});
+export const appCache = new DataCache(kvStorage);
 
 export const CACHE_KEYS = {
   songsAll: 'songs:all',

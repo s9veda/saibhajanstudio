@@ -80,7 +80,9 @@ export async function fetchConditionalJson<T = unknown>({
         : typeof row.error === 'string'
           ? row.error
           : `${fallbackError} (${response.status}).`;
-    throw new Error(message);
+    const err = new Error(message) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
 
   return {
@@ -274,7 +276,20 @@ export class DataCache {
         return cached.value;
       }
 
-      const result = await fetcher({ cached });
+      let result: CacheFetchResult<T>;
+      try {
+        result = await fetcher({ cached });
+      } catch (error) {
+        const httpStatus = typeof (error as { status?: unknown })?.status === 'number'
+          ? (error as { status: number }).status
+          : undefined;
+        // Serve stale cached data when offline or transient network failure occurs,
+        // unless forceRefresh was explicitly requested or the server returned an HTTP error status.
+        if (!options.forceRefresh && cached && httpStatus === undefined) {
+          return cached.value;
+        }
+        throw error;
+      }
 
       // If a mutation invalidated or updated this key while the read was in flight, avoid clobbering it.
       if (this.currentEpoch(key) !== startEpoch) {

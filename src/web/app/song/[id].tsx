@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import RenderHtml from '@native-html/render';
-import { ArrowLeft, ArrowRight, AudioLines, Check, Heart, Headphones, Pause, Pencil, Play, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, AudioLines, Check, Heart, Headphones, Pause, Pencil, Play } from 'lucide-react-native';
 import {
   ActivityIndicator,
   Pressable,
@@ -33,7 +33,6 @@ import {
   type SingerSongPitch,
 } from '../../lib/singers';
 import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../lib/presentationHtml';
-import { shareSong } from '../../lib/shareSong';
 import { colors } from '../../lib/theme';
 import { useWebEscape } from '../../lib/webKeyboard';
 
@@ -221,14 +220,6 @@ export default function SongDetailScreen() {
               <Pencil color={colors.ink} size={18} strokeWidth={1.8} />
             </Pressable>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('songs.shareSong')}
-            onPress={() => void shareSong(song, t)}
-            style={styles.iconButton}
-          >
-            <Share2 color={colors.ink} size={19} strokeWidth={1.8} />
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isSaved ? t('songs.removeFromFavorites') : t('songs.favoriteSong')}

@@ -197,4 +197,47 @@ describe('fetchConditionalJson', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('serves stale cached entries on network failure unless forceRefresh or HTTP error status', async () => {
+    const { adapter } = createMemoryStorage();
+    const cache = new DataCache(adapter);
+    await cache.set('sessions:detail:s1', { id: 's1', name: 'Offline Session' }, {
+      updatedAt: Date.now() - 120_000,
+    });
+
+    const stale = await cache.fetch(
+      'sessions:detail:s1',
+      async () => {
+        throw new TypeError('Network request failed');
+      },
+      { ttlMs: 1_000 },
+    );
+    assert.deepEqual(stale, { id: 's1', name: 'Offline Session' });
+
+    await assert.rejects(
+      () =>
+        cache.fetch(
+          'sessions:detail:s1',
+          async () => {
+            throw new TypeError('Network request failed');
+          },
+          { ttlMs: 1_000, forceRefresh: true },
+        ),
+      /Network request failed/,
+    );
+
+    await assert.rejects(
+      () =>
+        cache.fetch(
+          'sessions:detail:s1',
+          async () => {
+            const err = new Error('Not found');
+            err.status = 404;
+            throw err;
+          },
+          { ttlMs: 1_000 },
+        ),
+      /Not found/,
+    );
+  });
 });

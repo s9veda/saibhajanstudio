@@ -1,33 +1,38 @@
-import { useState } from 'react';
-import RenderHtml from '@native-html/render';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import type {
-  PresentationAudioOverlay,
-  PresentationImageOverlay,
-  PresentationTemplateSlide,
-  PresentationTextOverlay,
-  PresentationVideoOverlay,
-} from '../lib/presentation';
+import { memo, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { PresentationTemplateSlide } from '../lib/presentation';
 import {
   buildSlideLyricsHtml,
   nativeHtml,
-  SLIDE_HTML_TAGS_STYLES,
 } from '../lib/presentationHtml';
+import { resolveZoomedSlideBoxes } from '../lib/presentationNavigation';
 import {
+  computeSlideCanvasScale,
   getSlideDimensions,
-  positionedElementStyle,
   rgbaFromHex,
+  scaleCanvasValue,
+  scaledBottomTagPadding,
+  SLIDE_LYRICS_LINE_HEIGHT_RATIO,
+  SLIDE_MEANING_LINE_HEIGHT_RATIO,
+  SLIDE_TITLE_LINE_HEIGHT_RATIO,
   templateContentBox,
   templateTextStyle,
+  templateVerticalJustify,
   type AspectRatio,
 } from '../lib/templateLayout';
 import { colors } from '../lib/theme';
+import { SlideHtmlText } from './SlideHtmlText';
+import { SlideTemplateLayers } from './SlideTemplateLayers';
 
 interface TemplateSlidePreviewProps {
   slide: PresentationTemplateSlide;
   aspectRatio?: AspectRatio;
   showSongOverlay?: boolean;
   hideAudioPlaceholders?: boolean;
+  playVideos?: boolean;
+  slideKey?: string | number;
+  borderless?: boolean;
+  useExactBounds?: boolean;
   maxWidth?: number;
   maxHeight?: number;
 }
@@ -36,24 +41,36 @@ const SAMPLE_SONG_TITLE = 'Om Sai Ram';
 const SAMPLE_SONG_LYRICS = 'Anandadayi Sai Ram\nParameshwara Partheeshwara';
 const SAMPLE_SONG_MEANING = 'Lord Sai grants bliss to all.';
 
-export function TemplateSlidePreview({
+const SAMPLE_LYRICS_HTML = buildSlideLyricsHtml({
+  title: SAMPLE_SONG_TITLE,
+  lyrics: SAMPLE_SONG_LYRICS,
+  fallbackText: SAMPLE_SONG_LYRICS,
+});
+const SAMPLE_MEANING_HTML = nativeHtml(SAMPLE_SONG_MEANING);
+
+export const TemplateSlidePreview = memo(function TemplateSlidePreview({
   slide,
   aspectRatio = '16:9',
   showSongOverlay = false,
   hideAudioPlaceholders = false,
+  playVideos = false,
+  slideKey,
+  borderless = false,
+  useExactBounds = false,
   maxWidth = 360,
   maxHeight = 220,
 }: TemplateSlidePreviewProps) {
   const [measuredWidth, setMeasuredWidth] = useState(maxWidth);
   const slideDimensions = getSlideDimensions(aspectRatio);
-  const availableWidth = Math.min(measuredWidth, maxWidth);
-  const scale = availableWidth > 0
-    ? Math.min(availableWidth / slideDimensions.width, maxHeight / slideDimensions.height)
-    : 0;
-  const canvasDimensions = {
-    width: slideDimensions.width * scale,
-    height: slideDimensions.height * scale,
-  };
+  const availableWidth = useExactBounds ? maxWidth : Math.min(measuredWidth, maxWidth);
+  const scale = computeSlideCanvasScale(availableWidth, maxHeight, slideDimensions);
+  const canvasDimensions = useMemo(
+    () => ({
+      width: slideDimensions.width * scale,
+      height: slideDimensions.height * scale,
+    }),
+    [slideDimensions.width, slideDimensions.height, scale],
+  );
 
   const bg = slide.background;
   const stageColor = bg?.type === 'color'
@@ -61,29 +78,6 @@ export function TemplateSlidePreview({
     : bg?.type === 'video'
       ? '#000000'
       : colors.forestDeep;
-
-  const layers = [
-    ...(slide.images || []).map((element: PresentationImageOverlay) => ({
-      type: 'image' as const,
-      element,
-      zIndex: element.zIndex ?? 0,
-    })),
-    ...(slide.videos || []).map((element: PresentationVideoOverlay) => ({
-      type: 'video' as const,
-      element,
-      zIndex: element.zIndex ?? 0,
-    })),
-    ...(slide.audios || []).map((element: PresentationAudioOverlay) => ({
-      type: 'audio' as const,
-      element,
-      zIndex: element.zIndex ?? 0,
-    })),
-    ...(slide.text || []).map((element: PresentationTextOverlay) => ({
-      type: 'text' as const,
-      element,
-      zIndex: element.zIndex ?? 0,
-    })),
-  ].sort((first, second) => first.zIndex - second.zIndex);
 
   const titleTextStyle = templateTextStyle(
     slide.songTitleStyle,
@@ -116,20 +110,34 @@ export function TemplateSlidePreview({
     { x: 40, y: 54, width: slideDimensions.width - 80, zIndex: 20 },
     slideDimensions,
     canvasDimensions,
-    false,
+    Boolean(slide.songTitleStyle?.verticalAlign && slide.songTitleStyle.verticalAlign !== 'top'),
   );
-  const lyricsBox = templateContentBox(
-    slide.songLyricsStyle,
-    { x: 40, y: 216, width: slideDimensions.width - 80, height: 500, zIndex: 21 },
-    slideDimensions,
-    canvasDimensions,
-  );
-  const meaningBox = templateContentBox(
-    slide.songTranslationStyle,
-    { x: 40, y: 810, width: slideDimensions.width - 80, height: 200, zIndex: 22 },
-    slideDimensions,
-    canvasDimensions,
-  );
+  const zoomedBoxes = resolveZoomedSlideBoxes({
+    lyricsZoom: 1,
+    meaningZoom: 1,
+    slideHeight: slideDimensions.height,
+    hasMeaning: true,
+    titleY: scaleCanvasValue(slide.songTitleStyle?.y, slideDimensions.height, slideDimensions.height) ?? 54,
+    titleFontSize: templateTextStyle(slide.songTitleStyle, { fontSize: 48, color: colors.white, fontWeight: '700' }, 1).fontSize,
+    lyrics: {
+      x: scaleCanvasValue(slide.songLyricsStyle?.x, slideDimensions.width, slideDimensions.width) ?? 40,
+      y: scaleCanvasValue(slide.songLyricsStyle?.y, slideDimensions.height, slideDimensions.height) ?? 216,
+      width: scaleCanvasValue(slide.songLyricsStyle?.width, slideDimensions.width, slideDimensions.width) ?? slideDimensions.width - 80,
+      height: scaleCanvasValue(slide.songLyricsStyle?.height, slideDimensions.height, slideDimensions.height) ?? 500,
+      zIndex: slide.songLyricsStyle?.zIndex ?? 21,
+    },
+    lyricsFontSize: templateTextStyle(slide.songLyricsStyle, { fontSize: 36, color: '#F7F4EC', fontWeight: '700' }, 1).fontSize,
+    meaning: {
+      x: scaleCanvasValue(slide.songTranslationStyle?.x, slideDimensions.width, slideDimensions.width) ?? 40,
+      y: scaleCanvasValue(slide.songTranslationStyle?.y, slideDimensions.height, slideDimensions.height) ?? 810,
+      width: scaleCanvasValue(slide.songTranslationStyle?.width, slideDimensions.width, slideDimensions.width) ?? slideDimensions.width - 80,
+      height: scaleCanvasValue(slide.songTranslationStyle?.height, slideDimensions.height, slideDimensions.height) ?? 200,
+      zIndex: slide.songTranslationStyle?.zIndex ?? 22,
+    },
+    meaningFontSize: templateTextStyle(slide.songTranslationStyle, { fontSize: 24, color: colors.white, fontWeight: '400' }, 1).fontSize,
+  });
+  const lyricsBox = templateContentBox(zoomedBoxes.lyrics, zoomedBoxes.lyrics, slideDimensions, canvasDimensions);
+  const meaningBox = templateContentBox(zoomedBoxes.meaning, zoomedBoxes.meaning, slideDimensions, canvasDimensions);
   const bottomTextWidth = (slideDimensions.width - 120) / 2;
   const bottomLeftBox = templateContentBox(
     slide.bottomLeftTextStyle,
@@ -143,20 +151,25 @@ export function TemplateSlidePreview({
     slideDimensions,
     canvasDimensions,
   );
+  const bottomPadding = scaledBottomTagPadding(scale);
 
   return (
     <View
-      onLayout={(event) => {
-        if (event.nativeEvent.layout.width > 0) {
-          setMeasuredWidth(event.nativeEvent.layout.width);
-        }
-      }}
+      onLayout={useExactBounds
+        ? undefined
+        : (event) => {
+            const nextWidth = event.nativeEvent.layout.width;
+            if (nextWidth > 0 && nextWidth !== measuredWidth) {
+              setMeasuredWidth(nextWidth);
+            }
+          }}
       style={styles.frame}
     >
       {scale > 0 ? (
         <View
           style={[
             styles.canvas,
+            borderless && styles.canvasBorderless,
             {
               width: canvasDimensions.width,
               height: canvasDimensions.height,
@@ -164,123 +177,99 @@ export function TemplateSlidePreview({
             },
           ]}
         >
-          {bg?.type === 'image' && bg.value ? (
-            <Image
-              source={{ uri: bg.value }}
-              resizeMode="cover"
-              style={[styles.fill, { opacity: bg.opacity ?? 1 }]}
-            />
-          ) : null}
-          {layers.map((layer) => {
-            if (layer.type === 'image') {
-              const image = layer.element;
-              const dims = {
-                ...image,
-                width: image.width ?? (image.height !== undefined ? slideDimensions.width : undefined),
-                height: image.height ?? (image.width !== undefined ? slideDimensions.height : undefined),
-              };
-              return image.url ? (
-                <Image
-                  key={image.id}
-                  source={{ uri: image.url }}
-                  resizeMode="stretch"
-                  style={[
-                    positionedElementStyle(dims, slideDimensions, canvasDimensions, null, null, image.position || 'top-right'),
-                    { zIndex: layer.zIndex + 1 },
-                  ]}
-                />
-              ) : null;
-            }
-            if (layer.type === 'video') {
-              const video = layer.element;
-              const videoBox = positionedElementStyle(
-                { ...video, width: video.width ?? 320, height: video.height ?? 180 },
-                slideDimensions,
-                canvasDimensions,
-                null,
-                null,
-                video.position || 'top-left',
-              );
-              return (
-                <View key={video.id} style={[styles.mediaPlaceholder, styles.videoPlaceholder, videoBox, { zIndex: layer.zIndex + 1 }]}>
-                  <Text numberOfLines={1} style={styles.mediaBadgeText}>▶ Video</Text>
-                </View>
-              );
-            }
-            if (layer.type === 'audio') {
-              const audio = layer.element;
-              if (hideAudioPlaceholders || audio.visualHidden) return null;
-              const audioBox = positionedElementStyle(
-                { ...audio, width: audio.width ?? 160, height: audio.height ?? 80 },
-                slideDimensions,
-                canvasDimensions,
-                null,
-                null,
-                audio.position || 'top-left',
-              );
-              return (
-                <View key={audio.id} style={[styles.mediaPlaceholder, styles.audioPlaceholder, audioBox, { zIndex: layer.zIndex + 1 }]}>
-                  <Text numberOfLines={1} style={styles.mediaBadgeText}>♪ Audio</Text>
-                </View>
-              );
-            }
-            const text = layer.element;
-            const textBox = positionedElementStyle(
-              { ...text, width: text.width ?? text.maxWidth, height: undefined },
-              slideDimensions,
-              canvasDimensions,
-              null,
-              null,
-              text.position || 'top-left',
-            );
-            const textStyle = templateTextStyle(text, { fontSize: 16, color: colors.white, fontWeight: '400' }, scale);
-            return (
-              <View key={text.id} style={[styles.overlayBox, textBox, { zIndex: layer.zIndex + 1 }]}>
-                <RenderHtml
-                  contentWidth={Number(textBox.width) || canvasDimensions.width}
-                  baseStyle={{ ...textStyle, lineHeight: Math.max(8, textStyle.fontSize * 1.15) }}
-                  source={{ html: nativeHtml(text.content || '') }}
-                  tagsStyles={SLIDE_HTML_TAGS_STYLES}
-                />
-              </View>
-            );
-          })}
+          <SlideTemplateLayers
+            background={slide.background}
+            images={slide.images}
+            videos={slide.videos}
+            audios={slide.audios}
+            text={slide.text}
+            slideDimensions={slideDimensions}
+            canvasDimensions={canvasDimensions}
+            scale={scale}
+            playVideos={playVideos}
+            hideAudioPlaceholders={hideAudioPlaceholders}
+            slideKey={slideKey}
+          />
           {showSongOverlay ? (
             <>
-              <View style={[styles.overlayBox, titleBox]}>
+              <View
+                style={[
+                  styles.overlayBox,
+                  titleBox,
+                  { justifyContent: templateVerticalJustify(slide.songTitleStyle?.verticalAlign) },
+                ]}
+              >
                 <Text
                   numberOfLines={1}
-                  style={[titleTextStyle, { lineHeight: Math.max(10, titleTextStyle.fontSize * 1.1) }]}
+                  style={[titleTextStyle, { lineHeight: Math.max(10, titleTextStyle.fontSize * SLIDE_TITLE_LINE_HEIGHT_RATIO) }]}
                 >
                   {SAMPLE_SONG_TITLE}
                 </Text>
               </View>
-              <View style={[styles.overlayBox, lyricsBox, { overflow: 'hidden' }]}>
-                <RenderHtml
+              <View
+                style={[
+                  styles.overlayBox,
+                  lyricsBox,
+                  {
+                    overflow: 'hidden',
+                    justifyContent: templateVerticalJustify(slide.songLyricsStyle?.verticalAlign),
+                  },
+                ]}
+              >
+                <SlideHtmlText
+                  html={SAMPLE_LYRICS_HTML}
                   contentWidth={Number(lyricsBox.width) || canvasDimensions.width}
-                  baseStyle={{ ...lyricsTextStyle, lineHeight: Math.max(10, lyricsTextStyle.fontSize * 1.2) }}
-                  source={{
-                    html: buildSlideLyricsHtml({
-                      title: SAMPLE_SONG_TITLE,
-                      lyrics: SAMPLE_SONG_LYRICS,
-                      fallbackText: SAMPLE_SONG_LYRICS,
-                    }),
-                  }}
-                  tagsStyles={SLIDE_HTML_TAGS_STYLES}
+                  color={lyricsTextStyle.color}
+                  fontSize={lyricsTextStyle.fontSize}
+                  fontWeight={lyricsTextStyle.fontWeight}
+                  fontStyle={lyricsTextStyle.fontStyle}
+                  textAlign={lyricsTextStyle.textAlign}
+                  fontFamily={lyricsTextStyle.fontFamily}
+                  lineHeight={Math.max(10, lyricsTextStyle.fontSize * SLIDE_LYRICS_LINE_HEIGHT_RATIO)}
                 />
               </View>
-              <View style={[styles.overlayBox, meaningBox, { overflow: 'hidden' }]}>
-                <RenderHtml
+              <View
+                style={[
+                  styles.overlayBox,
+                  meaningBox,
+                  {
+                    overflow: 'hidden',
+                    justifyContent: templateVerticalJustify(slide.songTranslationStyle?.verticalAlign),
+                  },
+                ]}
+              >
+                <SlideHtmlText
+                  html={SAMPLE_MEANING_HTML}
                   contentWidth={Number(meaningBox.width) || canvasDimensions.width}
-                  baseStyle={{ ...meaningTextStyle, lineHeight: Math.max(8, meaningTextStyle.fontSize * 1.2) }}
-                  source={{ html: nativeHtml(SAMPLE_SONG_MEANING) }}
-                  tagsStyles={SLIDE_HTML_TAGS_STYLES}
+                  color={meaningTextStyle.color}
+                  fontSize={meaningTextStyle.fontSize}
+                  fontWeight={meaningTextStyle.fontWeight}
+                  fontStyle={meaningTextStyle.fontStyle}
+                  textAlign={meaningTextStyle.textAlign}
+                  fontFamily={meaningTextStyle.fontFamily}
+                  lineHeight={Math.max(8, meaningTextStyle.fontSize * SLIDE_MEANING_LINE_HEIGHT_RATIO)}
                 />
               </View>
-              <View style={[styles.overlayBox, bottomLeftBox, styles.bottomTag]}>
+              <View
+                style={[
+                  styles.overlayBox,
+                  bottomLeftBox,
+                  styles.bottomTag,
+                  bottomPadding,
+                  { justifyContent: templateVerticalJustify(slide.bottomLeftTextStyle?.verticalAlign) },
+                ]}
+              >
                 <Text numberOfLines={1} style={bottomLeftTextStyle}>Current: Singer - C4</Text>
               </View>
-              <View style={[styles.overlayBox, bottomRightBox, styles.bottomTag]}>
+              <View
+                style={[
+                  styles.overlayBox,
+                  bottomRightBox,
+                  styles.bottomTag,
+                  bottomPadding,
+                  { justifyContent: templateVerticalJustify(slide.bottomRightTextStyle?.verticalAlign) },
+                ]}
+              >
                 <Text
                   numberOfLines={1}
                   style={[bottomRightTextStyle, { textAlign: slide.bottomRightTextStyle?.textAlign || 'right' }]}
@@ -294,7 +283,7 @@ export function TemplateSlidePreview({
       ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   frame: {
@@ -309,34 +298,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  fill: {
-    ...StyleSheet.absoluteFill,
+  canvasBorderless: {
+    borderRadius: 0,
+    borderWidth: 0,
   },
   overlayBox: {
     position: 'absolute',
   },
   bottomTag: {
     backgroundColor: 'rgba(16, 29, 23, 0.5)',
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  mediaPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  videoPlaceholder: {
-    backgroundColor: 'rgba(88, 28, 135, 0.72)',
-    borderColor: 'rgba(216, 180, 254, 0.8)',
-  },
-  audioPlaceholder: {
-    backgroundColor: 'rgba(30, 64, 175, 0.72)',
-    borderColor: 'rgba(147, 197, 253, 0.8)',
-  },
-  mediaBadgeText: {
-    color: colors.white,
-    fontSize: 9,
-    fontWeight: '700',
   },
 });

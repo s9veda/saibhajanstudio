@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -8,12 +8,15 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import {
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { useTranslation } from '../i18n';
 import type { PresentationTemplateSlide } from '../lib/presentation';
@@ -42,7 +45,163 @@ interface TemplateSlideSidebarProps {
   onMenuSlideIndexChange?: (index: number | null) => void;
 }
 
-export function TemplateSlideSidebar({
+interface SlideThumbItemProps {
+  slide: PresentationTemplateSlide;
+  index: number;
+  slidesCount: number;
+  aspectRatio: AspectRatio;
+  isSelected: boolean;
+  isReference: boolean;
+  isStatic: boolean;
+  isIntro: boolean;
+  thumbMaxWidth: number;
+  thumbMaxHeight: number;
+  isDragging: boolean;
+  showDropBefore: boolean;
+  showDropAfter: boolean;
+  onSelectSlide: (index: number) => void;
+  onOpenContextMenu: (index: number, x: number, y: number) => void;
+  onCloseContextMenu: () => void;
+  onDragStartIndex: (index: number) => void;
+  onDragOverIndex: (index: number) => void;
+  onDropIndex: (index: number) => void;
+  onDragEndIndex: () => void;
+  onItemLayout: (index: number, y: number, height: number) => void;
+}
+
+const SlideThumbItem = memo(function SlideThumbItem({
+  slide,
+  index,
+  aspectRatio,
+  isSelected,
+  isReference,
+  isStatic,
+  isIntro,
+  thumbMaxWidth,
+  thumbMaxHeight,
+  isDragging,
+  showDropBefore,
+  showDropAfter,
+  onSelectSlide,
+  onOpenContextMenu,
+  onCloseContextMenu,
+  onDragStartIndex,
+  onDragOverIndex,
+  onDropIndex,
+  onDragEndIndex,
+  onItemLayout,
+}: SlideThumbItemProps) {
+  const { t } = useTranslation();
+
+  const webDragProps = Platform.OS === 'web'
+    ? ({
+        draggable: true,
+        onDragStart: () => onDragStartIndex(index),
+        onDragOver: (event: { preventDefault: () => void }) => {
+          event.preventDefault();
+          onDragOverIndex(index);
+        },
+        onDrop: (event: { preventDefault: () => void }) => {
+          event.preventDefault();
+          onDropIndex(index);
+        },
+        onDragEnd: () => {
+          onDragEndIndex();
+        },
+      } as object)
+    : {};
+
+  return (
+    <View
+      {...webDragProps}
+      {...(Platform.OS === 'web'
+        ? ({
+            onContextMenu: (event: {
+              preventDefault: () => void;
+              stopPropagation?: () => void;
+              clientX?: number;
+              clientY?: number;
+              nativeEvent?: { clientX?: number; clientY?: number; pageX?: number; pageY?: number };
+            }) => {
+              event.preventDefault();
+              event.stopPropagation?.();
+              const x = Math.round(event.clientX ?? event.nativeEvent?.clientX ?? event.nativeEvent?.pageX ?? 120);
+              const y = Math.round(event.clientY ?? event.nativeEvent?.clientY ?? event.nativeEvent?.pageY ?? 120);
+              onSelectSlide(index);
+              onOpenContextMenu(index, x, y);
+            },
+          } as object)
+        : {})}
+      onLayout={(event) => {
+        const { y, height } = event.nativeEvent.layout;
+        onItemLayout(index, y, height);
+      }}
+      style={styles.thumbSlot}
+    >
+      {showDropBefore ? <View style={styles.dropLine} /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('templates.slideNumber', { number: index + 1 })}
+        onPress={() => {
+          onCloseContextMenu();
+          onSelectSlide(index);
+        }}
+        onLongPress={(event) => {
+          const x = Math.round(event.nativeEvent.pageX ?? 120);
+          const y = Math.round(event.nativeEvent.pageY ?? 120);
+          onSelectSlide(index);
+          onOpenContextMenu(index, x, y);
+        }}
+        style={[
+          styles.thumbCard,
+          isSelected && styles.thumbCardActive,
+          isDragging && styles.thumbCardDragging,
+        ]}
+      >
+        <View pointerEvents="none" style={styles.previewWrap}>
+          <TemplateSlidePreview
+            slide={slide}
+            aspectRatio={aspectRatio}
+            showSongOverlay={isReference}
+            useExactBounds
+            maxWidth={thumbMaxWidth}
+            maxHeight={thumbMaxHeight}
+          />
+          {isReference ? (
+            <View style={styles.refBadge}>
+              <Text style={styles.refBadgeText}>{t('templates.referenceShort')}</Text>
+            </View>
+          ) : null}
+          {isStatic ? (
+            <View style={styles.staticBadge}>
+              <Text style={styles.staticBadgeText}>
+                {isIntro ? t('templates.introBadge') : t('templates.outroBadge')}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.numberBadge}>
+            <Text style={styles.numberBadgeText}>{index + 1}</Text>
+          </View>
+        </View>
+
+        <View style={styles.thumbFooter}>
+          <Text
+            numberOfLines={1}
+            style={[styles.thumbLabel, isSelected && styles.thumbLabelActive]}
+          >
+            {t('templates.slideNumber', { number: index + 1 })}
+          </Text>
+          {isReference ? (
+            <Text style={styles.thumbRefLabel}>{t('templates.referenceLabel')}</Text>
+          ) : null}
+        </View>
+      </Pressable>
+      {showDropAfter ? <View style={styles.dropLine} /> : null}
+    </View>
+  );
+});
+
+export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
   slides,
   aspectRatio,
   selectedSlideIndex,
@@ -63,19 +222,96 @@ export function TemplateSlideSidebar({
   onMenuSlideIndexChange,
 }: TemplateSlideSidebarProps) {
   const { t } = useTranslation();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const [uncontrolledMenuSlideIndex, setUncontrolledMenuSlideIndex] = useState<number | null>(null);
+  const [menuCoords, setMenuCoords] = useState<{ x: number; y: number }>({ x: 120, y: 120 });
+  const [menuSize, setMenuSize] = useState<{ width: number; height: number }>({ width: 176, height: 240 });
   const menuSlideIndex = controlledMenuSlideIndex !== undefined
     ? controlledMenuSlideIndex
     : uncontrolledMenuSlideIndex;
-  const setMenuSlideIndex = (
-    next: number | null | ((prev: number | null) => number | null),
-  ) => {
-    const resolved = typeof next === 'function' ? next(menuSlideIndex) : next;
-    if (onMenuSlideIndexChange) onMenuSlideIndexChange(resolved);
-    else setUncontrolledMenuSlideIndex(resolved);
-  };
+  const setMenuSlideIndex = useCallback(
+    (next: number | null) => {
+      if (onMenuSlideIndexChange) onMenuSlideIndexChange(next);
+      else setUncontrolledMenuSlideIndex(next);
+    },
+    [onMenuSlideIndexChange],
+  );
+  const handleOpenContextMenu = useCallback(
+    (index: number, x: number, y: number) => {
+      setMenuCoords({ x, y });
+      setMenuSlideIndex(index);
+    },
+    [setMenuSlideIndex],
+  );
+  const handleCloseContextMenu = useCallback(() => {
+    setMenuSlideIndex(null);
+  }, [setMenuSlideIndex]);
+  const handleDragStartIndex = useCallback((index: number) => {
+    setDraggingIndex(index);
+  }, []);
+  const handleDragOverIndex = useCallback((index: number) => {
+    setDropTargetIndex((prev) => (prev === index ? prev : index));
+  }, []);
+  const handleDropIndex = useCallback(
+    (index: number) => {
+      if (draggingIndex !== null && draggingIndex !== index) {
+        onMoveSlide(draggingIndex, index);
+      }
+      setDraggingIndex(null);
+      setDropTargetIndex(null);
+    },
+    [draggingIndex, onMoveSlide],
+  );
+  const handleDragEndIndex = useCallback(() => {
+    setDraggingIndex(null);
+    setDropTargetIndex(null);
+  }, []);
+
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const viewportHeightRef = useRef(0);
+  const scrollOffsetRef = useRef(0);
+  const itemLayoutsRef = useRef<Map<number, { y: number; height: number }>>(new Map());
+  const selectedSlideIndexRef = useRef(selectedSlideIndex);
+
+  const ensureSlideVisible = useCallback((index: number) => {
+    const layout = itemLayoutsRef.current.get(index);
+    const viewportH = viewportHeightRef.current;
+    if (!layout || viewportH <= 0 || !scrollRef.current) return;
+    const padding = 8;
+    const currentOffset = scrollOffsetRef.current;
+    let nextY: number | null = null;
+    if (layout.y < currentOffset + padding) {
+      nextY = Math.max(0, layout.y - padding);
+    } else if (layout.y + layout.height > currentOffset + viewportH - padding) {
+      nextY = Math.max(0, layout.y + layout.height - viewportH + padding);
+    }
+    if (nextY !== null && nextY !== currentOffset) {
+      scrollOffsetRef.current = nextY;
+      scrollRef.current.scrollTo({ y: nextY, animated: true });
+    }
+  }, []);
+
+  const handleItemLayout = useCallback(
+    (index: number, y: number, height: number) => {
+      itemLayoutsRef.current.set(index, { y, height });
+      if (index === selectedSlideIndexRef.current) {
+        ensureSlideVisible(index);
+      }
+    },
+    [ensureSlideVisible],
+  );
+
+  useEffect(() => {
+    selectedSlideIndexRef.current = selectedSlideIndex;
+    for (const key of itemLayoutsRef.current.keys()) {
+      if (key >= slides.length) {
+        itemLayoutsRef.current.delete(key);
+      }
+    }
+    ensureSlideVisible(selectedSlideIndex);
+  }, [selectedSlideIndex, slides.length, ensureSlideVisible]);
 
   const isReferenceSelected = selectedSlideIndex === referenceSlideIndex;
   const thumbMaxWidth = compact ? 102 : 176;
@@ -155,214 +391,191 @@ export function TemplateSlideSidebar({
       </View>
 
       <ScrollView
+        ref={scrollRef}
+        onLayout={(event) => {
+          viewportHeightRef.current = event.nativeEvent.layout.height;
+          ensureSlideVisible(selectedSlideIndexRef.current);
+        }}
+        onScroll={(event) => {
+          scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator
         nestedScrollEnabled
       >
-        {slides.map((slide, index) => {
-          const isSelected = index === selectedSlideIndex;
-          const isReference = index === referenceSlideIndex;
-          const isStatic = slides.length > 1 && !isReference;
-          const isIntro = isStatic && index < referenceSlideIndex;
-          const showDropBefore =
-            dropTargetIndex === index && draggingIndex !== null && draggingIndex > index;
-          const showDropAfter =
-            dropTargetIndex === index && draggingIndex !== null && draggingIndex < index;
+        {slides.map((slide, index) => (
+          <SlideThumbItem
+            key={`thumb-slide-${index}`}
+            slide={slide}
+            index={index}
+            slidesCount={slides.length}
+            aspectRatio={aspectRatio}
+            isSelected={index === selectedSlideIndex}
+            isReference={index === referenceSlideIndex}
+            isStatic={slides.length > 1 && index !== referenceSlideIndex}
+            isIntro={slides.length > 1 && index !== referenceSlideIndex && index < referenceSlideIndex}
+            thumbMaxWidth={thumbMaxWidth}
+            thumbMaxHeight={thumbMaxHeight}
+            isDragging={draggingIndex === index}
+            showDropBefore={dropTargetIndex === index && draggingIndex !== null && draggingIndex > index}
+            showDropAfter={dropTargetIndex === index && draggingIndex !== null && draggingIndex < index}
+            onSelectSlide={onSelectSlide}
+            onOpenContextMenu={handleOpenContextMenu}
+            onCloseContextMenu={handleCloseContextMenu}
+            onDragStartIndex={handleDragStartIndex}
+            onDragOverIndex={handleDragOverIndex}
+            onDropIndex={handleDropIndex}
+            onDragEndIndex={handleDragEndIndex}
+            onItemLayout={handleItemLayout}
+          />
+        ))}
+      </ScrollView>
 
-          const webDragProps = Platform.OS === 'web'
-            ? ({
-                draggable: true,
-                onDragStart: () => setDraggingIndex(index),
-                onDragOver: (event: { preventDefault: () => void }) => {
-                  event.preventDefault();
-                  if (dropTargetIndex !== index) {
-                    setDropTargetIndex(index);
-                  }
-                },
-                onDrop: (event: { preventDefault: () => void }) => {
-                  event.preventDefault();
-                  if (draggingIndex !== null && draggingIndex !== index) {
-                    onMoveSlide(draggingIndex, index);
-                  }
-                  setDraggingIndex(null);
-                  setDropTargetIndex(null);
-                },
-                onDragEnd: () => {
-                  setDraggingIndex(null);
-                  setDropTargetIndex(null);
-                },
-              } as object)
-            : {};
-
-          return (
-            <View
-              key={`thumb-slide-${index}`}
-              {...webDragProps}
+      {menuSlideIndex !== null && menuSlideIndex >= 0 && menuSlideIndex < slides.length ? (
+        <Modal
+          visible
+          transparent
+          animationType="none"
+          onRequestClose={handleCloseContextMenu}
+        >
+          <View style={styles.contextMenuOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
+              onPress={handleCloseContextMenu}
               {...(Platform.OS === 'web'
                 ? ({
                     onContextMenu: (event: { preventDefault: () => void }) => {
                       event.preventDefault();
-                      onSelectSlide(index);
-                      setMenuSlideIndex((prev) => (prev === index ? null : index));
+                      handleCloseContextMenu();
                     },
                   } as object)
                 : {})}
-              style={styles.thumbSlot}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              onLayout={(event) => {
+                const { width, height } = event.nativeEvent.layout;
+                const w = Math.ceil(width);
+                const h = Math.ceil(height);
+                setMenuSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+              }}
+              style={[
+                styles.slideContextMenu,
+                {
+                  left: Math.max(8, Math.min(windowWidth - menuSize.width - 8, menuCoords.x)),
+                  top: Math.max(8, Math.min(windowHeight - menuSize.height - 8, menuCoords.y)),
+                  maxHeight: Math.max(160, windowHeight - 16),
+                },
+              ]}
             >
-              {showDropBefore ? <View style={styles.dropLine} /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('templates.slideNumber', { number: index + 1 })}
-                onPress={() => {
-                  setMenuSlideIndex(null);
-                  onSelectSlide(index);
-                }}
-                onLongPress={() => {
-                  onSelectSlide(index);
-                  setMenuSlideIndex((prev) => (prev === index ? null : index));
-                }}
-                style={[
-                  styles.thumbCard,
-                  isSelected && styles.thumbCardActive,
-                  draggingIndex === index && styles.thumbCardDragging,
-                ]}
-              >
-                <View pointerEvents="none" style={styles.previewWrap}>
-                  <TemplateSlidePreview
-                    slide={slide}
-                    aspectRatio={aspectRatio}
-                    showSongOverlay={isReference}
-                    maxWidth={thumbMaxWidth}
-                    maxHeight={thumbMaxHeight}
-                  />
-                  {isReference ? (
-                    <View style={styles.refBadge}>
-                      <Text style={styles.refBadgeText}>{t('templates.referenceShort')}</Text>
-                    </View>
-                  ) : null}
-                  {isStatic ? (
-                    <View style={styles.staticBadge}>
-                      <Text style={styles.staticBadgeText}>
-                        {isIntro ? t('templates.introBadge') : t('templates.outroBadge')}
-                      </Text>
-                    </View>
-                  ) : null}
-                  <View style={styles.numberBadge}>
-                    <Text style={styles.numberBadgeText}>{index + 1}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.thumbFooter}>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.thumbLabel, isSelected && styles.thumbLabelActive]}
-                  >
-                    {t('templates.slideNumber', { number: index + 1 })}
-                  </Text>
-                </View>
-              </Pressable>
-              {menuSlideIndex === index ? (
-                <View style={styles.slideContextMenu}>
+              <ScrollView bounces={false}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const target = menuSlideIndex;
+                    handleCloseContextMenu();
+                    if (onInsertSlideAfter) onInsertSlideAfter(target);
+                    else onAddSlide();
+                  }}
+                  style={styles.menuItem}
+                >
+                  <Text style={styles.menuItemText}>{t('templates.insertSlideAfter')}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const target = menuSlideIndex;
+                    handleCloseContextMenu();
+                    if (onDuplicateSlideAt) onDuplicateSlideAt(target);
+                    else onDuplicateSlide();
+                  }}
+                  style={styles.menuItem}
+                >
+                  <Text style={styles.menuItemText}>{t('templates.duplicateSlide')}</Text>
+                </Pressable>
+                {menuSlideIndex > 0 ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
-                      setMenuSlideIndex(null);
-                      onInsertSlideAfter ? onInsertSlideAfter(index) : onAddSlide();
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      onMoveSlide(target, target - 1);
                     }}
                     style={styles.menuItem}
                   >
-                    <Text style={styles.menuItemText}>{t('templates.insertSlideAfter')}</Text>
+                    <Text style={styles.menuItemText}>{t('templates.moveSlideUp')}</Text>
                   </Pressable>
+                ) : null}
+                {menuSlideIndex < slides.length - 1 ? (
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
-                      setMenuSlideIndex(null);
-                      onDuplicateSlideAt ? onDuplicateSlideAt(index) : onDuplicateSlide();
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      onMoveSlide(target, target + 1);
                     }}
                     style={styles.menuItem}
                   >
-                    <Text style={styles.menuItemText}>{t('templates.duplicateSlide')}</Text>
+                    <Text style={styles.menuItemText}>{t('templates.moveSlideDown')}</Text>
                   </Pressable>
-                  {index > 0 ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setMenuSlideIndex(null);
-                        onMoveSlide(index, index - 1);
-                      }}
-                      style={styles.menuItem}
-                    >
-                      <Text style={styles.menuItemText}>{t('templates.moveSlideUp')}</Text>
-                    </Pressable>
-                  ) : null}
-                  {index < slides.length - 1 ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setMenuSlideIndex(null);
-                        onMoveSlide(index, index + 1);
-                      }}
-                      style={styles.menuItem}
-                    >
-                      <Text style={styles.menuItemText}>{t('templates.moveSlideDown')}</Text>
-                    </Pressable>
-                  ) : null}
-                  {!isReference ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setMenuSlideIndex(null);
-                        onSetReferenceSlideAt ? onSetReferenceSlideAt(index) : onSetReferenceSlide();
-                      }}
-                      style={styles.menuItem}
-                    >
-                      <Text style={[styles.menuItemText, styles.menuItemRef]}>{t('templates.setReferenceSlide')}</Text>
-                    </Pressable>
-                  ) : null}
-                  {slides.length > 1 ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setMenuSlideIndex(null);
-                        onRemoveSlideAt ? onRemoveSlideAt(index) : onRemoveSlide();
-                      }}
-                      style={styles.menuItem}
-                    >
-                      <Text style={[styles.menuItemText, styles.menuItemDanger]}>{t('common.delete')}</Text>
-                    </Pressable>
-                  ) : null}
+                ) : null}
+                {menuSlideIndex !== referenceSlideIndex ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={(event) => {
-                      event.stopPropagation?.();
-                      setMenuSlideIndex(null);
+                    onPress={() => {
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      if (onSetReferenceSlideAt) onSetReferenceSlideAt(target);
+                      else onSetReferenceSlide();
                     }}
-                    style={[styles.menuItem, styles.menuItemLast]}
+                    style={styles.menuItem}
                   >
-                    <Text style={styles.menuItemMuted}>{t('common.cancel')}</Text>
+                    <Text style={[styles.menuItemText, styles.menuItemRef]}>{t('templates.setReferenceSlide')}</Text>
                   </Pressable>
-                </View>
-              ) : null}
-              {showDropAfter ? <View style={styles.dropLine} /> : null}
+                ) : null}
+                {slides.length > 1 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      if (onRemoveSlideAt) onRemoveSlideAt(target);
+                      else onRemoveSlide();
+                    }}
+                    style={styles.menuItem}
+                  >
+                    <Text style={[styles.menuItemText, styles.menuItemDanger]}>{t('common.delete')}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={handleCloseContextMenu}
+                  style={[styles.menuItem, styles.menuItemLast]}
+                >
+                  <Text style={styles.menuItemMuted}>{t('common.cancel')}</Text>
+                </Pressable>
+              </ScrollView>
             </View>
-          );
-        })}
-      </ScrollView>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   sidebar: {
-    backgroundColor: '#13241E',
-    borderRadius: 12,
+    backgroundColor: '#111827',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     overflow: 'hidden',
   },
   sidebarWide: {
-    width: 206,
+    width: 192,
     flexShrink: 0,
     flexGrow: 0,
   },
@@ -412,20 +625,21 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   dropLine: {
-    height: 3,
+    height: 4,
     borderRadius: 999,
-    backgroundColor: '#38BDF8',
+    backgroundColor: '#3B82F6',
   },
   thumbCard: {
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    backgroundColor: '#0E1B16',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#111827',
     overflow: 'hidden',
   },
   thumbCardActive: {
+    borderWidth: 3,
     borderColor: colors.white,
-    backgroundColor: '#1E3A30',
+    backgroundColor: '#1F2937',
   },
   thumbCardDragging: {
     opacity: 0.45,
@@ -441,26 +655,26 @@ const styles = StyleSheet.create({
     top: 6,
     left: 6,
     borderRadius: 4,
-    backgroundColor: colors.saffron,
+    backgroundColor: '#FACC15',
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
   refBadgeText: {
-    color: colors.white,
+    color: '#111827',
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   staticBadge: {
     position: 'absolute',
     top: 6,
     right: 6,
     borderRadius: 4,
-    backgroundColor: 'rgba(13, 31, 27, 0.8)',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
   staticBadgeText: {
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: '#F3F4F6',
     fontSize: 9,
     fontWeight: '600',
   },
@@ -468,9 +682,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     left: 6,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: 'rgba(0, 0, 0, 0.72)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.35)',
@@ -483,13 +697,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   thumbFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
     paddingHorizontal: 6,
     paddingVertical: 4,
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   thumbLabel: {
-    color: 'rgba(255, 255, 255, 0.72)',
+    color: '#D1D5DB',
     fontSize: 10,
     fontWeight: '600',
   },
@@ -497,12 +715,27 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontWeight: '700',
   },
+  thumbRefLabel: {
+    color: '#FACC15',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  contextMenuOverlay: {
+    flex: 1,
+  },
   slideContextMenu: {
-    borderRadius: 8,
+    position: 'absolute',
+    minWidth: 164,
+    borderRadius: 10,
     backgroundColor: '#1E293B',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    elevation: 16,
   },
   menuItem: {
     paddingHorizontal: 8,

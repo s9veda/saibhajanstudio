@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Tabs } from 'expo-router';
-import { AudioLines, ListMusic, Music2, Presentation, UsersRound } from 'lucide-react-native';
+import { AudioLines, Layers3, ListMusic, Music2, Presentation, UsersRound } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from '../../i18n';
@@ -11,6 +11,7 @@ export default function TabLayout() {
   const { t, locale } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 6);
+  const canManageTemplates = !isLoading && (user?.role === 'editor' || user?.role === 'admin');
 
   const screenOptions = useMemo(() => ({
     headerShown: false,
@@ -69,6 +70,15 @@ export default function TabLayout() {
         options={{
           title: t('tabs.presentations'),
           tabBarIcon: ({ color, size }) => <Presentation color={color} size={Math.min(size, 20)} strokeWidth={1.8} />,
+        }}
+      />
+      <Tabs.Screen
+        name="templates"
+        key={`templates-${locale}`}
+        options={{
+          title: t('tabs.templates'),
+          href: canManageTemplates ? undefined : null,
+          tabBarIcon: ({ color, size }) => <Layers3 color={color} size={Math.min(size, 20)} strokeWidth={1.8} />,
         }}
       />
     </Tabs>

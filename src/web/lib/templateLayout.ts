@@ -8,6 +8,62 @@ import type {
   PresentationVideoOverlay,
 } from './presentation';
 
+export interface TemplateAccessUser {
+  role: 'viewer' | 'editor' | 'admin';
+  centerIds?: number[];
+  editorFor?: number[];
+}
+
+export function parseCenterIds(raw: unknown): number[] {
+  let candidates: unknown[] = [];
+  if (Array.isArray(raw)) {
+    candidates = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) candidates = parsed;
+    } catch {
+      candidates = raw.split(',');
+    }
+  }
+  const unique = new Set<number>();
+  for (const item of candidates) {
+    const parsed = typeof item === 'number' ? item : Number(String(item).trim());
+    if (Number.isInteger(parsed) && parsed > 0) unique.add(parsed);
+  }
+  return Array.from(unique);
+}
+
+export function filterTemplatesForUser(
+  templates: PresentationTemplate[],
+  user?: TemplateAccessUser | null,
+): PresentationTemplate[] {
+  if (user?.role === 'admin') return templates;
+  if (user) {
+    const accessible = new Set<number>([...(user.centerIds || []), ...(user.editorFor || [])]);
+    return templates.filter((template) => {
+      const centerIds = template.centerIds || [];
+      return centerIds.length === 0 || centerIds.some((centerId) => accessible.has(centerId));
+    });
+  }
+  return templates.filter((template) => !template.centerIds || template.centerIds.length === 0);
+}
+
+export function canUserEditTemplate(
+  template: PresentationTemplate,
+  user?: Pick<TemplateAccessUser, 'role' | 'editorFor'> | null,
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role === 'editor') {
+    const centerIds = template.centerIds || [];
+    if (centerIds.length === 0) return true;
+    const editorFor = user.editorFor || [];
+    return centerIds.some((centerId) => editorFor.includes(centerId));
+  }
+  return false;
+}
+
 export type AspectRatio = '16:9' | '4:3';
 
 export interface SlideDimensions {
@@ -150,16 +206,21 @@ export interface NormalizedTemplateDraft {
   referenceSlideIndex: number;
   slides: PresentationTemplateSlide[];
   backgroundAudio?: PresentationAudioOverlay;
+  centerIds: number[];
   isDefault: boolean;
 }
 
-export function createEmptyTemplateDraft(aspectRatio: AspectRatio = '16:9'): NormalizedTemplateDraft {
+export function createEmptyTemplateDraft(
+  aspectRatio: AspectRatio = '16:9',
+  centerIds: number[] = [],
+): NormalizedTemplateDraft {
   return {
     name: '',
     description: '',
     aspectRatio,
     referenceSlideIndex: 0,
     slides: [createDefaultSlide(aspectRatio, true)],
+    centerIds: [...centerIds],
     isDefault: false,
   };
 }
@@ -195,11 +256,16 @@ export function draftFromTemplate(template: PresentationTemplate): NormalizedTem
     referenceSlideIndex,
     slides,
     ...(template.backgroundAudio ? { backgroundAudio: template.backgroundAudio } : {}),
+    centerIds: Array.isArray(template.centerIds) ? [...template.centerIds] : [],
     isDefault: Boolean(template.isDefault),
   };
 }
 
-export function serializeTemplateLayout(draft: Pick<NormalizedTemplateDraft, 'aspectRatio' | 'referenceSlideIndex' | 'slides' | 'backgroundAudio'>): string {
+export function serializeTemplateLayout(
+  draft: Pick<NormalizedTemplateDraft, 'aspectRatio' | 'referenceSlideIndex' | 'slides' | 'backgroundAudio'> & {
+    centerIds?: number[];
+  },
+): string {
   const aspectRatio: AspectRatio = draft.aspectRatio === '4:3' ? '4:3' : '16:9';
   const slides = draft.slides.length > 0 ? draft.slides : [createDefaultSlide(aspectRatio, true)];
   const referenceSlideIndex = Math.min(Math.max(draft.referenceSlideIndex, 0), slides.length - 1);
@@ -212,6 +278,7 @@ export function serializeTemplateLayout(draft: Pick<NormalizedTemplateDraft, 'as
       aspectRatio,
       referenceSlideIndex,
       ...(draft.backgroundAudio?.url?.trim() ? { backgroundAudio: draft.backgroundAudio } : {}),
+      ...(draft.centerIds && draft.centerIds.length > 0 ? { centerIds: draft.centerIds } : {}),
       slides: normalizedSlides,
     },
     null,
@@ -226,6 +293,7 @@ export function parseTemplateLayoutJson(
   referenceSlideIndex: number;
   slides: PresentationTemplateSlide[];
   backgroundAudio?: PresentationAudioOverlay;
+  centerIds?: number[];
 } {
   let parsed: unknown;
   try {
@@ -259,12 +327,16 @@ export function parseTemplateLayoutJson(
     record.backgroundAudio && typeof record.backgroundAudio === 'object' && !Array.isArray(record.backgroundAudio)
       ? (record.backgroundAudio as PresentationAudioOverlay)
       : undefined;
+  const centerIds = Array.isArray(record.centerIds)
+    ? record.centerIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+    : undefined;
 
   return {
     aspectRatio,
     referenceSlideIndex,
     slides,
     ...(backgroundAudio ? { backgroundAudio } : {}),
+    ...(centerIds !== undefined ? { centerIds } : {}),
   };
 }
 
@@ -280,6 +352,31 @@ export function templateFontSize(value: string | undefined, fallback: number, sc
   if (!match) return fallback * scale;
   const size = Number.parseFloat(match[1]) * (match[2] === 'rem' || match[2] === 'em' ? 16 : 1);
   return Number.isFinite(size) ? size * scale : fallback * scale;
+}
+
+export const SLIDE_OVERLAY_TEXT_LINE_HEIGHT_RATIO = 1.15;
+export const SLIDE_TITLE_LINE_HEIGHT_RATIO = 1.1;
+export const SLIDE_LYRICS_LINE_HEIGHT_RATIO = 1.25;
+export const SLIDE_MEANING_LINE_HEIGHT_RATIO = 1.25;
+
+/** Computes the slide canvas scale factor capped at 1x for displays wider/taller than the design surface. */
+export function computeSlideCanvasScale(
+  availableWidth: number,
+  availableHeight: number,
+  slideDimensions: SlideDimensions,
+): number {
+  if (availableWidth <= 0 || availableHeight <= 0 || slideDimensions.width <= 0 || slideDimensions.height <= 0) {
+    return 0;
+  }
+  return Math.min(1, availableWidth / slideDimensions.width, availableHeight / slideDimensions.height);
+}
+
+/** Computes scaled padding for bottom-left / bottom-right status tags matching full-scale 8x4 px padding. */
+export function scaledBottomTagPadding(scale: number): { paddingHorizontal: number; paddingVertical: number } {
+  return {
+    paddingHorizontal: Math.max(2, Math.round(8 * scale)),
+    paddingVertical: Math.max(1, Math.round(4 * scale)),
+  };
 }
 
 export function templateTextStyle(
@@ -303,6 +400,15 @@ export function templateTextStyle(
     textAlign: style?.textAlign || 'center',
     ...(style?.fontFamily ? { fontFamily: style.fontFamily } : {}),
   };
+}
+
+/** Map `verticalAlign` ('top' | 'middle' | 'bottom') to Flexbox `justifyContent`. */
+export function templateVerticalJustify(
+  verticalAlign?: 'top' | 'middle' | 'bottom',
+): 'flex-start' | 'center' | 'flex-end' {
+  if (verticalAlign === 'middle') return 'center';
+  if (verticalAlign === 'bottom') return 'flex-end';
+  return 'flex-start';
 }
 
 export function scaleCanvasValue(value: number | string | undefined, sourceSize: number, canvasSize: number) {
@@ -365,6 +471,6 @@ export function templateContentBox(
     y: style?.y ?? fallback.y,
     width: style?.width ?? fallback.width,
     height: includeHeight ? style?.height ?? fallback.height : undefined,
-    zIndex: style?.zIndex ?? fallback.zIndex,
+    zIndex: (style?.zIndex ?? fallback.zIndex ?? 0) + 1,
   }, source, canvas);
 }

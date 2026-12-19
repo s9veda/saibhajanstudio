@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, type
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Localization from 'expo-localization';
-import { createTranslator, useLanguagePreference, type LanguagePreference, type LanguageSettings, type Locale } from '@saicommons/drawer';
+import { DrawerLanguageProvider, createTranslator, useLanguagePreference, type LanguagePreference, type LanguageSettings, type Locale } from '@saicommons/drawer';
 import { t as translate, type TranslateFn, type TranslationParams } from './translations';
 
 const LOCALE_KEY = '@saibhajanstudio_locale';
@@ -41,7 +41,11 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     t,
   }), [locale, settings, loadError, t]);
 
-  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
+  return (
+    <LocaleContext.Provider value={value}>
+      <DrawerLanguageProvider locale={locale}>{children}</DrawerLanguageProvider>
+    </LocaleContext.Provider>
+  );
 }
 
 export function useTranslation() {

@@ -125,3 +125,23 @@ export function buildSlideLyricsHtml(options: {
 
   return `${safeTitle}<br />${bodyHtml}`;
 }
+
+const DANGEROUS_BLOCK_TAGS_RE = /<(script|style|iframe|object|embed|svg|form|textarea|button)\b[\s\S]*?<\/\1\s*>/gi;
+const DANGEROUS_VOID_TAGS_RE = /<\/?(?:script|style|iframe|object|embed|svg|form|textarea|button|input|link|meta|base)\b[^>]*>/gi;
+const INLINE_EVENT_ATTR_RE = /\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const SRCDOC_ATTR_RE = /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const DANGEROUS_URL_ATTR_RE = /\s+(href|src|action|formaction|xlink:href)\s*=\s*(?:"\s*(?:javascript:|vbscript:|data:text\/html)[^"]*"|'\s*(?:javascript:|vbscript:|data:text\/html)[^']*'|[^\s>]*(?:javascript:|vbscript:|data:text\/html)[^\s>]*)/gi;
+
+/**
+ * Strips scripts, embedded active content, inline event handlers, and unsafe URLs
+ * while keeping benign formatting markup (`b`, `i`, `u`, `p`, `div`, `span`, `br`, inline styles).
+ */
+export function sanitizeSlideHtml(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(DANGEROUS_BLOCK_TAGS_RE, '')
+    .replace(DANGEROUS_VOID_TAGS_RE, '')
+    .replace(INLINE_EVENT_ATTR_RE, '')
+    .replace(SRCDOC_ATTR_RE, '')
+    .replace(DANGEROUS_URL_ATTR_RE, '');
+}

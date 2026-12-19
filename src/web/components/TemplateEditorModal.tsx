@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  AlignStartHorizontal,
   Bug,
-  Check,
   ClipboardPaste,
   Copy,
   Edit3,
   Eye,
   Film,
+  Image as ImageIcon,
   Layers,
   Music,
-  Plus,
   Redo2,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignStart,
   Trash2,
   Undo2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react-native';
@@ -42,9 +46,12 @@ import type {
   PresentationVideoOverlay,
 } from '../lib/presentation';
 import { isEditableEventTarget, isEscapeKey } from '../lib/presentationNavigation';
+import { measureTextOverlayInDom } from '../lib/measureSlideText';
+import { buildTemplateMediaFolder, pickAndUploadTemplateMedia, type MediaUploadKind } from '../lib/mediaUpload';
+import type { AccountCenter } from '../lib/singers';
 import type { Song } from '../lib/songs';
 import {
-  AVAILABLE_TEMPLATE_FONTS,
+  TEMPLATE_FONT_GROUPS,
   adjustElementZIndex,
   applyGroupAlignment,
   applySameDimension,
@@ -54,22 +61,25 @@ import {
   elementRefKey,
   getCanvasElementBox,
   getSlideZIndexRange,
+  insertBlankSlideAfter,
+  isElementLocked,
   isOverlayRef,
   moveElementsByDelta,
   pasteClipboardItems,
   reorderSlidesKeepRef,
   resolveSongStyleForKey,
+  resolveTemplateFontValue,
+  setElementsLocked,
+  trimTextOverlaysToContent,
   updateElementBounds,
   type CanvasElementRef,
   type ClipboardOverlayItem,
-  type ElementBox,
-  type SlideAlignment,
   type SongStyleKey,
 } from '../lib/templateEditorOps';
 import {
-  createDefaultSlide,
   duplicateSlideWithFreshIds,
   ensureSongContentStyles,
+  getSlideDimensions,
   parseTemplateLayoutJson,
   serializeTemplateLayout,
   type AspectRatio,
@@ -78,13 +88,25 @@ import {
 import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
 import { InteractiveTemplateCanvas } from './InteractiveTemplateCanvas';
+import { TemplateCenterPicker } from './TemplateCenterPicker';
+import {
+  PropertyCheckbox,
+  PropertyColorField,
+  PropertySelect,
+  PropertySlider,
+} from './TemplatePropertiesControls';
 import { TemplateSlideSidebar } from './TemplateSlideSidebar';
 import { TemplateSongPickerModal } from './TemplateSongPickerModal';
 
 interface TemplateEditorModalProps {
   visible: boolean;
+  isPreviewOpen?: boolean;
+  templateId?: string | null;
   isEditingExisting: boolean;
   initialDraft: NormalizedTemplateDraft;
+  centers?: AccountCenter[];
+  userRole?: 'admin' | 'editor' | 'viewer';
+  editableCenterIds?: number[];
   onClose: () => void;
   onSave: (draft: NormalizedTemplateDraft) => Promise<void>;
   onPreview: (draft: NormalizedTemplateDraft, slideIndex: number) => void;
@@ -96,243 +118,287 @@ interface HistoryState {
 }
 
 const MAX_HISTORY_STEPS = 50;
+const TEMPLATE_CLIPBOARD_KEY = 'saibhajanstudio-template-clipboard-v1';
 const BG_SWATCHES = ['#152D33', '#1A1A2E', '#008080', '#21483B', '#4A2C2A', '#1E293B'];
 const TEXT_SWATCHES = ['#ffffff', '#F7F4EC', '#FB7832', '#E6C08B', '#97A338', '#CCCCCC'];
-const ALIGNMENTS: SlideAlignment[] = ['left', 'center', 'right', 'top', 'middle', 'bottom'];
-const Z_ACTIONS = ['front', 'forward', 'backward', 'back'] as const;
 
-function BoundsInspector({
-  box,
-  rotation,
-  onChangeBounds,
-  onChangeRotation,
-  positionLabel,
-  rotationLabel,
-}: {
-  box: ElementBox;
-  rotation?: number;
-  onChangeBounds: (patch: Partial<ElementBox>) => void;
-  onChangeRotation?: (degrees: number) => void;
-  positionLabel: string;
-  rotationLabel: string;
-}) {
-  const fields: Array<{ key: keyof ElementBox; title: string }> = [
-    { key: 'x', title: 'X' },
-    { key: 'y', title: 'Y' },
-    { key: 'width', title: 'W' },
-    { key: 'height', title: 'H' },
-    { key: 'zIndex', title: 'Z' },
-  ];
-  return (
-    <View style={styles.fieldGroup}>
-      <Text style={styles.fieldLabel}>{positionLabel}</Text>
-      <View style={styles.rowGap}>
-        {fields.map((field) => (
-          <View key={field.key} style={styles.smallField}>
-            <Text style={styles.subLabel}>{field.title}</Text>
-            <TextInput
-              value={String(Math.round(box[field.key]))}
-              keyboardType="numeric"
-              onChangeText={(value) => {
-                const parsed = Number.parseFloat(value);
-                if (!Number.isFinite(parsed)) return;
-                onChangeBounds({ [field.key]: Math.round(parsed) });
-              }}
-              style={[styles.input, styles.smallInput]}
-            />
-          </View>
-        ))}
-        {onChangeRotation ? (
-          <View style={styles.smallField}>
-            <Text style={styles.subLabel}>{rotationLabel.slice(0, 3)}</Text>
-            <TextInput
-              value={String(Math.round(rotation ?? 0))}
-              keyboardType="numeric"
-              onChangeText={(value) => {
-                const parsed = Number.parseFloat(value);
-                if (!Number.isFinite(parsed)) return;
-                onChangeRotation(Math.round(parsed));
-              }}
-              style={[styles.input, styles.smallInput]}
-            />
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
+function readWebClipboard(): ClipboardOverlayItem[] {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage?.getItem(TEMPLATE_CLIPBOARD_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ClipboardOverlayItem[]) : [];
+  } catch {
+    return [];
+  }
 }
 
-function TogglePill({
+function writeWebClipboard(items: ClipboardOverlayItem[]): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    window.localStorage?.setItem(TEMPLATE_CLIPBOARD_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
+
+const ASPECT_RATIO_OPTIONS: Array<{ label: string; value: AspectRatio }> = [
+  { label: '16:9 (1920×1080)', value: '16:9' },
+  { label: '4:3 (1600×1200)', value: '4:3' },
+];
+
+function NumericField({
   label,
-  checked,
-  onPress,
+  value,
+  disabled = false,
+  placeholder,
+  onChangeNumber,
 }: {
   label: string;
-  checked: boolean;
-  onPress: () => void;
+  value: number | null;
+  disabled?: boolean;
+  placeholder?: string;
+  onChangeNumber: (nextValue: number) => void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.chipButton, checked && styles.chipButtonActive]}
-    >
-      <Text style={[styles.chipButtonText, checked && styles.chipButtonTextActive]}>{label}</Text>
-    </Pressable>
+    <View style={styles.fieldGroup}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        value={disabled || value === null ? '' : String(Math.round(value))}
+        editable={!disabled}
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        keyboardType="numeric"
+        onChangeText={(raw) => {
+          const parsed = Number.parseInt(raw, 10);
+          if (Number.isFinite(parsed)) {
+            onChangeNumber(parsed);
+          }
+        }}
+        style={[styles.input, disabled && styles.disabledInput]}
+      />
+    </View>
   );
 }
 
 function TextStyleControls({
   styleValue,
-  opacityValue,
   onPatchStyle,
-  onChangeOpacity,
-  colorLabel,
-  fontSizeLabel,
   fontFamilyLabel,
-  opacityLabel,
-  boldLabel,
-  normalLabel,
-  italicLabel,
+  fontSizeLabel,
+  fontStyleLabel,
+  colorLabel,
+  horizontalAlignLabel,
+  verticalAlignLabel,
+  alignLeftLabel,
+  alignCenterLabel,
+  alignRightLabel,
+  alignTopLabel,
+  alignMiddleLabel,
+  alignBottomLabel,
   selectColorLabel,
 }: {
   styleValue: PresentationTextStyle;
-  opacityValue?: number;
   onPatchStyle: (patch: Partial<PresentationTextStyle>) => void;
-  onChangeOpacity?: (opacity: number) => void;
-  colorLabel: string;
-  fontSizeLabel: string;
   fontFamilyLabel: string;
-  opacityLabel: string;
-  boldLabel: string;
-  normalLabel: string;
-  italicLabel: string;
+  fontSizeLabel: string;
+  fontStyleLabel: string;
+  colorLabel: string;
+  horizontalAlignLabel: string;
+  verticalAlignLabel: string;
+  alignLeftLabel: string;
+  alignCenterLabel: string;
+  alignRightLabel: string;
+  alignTopLabel: string;
+  alignMiddleLabel: string;
+  alignBottomLabel: string;
   selectColorLabel: (color: string) => string;
 }) {
   const isBold = styleValue.fontWeight === 'bold' || styleValue.fontWeight === '700';
   const isItalic = styleValue.fontStyle === 'italic';
   const currentAlign = styleValue.textAlign || 'center';
+  const currentVerticalAlign = styleValue.verticalAlign || 'top';
+  const parsedFontSize = Number.parseInt(String(styleValue.fontSize || '28'), 10);
+  const displayFontSize = Number.isFinite(parsedFontSize) ? parsedFontSize : 28;
+  const resolvedFontValue = resolveTemplateFontValue(styleValue.fontFamily);
+
+  const fontGroups = useMemo(
+    () =>
+      TEMPLATE_FONT_GROUPS.map((group) => ({
+        label: group.label,
+        options: group.options.map((opt) => ({
+          label: opt.label,
+          value: opt.value,
+          fontFamily: opt.value || undefined,
+        })),
+      })),
+    [],
+  );
 
   return (
     <>
       <View style={styles.fieldGroup}>
         <Text style={styles.fieldLabel}>{fontFamilyLabel}</Text>
-        <View style={styles.rowGap}>
-          {AVAILABLE_TEMPLATE_FONTS.map((font) => {
-            const active = (styleValue.fontFamily || '') === font.value;
-            return (
-              <Pressable
-                key={font.label}
-                accessibilityRole="button"
-                onPress={() => onPatchStyle({ fontFamily: font.value || undefined })}
-                style={[styles.chipButton, active && styles.chipButtonActive]}
-              >
-                <Text style={[styles.chipButtonText, active && styles.chipButtonTextActive]}>
-                  {font.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <PropertySelect
+          title={fontFamilyLabel}
+          accessibilityLabel={fontFamilyLabel}
+          value={resolvedFontValue}
+          groups={fontGroups}
+          onChange={(nextFont) => onPatchStyle({ fontFamily: nextFont || undefined })}
+        />
+      </View>
+
+      <View style={styles.twoColRow}>
+        <View style={styles.twoColCell}>
+          <Text style={styles.fieldLabel}>{fontSizeLabel}</Text>
+          <TextInput
+            value={String(displayFontSize)}
+            keyboardType="numeric"
+            onChangeText={(raw) => {
+              const parsed = Number.parseInt(raw, 10);
+              if (!Number.isFinite(parsed)) return;
+              onPatchStyle({ fontSize: `${Math.max(8, parsed)}px` });
+            }}
+            style={styles.input}
+          />
+        </View>
+        <View style={styles.twoColCell}>
+          <Text style={styles.fieldLabel}>{colorLabel}</Text>
+          <PropertyColorField
+            value={styleValue.color || '#ffffff'}
+            onChange={(nextColor) => onPatchStyle({ color: nextColor })}
+            presets={TEXT_SWATCHES}
+            placeholder="#ffffff"
+            fallbackHex="#ffffff"
+            accessibilityLabel={colorLabel}
+            selectColorLabel={selectColorLabel}
+          />
         </View>
       </View>
 
       <View style={styles.fieldGroup}>
-        <Text style={styles.fieldLabel}>{colorLabel}</Text>
-        <View style={styles.swatchRow}>
-          {TEXT_SWATCHES.map((swatch) => {
-            const active = (styleValue.color || '').toLowerCase() === swatch.toLowerCase();
-            return (
-              <Pressable
-                key={swatch}
-                accessibilityRole="button"
-                accessibilityLabel={selectColorLabel(swatch)}
-                onPress={() => onPatchStyle({ color: swatch })}
-                style={[styles.swatch, { backgroundColor: swatch }, active && styles.swatchActive]}
-              />
-            );
-          })}
-          <TextInput
-            value={styleValue.color || '#ffffff'}
-            onChangeText={(value) => onPatchStyle({ color: value })}
-            placeholder="#ffffff"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            style={[styles.input, styles.hexInput]}
-          />
+        <Text style={styles.fieldLabel}>{fontStyleLabel}</Text>
+        <View style={styles.fontStyleRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: isBold }}
+            onPress={() => onPatchStyle({ fontWeight: isBold ? 'normal' : 'bold' })}
+            style={[styles.fontStyleBtn, isBold && styles.fontStyleBtnActive]}
+          >
+            <Text style={[styles.fontStyleBoldText, isBold && styles.fontStyleBtnTextActive]}>B</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: isItalic }}
+            onPress={() => onPatchStyle({ fontStyle: isItalic ? 'normal' : 'italic' })}
+            style={[styles.fontStyleBtn, isItalic && styles.fontStyleBtnActive]}
+          >
+            <Text style={[styles.fontStyleItalicText, isItalic && styles.fontStyleBtnTextActive]}>I</Text>
+          </Pressable>
         </View>
       </View>
 
-      <View style={styles.rowGap}>
-        <View style={styles.flexField}>
-          <Text style={styles.fieldLabel}>{fontSizeLabel}</Text>
-          <TextInput
-            value={styleValue.fontSize || '28px'}
-            onChangeText={(value) => onPatchStyle({ fontSize: value })}
-            placeholder="28px"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-          />
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{horizontalAlignLabel}</Text>
+        <View style={styles.fontStyleRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignLeftLabel}
+            accessibilityState={{ selected: currentAlign === 'left' }}
+            onPress={() => onPatchStyle({ textAlign: 'left' })}
+            style={[styles.fontStyleBtn, currentAlign === 'left' && styles.fontStyleBtnActive]}
+          >
+            <TextAlignStart size={15} color={currentAlign === 'left' ? '#FFFFFF' : '#374151'} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignCenterLabel}
+            accessibilityState={{ selected: currentAlign === 'center' }}
+            onPress={() => onPatchStyle({ textAlign: 'center' })}
+            style={[styles.fontStyleBtn, currentAlign === 'center' && styles.fontStyleBtnActive]}
+          >
+            <TextAlignCenter size={15} color={currentAlign === 'center' ? '#FFFFFF' : '#374151'} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignRightLabel}
+            accessibilityState={{ selected: currentAlign === 'right' }}
+            onPress={() => onPatchStyle({ textAlign: 'right' })}
+            style={[styles.fontStyleBtn, currentAlign === 'right' && styles.fontStyleBtnActive]}
+          >
+            <TextAlignEnd size={15} color={currentAlign === 'right' ? '#FFFFFF' : '#374151'} />
+          </Pressable>
         </View>
-        {onChangeOpacity ? (
-          <View style={styles.smallField}>
-            <Text style={styles.fieldLabel}>{opacityLabel}</Text>
-            <TextInput
-              value={String(opacityValue ?? 1)}
-              keyboardType="decimal-pad"
-              onChangeText={(value) => {
-                const parsed = Number.parseFloat(value);
-                if (!Number.isFinite(parsed)) return;
-                onChangeOpacity(Math.min(1, Math.max(0, parsed)));
-              }}
-              style={[styles.input, styles.smallInput]}
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{verticalAlignLabel}</Text>
+        <View style={styles.fontStyleRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignTopLabel}
+            accessibilityState={{ selected: currentVerticalAlign === 'top' }}
+            onPress={() => onPatchStyle({ verticalAlign: 'top' })}
+            style={[
+              styles.fontStyleBtn,
+              currentVerticalAlign === 'top' && styles.fontStyleBtnActive,
+            ]}
+          >
+            <AlignStartHorizontal
+              size={15}
+              color={currentVerticalAlign === 'top' ? '#FFFFFF' : '#374151'}
             />
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.rowGap}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onPatchStyle({ fontWeight: isBold ? 'normal' : 'bold' })}
-          style={[styles.segmentButton, isBold && styles.segmentButtonActive]}
-        >
-          <Text style={[styles.segmentText, isBold && styles.segmentTextActive]}>
-            {isBold ? boldLabel : normalLabel}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onPatchStyle({ fontStyle: isItalic ? 'normal' : 'italic' })}
-          style={[styles.segmentButton, isItalic && styles.segmentButtonActive]}
-        >
-          <Text style={[styles.segmentText, isItalic && styles.segmentTextActive]}>
-            {italicLabel}
-          </Text>
-        </Pressable>
-        {(['left', 'center', 'right'] as const).map((align) => {
-          const active = currentAlign === align;
-          return (
-            <Pressable
-              key={align}
-              accessibilityRole="button"
-              onPress={() => onPatchStyle({ textAlign: align })}
-              style={[styles.chipButton, active && styles.chipButtonActive]}
-            >
-              <Text style={[styles.chipButtonText, active && styles.chipButtonTextActive]}>
-                {align[0].toUpperCase()}
-              </Text>
-            </Pressable>
-          );
-        })}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignMiddleLabel}
+            accessibilityState={{ selected: currentVerticalAlign === 'middle' }}
+            onPress={() => onPatchStyle({ verticalAlign: 'middle' })}
+            style={[
+              styles.fontStyleBtn,
+              currentVerticalAlign === 'middle' && styles.fontStyleBtnActive,
+            ]}
+          >
+            <AlignCenterHorizontal
+              size={15}
+              color={currentVerticalAlign === 'middle' ? '#FFFFFF' : '#374151'}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={alignBottomLabel}
+            accessibilityState={{ selected: currentVerticalAlign === 'bottom' }}
+            onPress={() => onPatchStyle({ verticalAlign: 'bottom' })}
+            style={[
+              styles.fontStyleBtn,
+              currentVerticalAlign === 'bottom' && styles.fontStyleBtnActive,
+            ]}
+          >
+            <AlignEndHorizontal
+              size={15}
+              color={currentVerticalAlign === 'bottom' ? '#FFFFFF' : '#374151'}
+            />
+          </Pressable>
+        </View>
       </View>
     </>
   );
 }
 
+function newDraftMediaFolderKey(): string {
+  return Math.random().toString(36).slice(2, 10) || 'draft';
+}
+
 export function TemplateEditorModal({
   visible,
+  isPreviewOpen = false,
+  templateId,
   isEditingExisting,
   initialDraft,
+  centers = [],
+  userRole = 'admin',
+  editableCenterIds = [],
   onClose,
   onSave,
   onPreview,
@@ -344,30 +410,50 @@ export function TemplateEditorModal({
   const [history, setHistory] = useState<HistoryState>({ items: [initialDraft], index: 0 });
   const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
   const [selectedElements, setSelectedElements] = useState<CanvasElementRef[]>([]);
-  const [clipboard, setClipboard] = useState<ClipboardOverlayItem[]>([]);
+  const [clipboard, setClipboard] = useState<ClipboardOverlayItem[]>(() => readWebClipboard());
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [debugMode, setDebugMode] = useState(false);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
-  const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
+  const [elementMenu, setElementMenu] = useState<{ x: number; y: number; ref: CanvasElementRef } | null>(null);
+  const [elementMenuSize, setElementMenuSize] = useState<{ width: number; height: number }>({ width: 172, height: 280 });
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
   const [slideMenuIndex, setSlideMenuIndex] = useState<number | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [editorMode, setEditorMode] = useState<'visual' | 'json'>('visual');
   const [jsonText, setJsonText] = useState('');
   const [showSongPicker, setShowSongPicker] = useState(false);
+  const [draftMediaFolderKey, setDraftMediaFolderKey] = useState<string>(newDraftMediaFolderKey);
+  const [uploadingField, setUploadingField] = useState<'bg' | 'image' | 'video' | 'audio' | 'bgAudio' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const draft = history.items[history.index] || initialDraft;
   const canUndo = history.index > 0;
   const canRedo = history.index < history.items.length - 1;
-  const isDirty = useMemo(
-    () =>
+  const checkIsDirty = useCallback(() => {
+    if (draft === initialDraft) return false;
+    return (
       draft.name !== initialDraft.name
       || draft.description !== initialDraft.description
       || draft.isDefault !== initialDraft.isDefault
-      || serializeTemplateLayout(draft) !== serializeTemplateLayout(initialDraft),
-    [draft, initialDraft],
+      || JSON.stringify(draft.centerIds) !== JSON.stringify(initialDraft.centerIds)
+      || serializeTemplateLayout(draft) !== serializeTemplateLayout(initialDraft)
+    );
+  }, [draft, initialDraft]);
+
+  const isAdmin = userRole === 'admin';
+  const selectableCenters = useMemo(
+    () => (isAdmin ? centers : centers.filter((center) => editableCenterIds.includes(center.id))),
+    [isAdmin, centers, editableCenterIds],
   );
+  const readOnlyCenterIds = useMemo(() => {
+    if (isAdmin) return [];
+    const locked = draft.centerIds.filter((id) => !editableCenterIds.includes(id));
+    if (draft.centerIds.length === 1) {
+      locked.push(draft.centerIds[0]);
+    }
+    return Array.from(new Set(locked));
+  }, [isAdmin, draft.centerIds, editableCenterIds]);
 
   useEffect(() => {
     if (!visible) return;
@@ -383,8 +469,83 @@ export function TemplateEditorModal({
     setEditorMode('visual');
     setJsonText(serializeTemplateLayout(initialDraft));
     setShowSongPicker(false);
+    setDraftMediaFolderKey(newDraftMediaFolderKey());
+    setUploadingField(null);
     setError(null);
   }, [visible, initialDraft]);
+
+  const mediaFolder = useMemo(
+    () => buildTemplateMediaFolder(templateId, draftMediaFolderKey, draft.name),
+    [templateId, draftMediaFolderKey, draft.name],
+  );
+
+  const handleMediaUpload = useCallback(async (
+    field: 'bg' | 'image' | 'video' | 'audio' | 'bgAudio',
+    kind: MediaUploadKind,
+    onUploaded: (url: string) => void,
+  ) => {
+    if (uploadingField) return;
+    setUploadingField(field);
+    setError(null);
+    try {
+      const uploaded = await pickAndUploadTemplateMedia(kind, mediaFolder);
+      if (uploaded?.url) {
+        onUploaded(uploaded.url);
+      }
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : t('templates.uploadFailed'));
+    } finally {
+      setUploadingField(null);
+    }
+  }, [mediaFolder, t, uploadingField]);
+
+  const renderMediaUrlInput = (
+    field: 'bg' | 'image' | 'video' | 'audio' | 'bgAudio',
+    kind: MediaUploadKind,
+    value: string,
+    placeholder: string,
+    onChangeValue: (url: string) => void,
+  ) => {
+    const isBusy = uploadingField === field;
+    const isDisabled = uploadingField !== null;
+    return (
+      <View style={styles.urlInputRow}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeValue}
+          placeholder={placeholder}
+          placeholderTextColor="#9CA3AF"
+          autoCapitalize="none"
+          style={[styles.input, styles.urlInputFlex]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.uploadMediaLabel', { kind })}
+          accessibilityState={{ disabled: isDisabled, busy: isBusy }}
+          disabled={isDisabled}
+          onPress={() => void handleMediaUpload(field, kind, onChangeValue)}
+          style={[styles.uploadUrlButton, isDisabled && styles.disabledButton]}
+        >
+          {isBusy
+            ? <ActivityIndicator size="small" color={colors.white} />
+            : <Upload size={13} color={colors.white} />}
+          <Text style={styles.uploadUrlButtonText}>
+            {isBusy ? t('templates.uploadingMedia') : t('templates.uploadMedia')}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  };
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== TEMPLATE_CLIPBOARD_KEY) return;
+      setClipboard(readWebClipboard());
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   const currentSlideIndex = Math.min(selectedSlideIndex, Math.max(0, draft.slides.length - 1));
   const currentSlide = draft.slides[currentSlideIndex] || draft.slides[0];
@@ -488,14 +649,19 @@ export function TemplateEditorModal({
 
   const handleCopySelection = useCallback(() => {
     const items = cloneClipboardItems(currentSlide, validatedSelections);
-    if (items.length > 0) setClipboard(items);
+    if (items.length > 0) {
+      setClipboard(items);
+      writeWebClipboard(items);
+    }
   }, [currentSlide, validatedSelections]);
 
   const handlePasteClipboard = useCallback(() => {
-    if (clipboard.length === 0) return;
+    const stored = readWebClipboard();
+    const itemsToPaste = stored.length > 0 ? stored : clipboard;
+    if (itemsToPaste.length === 0) return;
     let nextPasted: CanvasElementRef[] = [];
     updateSlideAt(currentSlideIndex, (slide) => {
-      const result = pasteClipboardItems(slide, clipboard, draft.aspectRatio);
+      const result = pasteClipboardItems(slide, itemsToPaste, draft.aspectRatio);
       nextPasted = result.pastedRefs;
       return result.slide;
     });
@@ -525,12 +691,159 @@ export function TemplateEditorModal({
       setSlideMenuIndex(null);
       return;
     }
-    if (isDirty) {
+    if (checkIsDirty()) {
       setShowDiscardConfirm(true);
       return;
     }
     onClose();
-  }, [isSaving, elementMenu, slideMenuIndex, isDirty, onClose]);
+  }, [isSaving, elementMenu, slideMenuIndex, checkIsDirty, onClose]);
+
+  const handleSelectSlide = useCallback((idx: number) => {
+    setSelectedSlideIndex(idx);
+    setSelectedElements([]);
+    setEditingTextId(null);
+    setElementMenu(null);
+  }, []);
+
+  const handleMenuSlideIndexChange = useCallback((nextIndex: number | null) => {
+    setElementMenu(null);
+    setSlideMenuIndex(nextIndex);
+  }, []);
+
+  const handleUpdateElementBounds = useCallback(
+    (ref: CanvasElementRef, patch: { x?: number; y?: number; width?: number; height?: number; zIndex?: number }) => {
+      updateSlideAt(currentSlideIndex, (slide) =>
+        updateElementBounds(slide, ref, patch, draft.aspectRatio),
+      );
+    },
+    [currentSlideIndex, draft.aspectRatio, updateSlideAt],
+  );
+
+  const handleMoveSelection = useCallback(
+    (dx: number, dy: number) => {
+      updateSlideAt(currentSlideIndex, (slide) =>
+        moveElementsByDelta(slide, validatedSelections, dx, dy, draft.aspectRatio),
+      );
+    },
+    [currentSlideIndex, draft.aspectRatio, updateSlideAt, validatedSelections],
+  );
+
+  const handleStartInlineEdit = useCallback((id: string) => {
+    setEditingTextId(id);
+  }, []);
+
+  const handleEndInlineEdit = useCallback(() => {
+    setEditingTextId(null);
+  }, []);
+
+  const handleElementContextMenu = useCallback(
+    (ref: CanvasElementRef, cx: number, cy: number) => {
+      if (!validatedSelections.some((item) => elementRefKey(item) === elementRefKey(ref))) {
+        setSelectedElements([ref]);
+      }
+      setElementMenu({ x: cx, y: cy, ref });
+    },
+    [validatedSelections],
+  );
+
+  const insertSlideAfter = useCallback(
+    (atIndex: number) => {
+      let nextSlideIndex = atIndex + 1;
+      commitDraft((current) => {
+        const res = insertBlankSlideAfter(current.slides, atIndex, current.referenceSlideIndex);
+        nextSlideIndex = res.newSlideIndex;
+        return {
+          ...current,
+          slides: res.slides,
+          referenceSlideIndex: res.referenceSlideIndex,
+        };
+      });
+      setSelectedSlideIndex(nextSlideIndex);
+      setSelectedElements([]);
+      setEditingTextId(null);
+    },
+    [commitDraft],
+  );
+
+  const duplicateSlideAt = useCallback(
+    (atIndex: number) => {
+      const insertAt = atIndex + 1;
+      commitDraft((current) => {
+        const nextSlides = [...current.slides];
+        nextSlides.splice(insertAt, 0, duplicateSlideWithFreshIds(current.slides[atIndex]));
+        return {
+          ...current,
+          slides: nextSlides,
+          referenceSlideIndex: current.referenceSlideIndex >= insertAt
+            ? current.referenceSlideIndex + 1
+            : current.referenceSlideIndex,
+        };
+      });
+      setSelectedSlideIndex(insertAt);
+      setSelectedElements([]);
+      setEditingTextId(null);
+    },
+    [commitDraft],
+  );
+
+  const removeSlideAt = useCallback(
+    (atIndex: number) => {
+      if (draft.slides.length <= 1) return;
+      commitDraft((current) => {
+        if (current.slides.length <= 1) return current;
+        const nextSlides = current.slides.filter((_, index) => index !== atIndex);
+        let nextReference = current.referenceSlideIndex;
+        if (nextReference === atIndex) {
+          nextReference = 0;
+          nextSlides[0] = ensureSongContentStyles(nextSlides[0], current.aspectRatio);
+        } else if (nextReference > atIndex) {
+          nextReference -= 1;
+        }
+        return {
+          ...current,
+          slides: nextSlides,
+          referenceSlideIndex: nextReference,
+        };
+      });
+      setSelectedSlideIndex((prev) => Math.max(0, prev >= atIndex ? prev - 1 : prev));
+      setSelectedElements([]);
+      setEditingTextId(null);
+    },
+    [commitDraft, draft.slides.length],
+  );
+
+  const setReferenceSlideAt = useCallback(
+    (atIndex: number) => {
+      commitDraft((current) => ({
+        ...current,
+        referenceSlideIndex: atIndex,
+        slides: current.slides.map((slide, index) =>
+          index === atIndex ? ensureSongContentStyles(slide, current.aspectRatio) : slide,
+        ),
+      }));
+    },
+    [commitDraft],
+  );
+
+  const handleAddCurrentSlide = useCallback(() => insertSlideAfter(currentSlideIndex), [insertSlideAfter, currentSlideIndex]);
+  const handleDuplicateCurrentSlide = useCallback(() => duplicateSlideAt(currentSlideIndex), [duplicateSlideAt, currentSlideIndex]);
+  const handleSetReferenceCurrentSlide = useCallback(() => setReferenceSlideAt(currentSlideIndex), [setReferenceSlideAt, currentSlideIndex]);
+  const handleRemoveCurrentSlide = useCallback(() => removeSlideAt(currentSlideIndex), [removeSlideAt, currentSlideIndex]);
+
+  const updateTextOverlay = useCallback(
+    (id: string, patch: Partial<PresentationTextOverlay>) => {
+      updateSlideAt(currentSlideIndex, (slide) => ({
+        ...slide,
+        text: (slide.text || []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      }));
+    },
+    [currentSlideIndex, updateSlideAt],
+  );
+
+  const handleChangeInlineText = useCallback(
+    (id: string, value: string) => updateTextOverlay(id, { content: value }),
+    [updateTextOverlay],
+  );
 
   const keyStateRef = useRef({
     draft,
@@ -661,7 +974,7 @@ export function TemplateEditorModal({
 
       return false;
     },
-    visible && editorMode === 'visual' && !showSongPicker,
+    visible && !isPreviewOpen && editorMode === 'visual' && !showSongPicker,
   );
 
   function setAspectRatio(aspectRatio: AspectRatio) {
@@ -677,74 +990,6 @@ export function TemplateEditorModal({
         opacity: slide.background?.opacity ?? 1,
         ...patch,
       },
-    }));
-  }
-
-  function insertSlideAfter(atIndex: number) {
-    const insertAt = atIndex + 1;
-    commitDraft((current) => {
-      const nextSlides = [...current.slides];
-      nextSlides.splice(insertAt, 0, createDefaultSlide(current.aspectRatio));
-      return {
-        ...current,
-        slides: nextSlides,
-        referenceSlideIndex: current.referenceSlideIndex >= insertAt
-          ? current.referenceSlideIndex + 1
-          : current.referenceSlideIndex,
-      };
-    });
-    setSelectedSlideIndex(insertAt);
-    setSelectedElements([]);
-    setEditingTextId(null);
-  }
-
-  function duplicateSlideAt(atIndex: number) {
-    const insertAt = atIndex + 1;
-    commitDraft((current) => {
-      const nextSlides = [...current.slides];
-      nextSlides.splice(insertAt, 0, duplicateSlideWithFreshIds(current.slides[atIndex]));
-      return {
-        ...current,
-        slides: nextSlides,
-        referenceSlideIndex: current.referenceSlideIndex >= insertAt
-          ? current.referenceSlideIndex + 1
-          : current.referenceSlideIndex,
-      };
-    });
-    setSelectedSlideIndex(insertAt);
-    setSelectedElements([]);
-    setEditingTextId(null);
-  }
-
-  function removeSlideAt(atIndex: number) {
-    if (draft.slides.length <= 1) return;
-    commitDraft((current) => {
-      const nextSlides = current.slides.filter((_, index) => index !== atIndex);
-      let nextReference = current.referenceSlideIndex;
-      if (nextReference === atIndex) {
-        nextReference = 0;
-        nextSlides[0] = ensureSongContentStyles(nextSlides[0], current.aspectRatio);
-      } else if (nextReference > atIndex) {
-        nextReference -= 1;
-      }
-      return {
-        ...current,
-        slides: nextSlides,
-        referenceSlideIndex: nextReference,
-      };
-    });
-    setSelectedSlideIndex((prev) => Math.max(0, prev >= atIndex ? prev - 1 : prev));
-    setSelectedElements([]);
-    setEditingTextId(null);
-  }
-
-  function setReferenceSlideAt(atIndex: number) {
-    commitDraft((current) => ({
-      ...current,
-      referenceSlideIndex: atIndex,
-      slides: current.slides.map((slide, index) =>
-        index === atIndex ? ensureSongContentStyles(slide, current.aspectRatio) : slide,
-      ),
     }));
   }
 
@@ -849,13 +1094,6 @@ export function TemplateEditorModal({
     setDebugMode(false);
   }
 
-  function updateTextOverlay(id: string, patch: Partial<PresentationTextOverlay>) {
-    updateSlideAt(currentSlideIndex, (slide) => ({
-      ...slide,
-      text: (slide.text || []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
-    }));
-  }
-
   function updateImageOverlay(id: string, patch: Partial<PresentationImageOverlay>) {
     updateSlideAt(currentSlideIndex, (slide) => ({
       ...slide,
@@ -939,6 +1177,10 @@ export function TemplateEditorModal({
       setError(t('templates.nameRequired'));
       return;
     }
+    if (!isAdmin && candidate.centerIds.length === 0) {
+      setError(t('templates.centerRequiredForEditor'));
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {
@@ -958,23 +1200,23 @@ export function TemplateEditorModal({
     { key: 'bottomRightTextStyle', label: t('templates.styleBottomRight') },
   ];
 
-  const alignLabels: Record<SlideAlignment, string> = {
-    left: t('templates.alignLeft'),
-    center: t('templates.alignCenter'),
-    right: t('templates.alignRight'),
-    top: t('templates.alignTop'),
-    middle: t('templates.alignMiddle'),
-    bottom: t('templates.alignBottom'),
-  };
-
-  const zLabels: Record<(typeof Z_ACTIONS)[number], string> = {
-    front: t('templates.bringFront'),
-    forward: t('templates.bringForward'),
-    backward: t('templates.sendBackward'),
-    back: t('templates.sendBack'),
-  };
-
   const isMultiSelect = validatedSelections.length > 1;
+  const isPrimaryLocked = Boolean(primarySelection && isElementLocked(currentSlide, primarySelection));
+  const allSelectedLocked = validatedSelections.length > 0
+    && validatedSelections.every((ref) => isElementLocked(currentSlide, ref));
+  const lockMenuTargets = elementMenu
+    ? (isMultiSelect ? validatedSelections : [elementMenu.ref])
+    : [];
+  const areMenuTargetsLocked = lockMenuTargets.length > 0
+    && lockMenuTargets.every((ref) => isElementLocked(currentSlide, ref));
+  const trimmableTextRefs = elementMenu
+    ? (isMultiSelect
+        ? validatedSelections.filter((item) => item.kind === 'text')
+        : elementMenu.ref.kind === 'text'
+          ? [elementMenu.ref]
+          : []
+      ).filter((ref) => !isElementLocked(currentSlide, ref))
+    : [];
   const selectedTextOverlay = primarySelection?.kind === 'text'
     ? currentSlide.text?.find((item) => item.id === primarySelection.id)
     : undefined;
@@ -991,12 +1233,15 @@ export function TemplateEditorModal({
     ? resolveSongStyleForKey(currentSlide, primarySelection.key, draft.aspectRatio)
     : undefined;
 
+  const slideDims = getSlideDimensions(draft.aspectRatio);
   const canvasMaxWidth = isWideWorkspace
-    ? Math.max(460, windowWidth - 490)
+    ? (stageSize ? Math.max(200, stageSize.width - 2) : Math.max(320, windowWidth - 536))
     : Math.max(200, windowWidth - 156);
   const canvasMaxHeight = isWideWorkspace
-    ? Math.max(400, windowHeight - 170)
+    ? (stageSize ? Math.max(160, stageSize.height - 2) : Math.max(200, windowHeight - 480))
     : Math.max(180, Math.round(windowHeight * 0.34));
+
+  if (!visible) return null;
 
   const metadataCard = (
     <View style={styles.card}>
@@ -1022,39 +1267,43 @@ export function TemplateEditorModal({
         />
       </View>
 
-      <View style={styles.rowGap}>
-        <View style={styles.flexField}>
+      <View style={styles.twoColRow}>
+        <View style={styles.twoColCell}>
           <Text style={styles.fieldLabel}>{t('templates.aspectRatioLabel')}</Text>
-          <View style={styles.rowGap}>
-            {(['16:9', '4:3'] as const).map((ratio) => {
-              const active = draft.aspectRatio === ratio;
-              return (
-                <Pressable
-                  key={ratio}
-                  accessibilityRole="button"
-                  onPress={() => setAspectRatio(ratio)}
-                  style={[styles.segmentButton, active && styles.segmentButtonActive]}
-                >
-                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {ratio}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <PropertySelect
+            title={t('templates.aspectRatioLabel')}
+            accessibilityLabel={t('templates.aspectRatioLabel')}
+            value={draft.aspectRatio}
+            options={ASPECT_RATIO_OPTIONS}
+            onChange={(nextRatio) => {
+              if (nextRatio === '16:9' || nextRatio === '4:3') {
+                setAspectRatio(nextRatio);
+              }
+            }}
+          />
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => commitDraft((current) => ({ ...current, isDefault: !current.isDefault }))}
-          style={styles.defaultToggle}
-        >
-          <View style={[styles.checkbox, draft.isDefault && styles.checkboxChecked]}>
-            {draft.isDefault ? <Check size={12} color={colors.white} /> : null}
-          </View>
-          <Text style={styles.defaultToggleText}>{t('templates.defaultLabel')}</Text>
-        </Pressable>
+        <View style={styles.defaultCheckboxWrap}>
+          <PropertyCheckbox
+            label={t('templates.defaultLabel')}
+            checked={draft.isDefault}
+            onChange={(checked) => commitDraft((current) => ({ ...current, isDefault: checked }))}
+          />
+        </View>
       </View>
+
+      {centers.length > 0 || draft.centerIds.length > 0 || !isAdmin ? (
+        <TemplateCenterPicker
+          compact
+          centers={centers}
+          selectableCenters={selectableCenters}
+          selectedCenterIds={draft.centerIds}
+          readOnlyCenterIds={readOnlyCenterIds}
+          onChange={(centerIds) => commitDraft((current) => ({ ...current, centerIds }))}
+          label={t('templates.centersLabel')}
+          hint={isAdmin ? t('templates.centersAdminHint') : t('templates.centersEditorHint')}
+        />
+      ) : null}
     </View>
   );
 
@@ -1080,562 +1329,623 @@ export function TemplateEditorModal({
                 })
               : '';
 
-  const inspectorCard = primarySelection && selectedBox ? (
-    <View style={styles.card}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{selectionTitle}</Text>
-        <View style={styles.rowGap}>
-          {hasDeletableSelection ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={handleDeleteSelected}
-              style={[styles.chipButton, styles.dangerChip]}
-            >
-              <Trash2 size={13} color={colors.error} />
-              <Text style={styles.dangerChipText}>{t('templates.deleteElement')}</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setSelectedElements([]);
-              setEditingTextId(null);
-            }}
-            style={styles.chipButton}
-          >
-            <X size={13} color={colors.forestDeep} />
-          </Pressable>
-        </View>
-      </View>
+  const isSongStyleSelection = !isMultiSelect && primarySelection?.kind === 'songStyle' && Boolean(selectedSongStyle);
+  const currentBgType = currentSlide.background?.type || 'color';
+  const currentBgOpacityPct = Math.round((currentSlide.background?.opacity ?? 1) * 100);
+  const primaryOverlayRotation = isMultiSelect
+    ? null
+    : (selectedTextOverlay?.rotation
+        ?? selectedImageOverlay?.rotation
+        ?? selectedVideoOverlay?.rotation
+        ?? selectedAudioOverlay?.rotation
+        ?? 0);
+  const primaryOverlayOpacityPct = isMultiSelect
+    ? 50
+    : Math.round(
+        (selectedTextOverlay?.opacity
+          ?? selectedImageOverlay?.opacity
+          ?? selectedVideoOverlay?.opacity
+          ?? selectedAudioOverlay?.opacity
+          ?? 1) * 100,
+      );
 
-      <View style={styles.fieldGroup}>
-        <Text style={styles.fieldLabel}>{t('templates.alignmentLabel')}</Text>
-        <View style={styles.rowGap}>
-          {ALIGNMENTS.map((alignment) => (
-            <Pressable
-              key={alignment}
-              accessibilityRole="button"
-              onPress={() =>
-                updateSlideAt(currentSlideIndex, (slide) =>
-                  applyGroupAlignment(slide, validatedSelections, alignment, draft.aspectRatio),
-                )
-              }
-              style={styles.chipButton}
-            >
-              <Text style={styles.chipButtonText}>{alignLabels[alignment]}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+  function updatePrimaryOverlayVisual(patch: { rotation?: number; opacity?: number }) {
+    if (isMultiSelect || !primarySelection || primarySelection.kind === 'songStyle') return;
+    if (primarySelection.kind === 'text') {
+      updateTextOverlay(primarySelection.id, patch);
+    } else if (primarySelection.kind === 'image') {
+      updateImageOverlay(primarySelection.id, patch);
+    } else if (primarySelection.kind === 'video') {
+      updateVideoOverlay(primarySelection.id, patch);
+    } else if (primarySelection.kind === 'audio') {
+      updateAudioOverlay(primarySelection.id, patch);
+    }
+  }
 
-      {isMultiSelect ? (
+  const propertiesPanel = (
+    <View style={styles.propertiesCard}>
+      <Text style={styles.propertiesHeading}>{t('templates.propertiesHeading')}</Text>
+
+      <View style={styles.propertiesSectionDivider}>
+        <Text style={styles.sectionTitle}>{t('templates.backgroundHeading')}</Text>
+
         <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>{t('templates.groupSizeLabel')}</Text>
-          <View style={styles.rowGap}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                updateSlideAt(currentSlideIndex, (slide) =>
-                  applySameDimension(slide, validatedSelections, 'width', draft.aspectRatio),
-                )
-              }
-              style={styles.chipButton}
-            >
-              <Text style={styles.chipButtonText}>{t('templates.sameWidth')}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                updateSlideAt(currentSlideIndex, (slide) =>
-                  applySameDimension(slide, validatedSelections, 'height', draft.aspectRatio),
-                )
-              }
-              style={styles.chipButton}
-            >
-              <Text style={styles.chipButtonText}>{t('templates.sameHeight')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>{t('templates.layerOrderLabel')}</Text>
-          <View style={styles.rowGap}>
-            {Z_ACTIONS.map((action) => (
-              <Pressable
-                key={action}
-                accessibilityRole="button"
-                onPress={() =>
-                  updateSlideAt(currentSlideIndex, (slide) =>
-                    adjustElementZIndex(
-                      slide,
-                      primarySelection,
-                      action,
-                      isReferenceSlide,
-                      draft.aspectRatio,
-                    ),
-                  )
-                }
-                style={styles.chipButton}
-              >
-                {action === 'front' || action === 'forward' ? (
-                  <ArrowUp size={12} color={colors.forestDeep} />
-                ) : (
-                  <ArrowDown size={12} color={colors.forestDeep} />
-                )}
-                <Text style={styles.chipButtonText}>{zLabels[action]}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
-
-      {!isMultiSelect && primarySelection.kind === 'songStyle' && selectedSongStyle ? (
-        <>
-          <View style={styles.rowGap}>
-            {songStyleTabs.map((item) => {
-              const active = primarySelection.key === item.key;
-              return (
-                <Pressable
-                  key={item.key}
-                  accessibilityRole="button"
-                  onPress={() => setSelectedElements([{ kind: 'songStyle', key: item.key }])}
-                  style={[styles.chipButton, active && styles.chipButtonActive]}
-                >
-                  <Text style={[styles.chipButtonText, active && styles.chipButtonTextActive]}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <TextStyleControls
-            styleValue={selectedSongStyle}
-            onPatchStyle={(patch) => updateSongStyle(primarySelection.key, patch)}
-            colorLabel={t('templates.colorLabel')}
-            fontSizeLabel={t('templates.fontSizeLabel')}
-            fontFamilyLabel={t('templates.fontFamilyLabel')}
-            opacityLabel={t('templates.opacityLabel')}
-            boldLabel={t('templates.boldLabel')}
-            normalLabel={t('templates.normalLabel')}
-            italicLabel={t('templates.italicLabel')}
-            selectColorLabel={(color) => t('centers.selectColor', { color })}
-          />
-          <BoundsInspector
-            positionLabel={t('templates.positionLabel')}
-            rotationLabel={t('templates.rotationLabel')}
-            box={selectedBox}
-            onChangeBounds={(patch) =>
-              updateSlideAt(currentSlideIndex, (slide) =>
-                updateElementBounds(slide, primarySelection, patch, draft.aspectRatio),
-              )
-            }
-          />
-        </>
-      ) : null}
-
-      {!isMultiSelect && primarySelection.kind === 'text' && selectedTextOverlay ? (
-        <>
-          <View style={styles.fieldGroup}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.fieldLabel}>{t('templates.contentLabel')}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setEditingTextId(selectedTextOverlay.id)}
-                style={styles.chipButton}
-              >
-                <Edit3 size={11} color={colors.forestDeep} />
-                <Text style={styles.chipButtonText}>{t('templates.editInline')}</Text>
-              </Pressable>
-            </View>
-            <TextInput
-              value={selectedTextOverlay.content}
-              onChangeText={(value) => updateTextOverlay(selectedTextOverlay.id, { content: value })}
-              placeholder={t('templates.textContentPlaceholder')}
-              placeholderTextColor={colors.muted}
-              multiline
-              style={[styles.input, styles.multilineInput]}
-            />
-          </View>
-          <TextStyleControls
-            styleValue={selectedTextOverlay}
-            opacityValue={selectedTextOverlay.opacity}
-            onPatchStyle={(patch) => updateTextOverlay(selectedTextOverlay.id, patch)}
-            onChangeOpacity={(opacity) => updateTextOverlay(selectedTextOverlay.id, { opacity })}
-            colorLabel={t('templates.colorLabel')}
-            fontSizeLabel={t('templates.fontSizeLabel')}
-            fontFamilyLabel={t('templates.fontFamilyLabel')}
-            opacityLabel={t('templates.opacityLabel')}
-            boldLabel={t('templates.boldLabel')}
-            normalLabel={t('templates.normalLabel')}
-            italicLabel={t('templates.italicLabel')}
-            selectColorLabel={(color) => t('centers.selectColor', { color })}
-          />
-          <BoundsInspector
-            positionLabel={t('templates.positionLabel')}
-            rotationLabel={t('templates.rotationLabel')}
-            box={selectedBox}
-            rotation={selectedTextOverlay.rotation}
-            onChangeBounds={(patch) =>
-              updateSlideAt(currentSlideIndex, (slide) =>
-                updateElementBounds(slide, primarySelection, patch, draft.aspectRatio),
-              )
-            }
-            onChangeRotation={(rotation) => updateTextOverlay(selectedTextOverlay.id, { rotation })}
-          />
-        </>
-      ) : null}
-
-      {!isMultiSelect && primarySelection.kind === 'image' && selectedImageOverlay ? (
-        <>
-          <View style={styles.rowGap}>
-            <View style={styles.flexField}>
-              <Text style={styles.fieldLabel}>{t('templates.bgImageUrl')}</Text>
-              <TextInput
-                value={selectedImageOverlay.url}
-                onChangeText={(value) => updateImageOverlay(selectedImageOverlay.id, { url: value })}
-                placeholder="https://..."
-                placeholderTextColor={colors.muted}
-                autoCapitalize="none"
-                style={styles.input}
-              />
-            </View>
-            <View style={styles.smallField}>
-              <Text style={styles.fieldLabel}>{t('templates.opacityLabel')}</Text>
-              <TextInput
-                value={String(selectedImageOverlay.opacity ?? 1)}
-                keyboardType="decimal-pad"
-                onChangeText={(value) => {
-                  const parsed = Number.parseFloat(value);
-                  if (!Number.isFinite(parsed)) return;
-                  updateImageOverlay(selectedImageOverlay.id, {
-                    opacity: Math.min(1, Math.max(0, parsed)),
-                  });
-                }}
-                style={[styles.input, styles.smallInput]}
-              />
-            </View>
-          </View>
-          <BoundsInspector
-            positionLabel={t('templates.positionLabel')}
-            rotationLabel={t('templates.rotationLabel')}
-            box={selectedBox}
-            rotation={selectedImageOverlay.rotation}
-            onChangeBounds={(patch) =>
-              updateSlideAt(currentSlideIndex, (slide) =>
-                updateElementBounds(slide, primarySelection, patch, draft.aspectRatio),
-              )
-            }
-            onChangeRotation={(rotation) => updateImageOverlay(selectedImageOverlay.id, { rotation })}
-          />
-        </>
-      ) : null}
-
-      {!isMultiSelect && primarySelection.kind === 'video' && selectedVideoOverlay ? (
-        <>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>{t('templates.videoUrlLabel')}</Text>
-            <TextInput
-              value={selectedVideoOverlay.url}
-              onChangeText={(value) => updateVideoOverlay(selectedVideoOverlay.id, { url: value })}
-              placeholder="https://..."
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              style={styles.input}
-            />
-          </View>
-          <View style={styles.rowGap}>
-            <TogglePill
-              label={t('templates.autoPlayLabel')}
-              checked={selectedVideoOverlay.autoPlay ?? true}
-              onPress={() =>
-                updateVideoOverlay(selectedVideoOverlay.id, {
-                  autoPlay: !(selectedVideoOverlay.autoPlay ?? true),
-                })
-              }
-            />
-            <TogglePill
-              label={t('templates.loopLabel')}
-              checked={selectedVideoOverlay.loop ?? false}
-              onPress={() =>
-                updateVideoOverlay(selectedVideoOverlay.id, { loop: !selectedVideoOverlay.loop })
-              }
-            />
-            <TogglePill
-              label={t('templates.mutedLabel')}
-              checked={selectedVideoOverlay.muted ?? false}
-              onPress={() =>
-                updateVideoOverlay(selectedVideoOverlay.id, { muted: !selectedVideoOverlay.muted })
-              }
-            />
-            <TogglePill
-              label={t('templates.hideVideoLabel')}
-              checked={selectedVideoOverlay.hideVideo ?? false}
-              onPress={() =>
-                updateVideoOverlay(selectedVideoOverlay.id, {
-                  hideVideo: !selectedVideoOverlay.hideVideo,
-                })
-              }
-            />
-            <TogglePill
-              label={t('templates.hideAudioLabel')}
-              checked={selectedVideoOverlay.hideAudio ?? false}
-              onPress={() =>
-                updateVideoOverlay(selectedVideoOverlay.id, {
-                  hideAudio: !selectedVideoOverlay.hideAudio,
-                })
-              }
-            />
-          </View>
-          <BoundsInspector
-            positionLabel={t('templates.positionLabel')}
-            rotationLabel={t('templates.rotationLabel')}
-            box={selectedBox}
-            rotation={selectedVideoOverlay.rotation}
-            onChangeBounds={(patch) =>
-              updateSlideAt(currentSlideIndex, (slide) =>
-                updateElementBounds(slide, primarySelection, patch, draft.aspectRatio),
-              )
-            }
-            onChangeRotation={(rotation) => updateVideoOverlay(selectedVideoOverlay.id, { rotation })}
-          />
-        </>
-      ) : null}
-
-      {!isMultiSelect && primarySelection.kind === 'audio' && selectedAudioOverlay ? (
-        <>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>{t('templates.audioUrlLabel')}</Text>
-            <TextInput
-              value={selectedAudioOverlay.url}
-              onChangeText={(value) => updateAudioOverlay(selectedAudioOverlay.id, { url: value })}
-              placeholder="https://...audio.mp3"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              style={styles.input}
-            />
-          </View>
-          <View style={styles.rowGap}>
-            <TogglePill
-              label={t('templates.autoPlayLabel')}
-              checked={selectedAudioOverlay.autoPlay ?? true}
-              onPress={() =>
-                updateAudioOverlay(selectedAudioOverlay.id, {
-                  autoPlay: !(selectedAudioOverlay.autoPlay ?? true),
-                })
-              }
-            />
-            <TogglePill
-              label={t('templates.loopLabel')}
-              checked={selectedAudioOverlay.loop ?? false}
-              onPress={() =>
-                updateAudioOverlay(selectedAudioOverlay.id, { loop: !selectedAudioOverlay.loop })
-              }
-            />
-            <TogglePill
-              label={t('templates.playAcrossSlidesLabel')}
-              checked={selectedAudioOverlay.playAcrossAllSlides ?? false}
-              onPress={() =>
-                updateAudioOverlay(selectedAudioOverlay.id, {
-                  playAcrossAllSlides: !selectedAudioOverlay.playAcrossAllSlides,
-                })
-              }
-            />
-            <TogglePill
-              label={t('templates.hideAudioLabel')}
-              checked={selectedAudioOverlay.visualHidden ?? false}
-              onPress={() =>
-                updateAudioOverlay(selectedAudioOverlay.id, {
-                  visualHidden: !selectedAudioOverlay.visualHidden,
-                })
-              }
-            />
-          </View>
-          <View style={styles.rowGap}>
-            <View style={styles.smallField}>
-              <Text style={styles.fieldLabel}>{t('templates.volumeLabel')}</Text>
-              <TextInput
-                value={String(selectedAudioOverlay.volume ?? 1)}
-                keyboardType="decimal-pad"
-                onChangeText={(value) => {
-                  const parsed = Number.parseFloat(value);
-                  if (!Number.isFinite(parsed)) return;
-                  updateAudioOverlay(selectedAudioOverlay.id, {
-                    volume: Math.min(1, Math.max(0, parsed)),
-                  });
-                }}
-                style={[styles.input, styles.smallInput]}
-              />
-            </View>
-            {!selectedAudioOverlay.playAcrossAllSlides ? (
-              <>
-                <View style={styles.smallField}>
-                  <Text style={styles.fieldLabel}>{t('templates.startSlideLabel')}</Text>
-                  <TextInput
-                    value={String(selectedAudioOverlay.startSlide ?? currentSlideIndex + 1)}
-                    keyboardType="numeric"
-                    onChangeText={(value) => {
-                      const parsed = Number.parseInt(value, 10);
-                      if (!Number.isFinite(parsed)) return;
-                      updateAudioOverlay(selectedAudioOverlay.id, {
-                        startSlide: Math.max(1, Math.min(draft.slides.length, parsed)),
-                      });
-                    }}
-                    style={[styles.input, styles.smallInput]}
-                  />
-                </View>
-                <View style={styles.smallField}>
-                  <Text style={styles.fieldLabel}>{t('templates.endSlideLabel')}</Text>
-                  <TextInput
-                    value={String(selectedAudioOverlay.endSlide ?? currentSlideIndex + 1)}
-                    keyboardType="numeric"
-                    onChangeText={(value) => {
-                      const parsed = Number.parseInt(value, 10);
-                      if (!Number.isFinite(parsed)) return;
-                      updateAudioOverlay(selectedAudioOverlay.id, {
-                        endSlide: Math.max(1, Math.min(draft.slides.length, parsed)),
-                      });
-                    }}
-                    style={[styles.input, styles.smallInput]}
-                  />
-                </View>
-              </>
-            ) : null}
-          </View>
-          <BoundsInspector
-            positionLabel={t('templates.positionLabel')}
-            rotationLabel={t('templates.rotationLabel')}
-            box={selectedBox}
-            rotation={selectedAudioOverlay.rotation}
-            onChangeBounds={(patch) =>
-              updateSlideAt(currentSlideIndex, (slide) =>
-                updateElementBounds(slide, primarySelection, patch, draft.aspectRatio),
-              )
-            }
-            onChangeRotation={(rotation) => updateAudioOverlay(selectedAudioOverlay.id, { rotation })}
-          />
-        </>
-      ) : null}
-    </View>
-  ) : (
-    <View style={styles.card}>
-      <Text style={styles.sectionTitle}>{t('templates.backgroundHeading')}</Text>
-      <View style={styles.rowGap}>
-        {(['color', 'image', 'video'] as const).map((bgType) => {
-          const active = (currentSlide.background?.type || 'color') === bgType;
-          const label = bgType === 'color'
-            ? t('templates.bgColor')
-            : bgType === 'image'
-              ? t('templates.bgImage')
-              : t('templates.bgVideo');
-          return (
-            <Pressable
-              key={bgType}
-              accessibilityRole="button"
-              onPress={() =>
+          <Text style={styles.fieldLabel}>{t('templates.backgroundTypeLabel')}</Text>
+          <PropertySelect
+            title={t('templates.backgroundTypeLabel')}
+            accessibilityLabel={t('templates.backgroundTypeLabel')}
+            value={currentBgType}
+            options={[
+              { label: t('templates.bgColor'), value: 'color' },
+              { label: t('templates.bgImage'), value: 'image' },
+              { label: t('templates.bgVideo'), value: 'video' },
+            ]}
+            onChange={(nextType) => {
+              if (nextType === 'color' || nextType === 'image' || nextType === 'video') {
                 updateBackground({
-                  type: bgType,
-                  value: bgType === 'color' ? '#152D33' : '',
-                })
+                  type: nextType,
+                  value: nextType === 'color' ? '#152D33' : '',
+                });
               }
-              style={[styles.segmentButton, active && styles.segmentButtonActive]}
-            >
-              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+            }}
+          />
+        </View>
 
-      {(currentSlide.background?.type || 'color') === 'color' ? (
-        <>
-          <View style={styles.swatchRow}>
-            {BG_SWATCHES.map((swatch) => {
-              const active =
-                (currentSlide.background?.value || '').toLowerCase() === swatch.toLowerCase();
-              return (
-                <Pressable
-                  key={swatch}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('centers.selectColor', { color: swatch })}
-                  onPress={() => updateBackground({ type: 'color', value: swatch })}
-                  style={[
-                    styles.swatch,
-                    { backgroundColor: swatch },
-                    active && styles.swatchActive,
-                  ]}
-                />
-              );
-            })}
+        {currentBgType === 'color' ? (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>{t('templates.colorLabel')}</Text>
+            <PropertyColorField
+              value={currentSlide.background?.value || '#152D33'}
+              onChange={(value) => updateBackground({ type: 'color', value })}
+              presets={BG_SWATCHES}
+              placeholder="#152D33"
+              fallbackHex="#152d33"
+              accessibilityLabel={t('templates.colorLabel')}
+              selectColorLabel={(color) => t('centers.selectColor', { color })}
+            />
           </View>
-          <Text style={styles.fieldLabel}>{t('templates.bgColorHex')}</Text>
-          <TextInput
-            value={currentSlide.background?.value || '#152D33'}
-            onChangeText={(value) => updateBackground({ type: 'color', value })}
-            placeholder="#152D33"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
-        </>
-      ) : (
-        <>
-          <Text style={styles.fieldLabel}>
-            {currentSlide.background?.type === 'video'
-              ? t('templates.bgVideoUrl')
-              : t('templates.bgImageUrl')}
-          </Text>
-          <TextInput
-            value={currentSlide.background?.value || ''}
-            onChangeText={(value) =>
-              updateBackground({
-                type: currentSlide.background?.type === 'video' ? 'video' : 'image',
-                value,
-              })
-            }
-            placeholder="https://..."
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
-        </>
-      )}
+        ) : (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>
+              {currentBgType === 'video' ? t('templates.bgVideoUrl') : t('templates.bgImageUrl')}
+            </Text>
+            {renderMediaUrlInput(
+              'bg',
+              currentBgType === 'video' ? 'video' : 'image',
+              currentSlide.background?.value || '',
+              'https://...',
+              (value) =>
+                updateBackground({
+                  type: currentBgType === 'video' ? 'video' : 'image',
+                  value,
+                }),
+            )}
+          </View>
+        )}
 
-      <View style={styles.smallField}>
-        <Text style={styles.fieldLabel}>{t('templates.opacityLabel')}</Text>
-        <TextInput
-          value={String(currentSlide.background?.opacity ?? 1)}
-          keyboardType="decimal-pad"
-          onChangeText={(value) => {
-            const parsed = Number.parseFloat(value);
-            if (!Number.isFinite(parsed)) return;
-            updateBackground({ opacity: Math.min(1, Math.max(0, parsed)) });
-          }}
-          style={[styles.input, styles.smallInput]}
+        <PropertySlider
+          label={t('templates.opacityLabel')}
+          displayValue={`${currentBgOpacityPct}%`}
+          value={currentBgOpacityPct}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(pct) => updateBackground({ opacity: pct / 100 })}
         />
       </View>
 
-      {isReferenceSlide ? (
-        <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>{t('templates.songStylesHeading')}</Text>
-          <View style={styles.rowGap}>
-            {songStyleTabs.map((item) => (
+      {primarySelection && selectedBox ? (
+        <View style={styles.propertiesSectionBody}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>{selectionTitle}</Text>
+            <View style={styles.rowGap}>
+              {hasDeletableSelection ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={handleDeleteSelected}
+                  style={[styles.chipButton, styles.dangerChip]}
+                >
+                  <Trash2 size={13} color={colors.error} />
+                  <Text style={styles.dangerChipText}>{t('templates.deleteElement')}</Text>
+                </Pressable>
+              ) : null}
               <Pressable
-                key={item.key}
                 accessibilityRole="button"
-                onPress={() => setSelectedElements([{ kind: 'songStyle', key: item.key }])}
+                onPress={() => {
+                  setSelectedElements([]);
+                  setEditingTextId(null);
+                }}
                 style={styles.chipButton}
               >
-                <Text style={styles.chipButtonText}>{item.label}</Text>
+                <X size={13} color={colors.forestDeep} />
               </Pressable>
-            ))}
+            </View>
           </View>
-        </View>
-      ) : null}
 
-      <View style={styles.fieldGroup}>
+          <PropertyCheckbox
+            label={t('templates.lockedLabel')}
+            checked={allSelectedLocked}
+            onChange={(locked) =>
+              updateSlideAt(currentSlideIndex, (slide) =>
+                setElementsLocked(slide, validatedSelections, locked, draft.aspectRatio),
+              )
+            }
+          />
+
+          {!isSongStyleSelection ? (
+            <>
+              <View style={styles.twoColRow}>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.xPositionLabel')}
+                    value={isMultiSelect ? null : selectedBox.x}
+                    disabled={isMultiSelect || isPrimaryLocked}
+                    placeholder={isMultiSelect ? t('templates.mixedValue') : undefined}
+                    onChangeNumber={(nextX) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { x: nextX }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </View>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.yPositionLabel')}
+                    value={isMultiSelect ? null : selectedBox.y}
+                    disabled={isMultiSelect || isPrimaryLocked}
+                    placeholder={isMultiSelect ? t('templates.mixedValue') : undefined}
+                    onChangeNumber={(nextY) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { y: nextY }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </View>
+              </View>
+
+              <NumericField
+                label={t('templates.rotationLabel')}
+                value={primaryOverlayRotation}
+                disabled={isMultiSelect || isPrimaryLocked}
+                placeholder={isMultiSelect ? t('templates.mixedValue') : undefined}
+                onChangeNumber={(rotation) => updatePrimaryOverlayVisual({ rotation })}
+              />
+
+              <View style={styles.twoColRow}>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.widthLabel')}
+                    value={isMultiSelect ? null : selectedBox.width}
+                    disabled={isMultiSelect || isPrimaryLocked}
+                    placeholder={isMultiSelect ? t('templates.mixedValue') : undefined}
+                    onChangeNumber={(nextWidth) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(
+                          slide,
+                          primarySelection,
+                          { width: nextWidth },
+                          draft.aspectRatio,
+                        ),
+                      )
+                    }
+                  />
+                </View>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.heightLabel')}
+                    value={isMultiSelect ? null : selectedBox.height}
+                    disabled={isMultiSelect || isPrimaryLocked}
+                    placeholder={isMultiSelect ? t('templates.mixedValue') : undefined}
+                    onChangeNumber={(nextHeight) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(
+                          slide,
+                          primarySelection,
+                          { height: nextHeight },
+                          draft.aspectRatio,
+                        ),
+                      )
+                    }
+                  />
+                </View>
+              </View>
+
+              <PropertySlider
+                label={t('templates.opacityLabel')}
+                displayValue={isMultiSelect ? t('templates.mixedValue') : `${primaryOverlayOpacityPct}%`}
+                value={primaryOverlayOpacityPct}
+                min={0}
+                max={100}
+                step={1}
+                disabled={isMultiSelect}
+                onChange={(pct) => updatePrimaryOverlayVisual({ opacity: pct / 100 })}
+              />
+
+              {!isMultiSelect && primarySelection.kind === 'image' && selectedImageOverlay ? (
+                <>
+                  <View style={styles.sectionHr} />
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>{t('templates.bgImageUrl')}</Text>
+                    {renderMediaUrlInput(
+                      'image',
+                      'image',
+                      selectedImageOverlay.url,
+                      'https://...',
+                      (value) => updateImageOverlay(selectedImageOverlay.id, { url: value }),
+                    )}
+                  </View>
+                  <NumericField
+                    label={t('templates.zIndexLabel')}
+                    value={selectedBox.zIndex}
+                    onChangeNumber={(zIndex) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { zIndex }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </>
+              ) : null}
+
+              {!isMultiSelect && primarySelection.kind === 'video' && selectedVideoOverlay ? (
+                <>
+                  <View style={styles.sectionHr} />
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>{t('templates.videoUrlLabel')}</Text>
+                    {renderMediaUrlInput(
+                      'video',
+                      'video',
+                      selectedVideoOverlay.url,
+                      'https://...',
+                      (value) => updateVideoOverlay(selectedVideoOverlay.id, { url: value }),
+                    )}
+                  </View>
+                  <View style={styles.checkboxList}>
+                    <PropertyCheckbox
+                      label={t('templates.autoPlayLabel')}
+                      checked={selectedVideoOverlay.autoPlay ?? true}
+                      onChange={(autoPlay) => updateVideoOverlay(selectedVideoOverlay.id, { autoPlay })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.loopLabel')}
+                      checked={selectedVideoOverlay.loop ?? false}
+                      onChange={(loop) => updateVideoOverlay(selectedVideoOverlay.id, { loop })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.mutedLabel')}
+                      checked={selectedVideoOverlay.muted ?? false}
+                      onChange={(muted) => updateVideoOverlay(selectedVideoOverlay.id, { muted })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.hideVideoLabel')}
+                      checked={selectedVideoOverlay.hideVideo ?? false}
+                      onChange={(hideVideo) => updateVideoOverlay(selectedVideoOverlay.id, { hideVideo })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.hideAudioLabel')}
+                      checked={selectedVideoOverlay.hideAudio ?? false}
+                      onChange={(hideAudio) => updateVideoOverlay(selectedVideoOverlay.id, { hideAudio })}
+                    />
+                  </View>
+                  <NumericField
+                    label={t('templates.zIndexLabel')}
+                    value={selectedBox.zIndex}
+                    onChangeNumber={(zIndex) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { zIndex }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </>
+              ) : null}
+
+              {!isMultiSelect && primarySelection.kind === 'audio' && selectedAudioOverlay ? (
+                <>
+                  <View style={styles.sectionHr} />
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>{t('templates.audioUrlLabel')}</Text>
+                    {renderMediaUrlInput(
+                      'audio',
+                      'audio',
+                      selectedAudioOverlay.url,
+                      'https://...audio.mp3',
+                      (value) => updateAudioOverlay(selectedAudioOverlay.id, { url: value }),
+                    )}
+                  </View>
+                  <View style={styles.checkboxList}>
+                    <PropertyCheckbox
+                      label={t('templates.autoPlayLabel')}
+                      checked={selectedAudioOverlay.autoPlay ?? true}
+                      onChange={(autoPlay) => updateAudioOverlay(selectedAudioOverlay.id, { autoPlay })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.loopLabel')}
+                      checked={selectedAudioOverlay.loop ?? false}
+                      onChange={(loop) => updateAudioOverlay(selectedAudioOverlay.id, { loop })}
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.hideAudioLabel')}
+                      checked={selectedAudioOverlay.visualHidden ?? false}
+                      onChange={(visualHidden) =>
+                        updateAudioOverlay(selectedAudioOverlay.id, { visualHidden })
+                      }
+                    />
+                    <PropertyCheckbox
+                      label={t('templates.playAcrossSlidesLabel')}
+                      checked={selectedAudioOverlay.playAcrossAllSlides ?? false}
+                      onChange={(playAcrossAllSlides) =>
+                        updateAudioOverlay(selectedAudioOverlay.id, { playAcrossAllSlides })
+                      }
+                    />
+                  </View>
+                  <PropertySlider
+                    label={t('templates.volumeLabel')}
+                    displayValue={`${Math.round((selectedAudioOverlay.volume ?? 1) * 100)}%`}
+                    value={Math.round((selectedAudioOverlay.volume ?? 1) * 100)}
+                    min={0}
+                    max={100}
+                    step={5}
+                    onChange={(pct) => updateAudioOverlay(selectedAudioOverlay.id, { volume: pct / 100 })}
+                  />
+                  {!selectedAudioOverlay.playAcrossAllSlides ? (
+                    <View style={styles.twoColRow}>
+                      <View style={styles.twoColCell}>
+                        <NumericField
+                          label={t('templates.startSlideLabel')}
+                          value={selectedAudioOverlay.startSlide ?? currentSlideIndex + 1}
+                          onChangeNumber={(parsed) =>
+                            updateAudioOverlay(selectedAudioOverlay.id, {
+                              startSlide: Math.max(1, Math.min(draft.slides.length, parsed)),
+                            })
+                          }
+                        />
+                      </View>
+                      <View style={styles.twoColCell}>
+                        <NumericField
+                          label={t('templates.endSlideLabel')}
+                          value={selectedAudioOverlay.endSlide ?? currentSlideIndex + 1}
+                          onChangeNumber={(parsed) =>
+                            updateAudioOverlay(selectedAudioOverlay.id, {
+                              endSlide: Math.max(1, Math.min(draft.slides.length, parsed)),
+                            })
+                          }
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+                  <NumericField
+                    label={t('templates.zIndexLabel')}
+                    value={selectedBox.zIndex}
+                    onChangeNumber={(zIndex) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { zIndex }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </>
+              ) : null}
+
+              {!isMultiSelect && primarySelection.kind === 'text' && selectedTextOverlay ? (
+                <>
+                  <View style={styles.sectionHr} />
+                  <View style={styles.fieldGroup}>
+                    <View style={styles.sectionHeader}>
+                      <Text style={styles.fieldLabel}>{t('templates.contentLabel')}</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setEditingTextId(selectedTextOverlay.id)}
+                        style={styles.chipButton}
+                      >
+                        <Edit3 size={11} color={colors.forestDeep} />
+                        <Text style={styles.chipButtonText}>{t('templates.editInline')}</Text>
+                      </Pressable>
+                    </View>
+                    <TextInput
+                      value={selectedTextOverlay.content}
+                      onChangeText={(value) => updateTextOverlay(selectedTextOverlay.id, { content: value })}
+                      placeholder={t('templates.textContentPlaceholder')}
+                      placeholderTextColor="#9CA3AF"
+                      multiline
+                      style={[styles.input, styles.multilineInput]}
+                    />
+                  </View>
+                  <TextStyleControls
+                    styleValue={selectedTextOverlay}
+                    onPatchStyle={(patch) => updateTextOverlay(selectedTextOverlay.id, patch)}
+                    fontFamilyLabel={t('templates.fontFamilyLabel')}
+                    fontSizeLabel={t('templates.fontSizeLabel')}
+                    fontStyleLabel={t('templates.fontStyleLabel')}
+                    colorLabel={t('templates.colorLabel')}
+                    horizontalAlignLabel={t('templates.horizontalAlignLabel')}
+                    verticalAlignLabel={t('templates.verticalAlignLabel')}
+                    alignLeftLabel={t('templates.alignLeft')}
+                    alignCenterLabel={t('templates.alignCenter')}
+                    alignRightLabel={t('templates.alignRight')}
+                    alignTopLabel={t('templates.alignTop')}
+                    alignMiddleLabel={t('templates.alignMiddle')}
+                    alignBottomLabel={t('templates.alignBottom')}
+                    selectColorLabel={(color) => t('centers.selectColor', { color })}
+                  />
+                  <NumericField
+                    label={t('templates.zIndexLabel')}
+                    value={selectedBox.zIndex}
+                    onChangeNumber={(zIndex) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { zIndex }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </>
+              ) : null}
+            </>
+          ) : selectedSongStyle && primarySelection.kind === 'songStyle' ? (
+            <>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>{t('templates.songStylesHeading')}</Text>
+                <PropertySelect
+                  title={t('templates.songStylesHeading')}
+                  accessibilityLabel={t('templates.songStylesHeading')}
+                  value={primarySelection.key}
+                  options={songStyleTabs.map((item) => ({ label: item.label, value: item.key }))}
+                  onChange={(nextKey) =>
+                    setSelectedElements([{ kind: 'songStyle', key: nextKey as SongStyleKey }])
+                  }
+                />
+              </View>
+
+              <View style={styles.twoColRow}>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.xPositionLabel')}
+                    value={selectedBox.x}
+                    disabled={isPrimaryLocked}
+                    onChangeNumber={(nextX) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { x: nextX }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </View>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.yPositionLabel')}
+                    value={selectedBox.y}
+                    disabled={isPrimaryLocked}
+                    onChangeNumber={(nextY) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(slide, primarySelection, { y: nextY }, draft.aspectRatio),
+                      )
+                    }
+                  />
+                </View>
+              </View>
+
+              <View style={styles.twoColRow}>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.widthLabel')}
+                    value={selectedBox.width}
+                    disabled={isPrimaryLocked}
+                    onChangeNumber={(nextWidth) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(
+                          slide,
+                          primarySelection,
+                          { width: nextWidth },
+                          draft.aspectRatio,
+                        ),
+                      )
+                    }
+                  />
+                </View>
+                <View style={styles.twoColCell}>
+                  <NumericField
+                    label={t('templates.heightLabel')}
+                    value={selectedBox.height}
+                    disabled={isPrimaryLocked}
+                    onChangeNumber={(nextHeight) =>
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        updateElementBounds(
+                          slide,
+                          primarySelection,
+                          { height: nextHeight },
+                          draft.aspectRatio,
+                        ),
+                      )
+                    }
+                  />
+                </View>
+              </View>
+
+              <NumericField
+                label={t('templates.zIndexLabel')}
+                value={selectedBox.zIndex}
+                onChangeNumber={(zIndex) =>
+                  updateSlideAt(currentSlideIndex, (slide) =>
+                    updateElementBounds(slide, primarySelection, { zIndex }, draft.aspectRatio),
+                  )
+                }
+              />
+
+              <View style={styles.sectionHr} />
+
+              <TextStyleControls
+                styleValue={selectedSongStyle}
+                onPatchStyle={(patch) => updateSongStyle(primarySelection.key, patch)}
+                fontFamilyLabel={t('templates.fontFamilyLabel')}
+                fontSizeLabel={t('templates.fontSizeLabel')}
+                fontStyleLabel={t('templates.fontStyleLabel')}
+                colorLabel={t('templates.colorLabel')}
+                horizontalAlignLabel={t('templates.horizontalAlignLabel')}
+                verticalAlignLabel={t('templates.verticalAlignLabel')}
+                alignLeftLabel={t('templates.alignLeft')}
+                alignCenterLabel={t('templates.alignCenter')}
+                alignRightLabel={t('templates.alignRight')}
+                alignTopLabel={t('templates.alignTop')}
+                alignMiddleLabel={t('templates.alignMiddle')}
+                alignBottomLabel={t('templates.alignBottom')}
+                selectColorLabel={(color) => t('centers.selectColor', { color })}
+              />
+            </>
+          ) : null}
+
+          {isMultiSelect ? (
+            <>
+              <View style={styles.sectionHr} />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>{t('templates.groupSizeLabel')}</Text>
+                <PropertySelect
+                  title={t('templates.groupSizeLabel')}
+                  accessibilityLabel={t('templates.groupSizeLabel')}
+                  value=""
+                  placeholder={t('templates.selectOptionPlaceholder')}
+                  options={[
+                    { label: t('templates.sameWidth'), value: 'width' },
+                    { label: t('templates.sameHeight'), value: 'height' },
+                  ]}
+                  onChange={(dim) => {
+                    if (dim !== 'width' && dim !== 'height') return;
+                    updateSlideAt(currentSlideIndex, (slide) =>
+                      applySameDimension(slide, validatedSelections, dim, draft.aspectRatio),
+                    );
+                  }}
+                />
+              </View>
+            </>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.propertiesSectionBody}>
+          <View style={styles.emptySelectionBox}>
+            <Text style={styles.emptySelectionText}>{t('templates.selectElementPrompt')}</Text>
+            <Text style={styles.emptySelectionSubText}>{t('templates.selectElementSubPrompt')}</Text>
+          </View>
+          {isReferenceSlide ? (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{t('templates.songStylesHeading')}</Text>
+              <PropertySelect
+                title={t('templates.songStylesHeading')}
+                accessibilityLabel={t('templates.songStylesHeading')}
+                value=""
+                placeholder={t('templates.selectOptionPlaceholder')}
+                options={songStyleTabs.map((item) => ({ label: item.label, value: item.key }))}
+                onChange={(nextKey) => {
+                  if (!nextKey) return;
+                  setSelectedElements([{ kind: 'songStyle', key: nextKey as SongStyleKey }]);
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      <View style={styles.propertiesSectionTopDivider}>
         <Text style={styles.fieldLabel}>{t('templates.bgAudioHeading')}</Text>
-        <TextInput
-          value={draft.backgroundAudio?.url || ''}
-          onChangeText={(value) =>
+        {renderMediaUrlInput(
+          'bgAudio',
+          'audio',
+          draft.backgroundAudio?.url || '',
+          'https://...audio.mp3',
+          (value) =>
             commitDraft((current) => ({
               ...current,
               backgroundAudio: value.trim()
@@ -1649,63 +1959,50 @@ export function TemplateEditorModal({
                     url: value,
                   }
                 : undefined,
-            }))
-          }
-          placeholder="https://...audio.mp3"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          style={styles.input}
-        />
+            })),
+        )}
         {draft.backgroundAudio?.url ? (
-          <View style={styles.rowGap}>
-            <TogglePill
+          <View style={styles.checkboxList}>
+            <PropertyCheckbox
               label={t('templates.autoPlayLabel')}
               checked={draft.backgroundAudio.autoPlay ?? true}
-              onPress={() =>
+              onChange={(autoPlay) =>
                 commitDraft((current) => ({
                   ...current,
                   backgroundAudio: current.backgroundAudio
-                    ? {
-                        ...current.backgroundAudio,
-                        autoPlay: !(current.backgroundAudio.autoPlay ?? true),
-                      }
+                    ? { ...current.backgroundAudio, autoPlay }
                     : undefined,
                 }))
               }
             />
-            <TogglePill
+            <PropertyCheckbox
               label={t('templates.loopLabel')}
               checked={draft.backgroundAudio.loop ?? true}
-              onPress={() =>
+              onChange={(loop) =>
                 commitDraft((current) => ({
                   ...current,
                   backgroundAudio: current.backgroundAudio
-                    ? {
-                        ...current.backgroundAudio,
-                        loop: !(current.backgroundAudio.loop ?? true),
-                      }
+                    ? { ...current.backgroundAudio, loop }
                     : undefined,
                 }))
               }
             />
-            <View style={styles.smallField}>
-              <Text style={styles.subLabel}>{t('templates.volumeLabel')}</Text>
-              <TextInput
-                value={String(draft.backgroundAudio.volume ?? 0.5)}
-                keyboardType="decimal-pad"
-                onChangeText={(value) => {
-                  const parsed = Number.parseFloat(value);
-                  if (!Number.isFinite(parsed)) return;
-                  commitDraft((current) => ({
-                    ...current,
-                    backgroundAudio: current.backgroundAudio
-                      ? { ...current.backgroundAudio, volume: Math.min(1, Math.max(0, parsed)) }
-                      : undefined,
-                  }));
-                }}
-                style={[styles.input, styles.smallInput]}
-              />
-            </View>
+            <PropertySlider
+              label={t('templates.volumeLabel')}
+              displayValue={`${Math.round((draft.backgroundAudio.volume ?? 0.5) * 100)}%`}
+              value={Math.round((draft.backgroundAudio.volume ?? 0.5) * 100)}
+              min={0}
+              max={100}
+              step={5}
+              onChange={(pct) =>
+                commitDraft((current) => ({
+                  ...current,
+                  backgroundAudio: current.backgroundAudio
+                    ? { ...current.backgroundAudio, volume: pct / 100 }
+                    : undefined,
+                }))
+              }
+            />
           </View>
         ) : null}
       </View>
@@ -1713,13 +2010,148 @@ export function TemplateEditorModal({
   );
 
   const canvasStage = (
-    <View style={styles.stageColumn}>
+    <View style={[styles.stageColumn, isWideWorkspace && styles.stageColumnWide]}>
+      <View style={styles.floatingToolbar}>
+        <View style={styles.toolbarHistoryGroup}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('templates.undo')}
+            disabled={!canUndo}
+            onPress={handleUndo}
+            style={[styles.tbSquareBtn, styles.tbSlate, !canUndo && styles.disabledButton]}
+          >
+            <Undo2 size={13} color={colors.white} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('templates.redo')}
+            disabled={!canRedo}
+            onPress={handleRedo}
+            style={[styles.tbSquareBtn, styles.tbSlate, !canRedo && styles.disabledButton]}
+          >
+            <Redo2 size={13} color={colors.white} />
+          </Pressable>
+        </View>
+        <View style={styles.toolbarDivider} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.addText')}
+          onPress={addTextOverlay}
+          style={[styles.tbSquareBtn, styles.tbGreen]}
+        >
+          <Text style={styles.tbTextGlyph}>T</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.addImage')}
+          onPress={addImageOverlay}
+          style={[styles.tbSquareBtn, styles.tbBlue]}
+        >
+          <ImageIcon size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.addAudio')}
+          onPress={addAudioOverlay}
+          style={[styles.tbSquareBtn, styles.tbViolet]}
+        >
+          <Volume2 size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.addVideo')}
+          onPress={addVideoOverlay}
+          style={[styles.tbSquareBtn, styles.tbPurple]}
+        >
+          <Film size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowSongPicker(true)}
+          style={[styles.tbPillBtn, styles.tbAmber]}
+        >
+          <Music size={12} color={colors.white} />
+          <Text style={styles.tbWhiteText}>{t('templates.importSong')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.copyElement')}
+          disabled={!validatedSelections.some(isOverlayRef)}
+          onPress={handleCopySelection}
+          style={[
+            styles.tbSquareBtn,
+            styles.tbSlate,
+            !validatedSelections.some(isOverlayRef) && styles.disabledButton,
+          ]}
+        >
+          <Copy size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.pasteElement')}
+          disabled={clipboard.length === 0}
+          onPress={handlePasteClipboard}
+          style={[styles.tbSquareBtn, styles.tbTeal, clipboard.length === 0 && styles.disabledButton]}
+        >
+          <ClipboardPaste size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.deleteElement')}
+          disabled={!hasDeletableSelection}
+          onPress={handleDeleteSelected}
+          style={[styles.tbSquareBtn, styles.tbRed, !hasDeletableSelection && styles.disabledButton]}
+        >
+          <Trash2 size={13} color={colors.white} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setMultiSelectMode((prev) => !prev)}
+          style={[styles.tbPillBtn, multiSelectMode ? styles.tbBlue : styles.tbSlate]}
+        >
+          <Layers size={12} color={colors.white} />
+          <Text style={styles.tbWhiteText}>{t('templates.multiSelect')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.preview')}
+          disabled={isSaving}
+          onPress={() => {
+            const candidate = resolvedDraft();
+            if (candidate) onPreview(candidate, currentSlideIndex);
+          }}
+          style={[styles.tbPillBtn, styles.tbNeutral]}
+        >
+          <Eye size={12} color="#374151" />
+          <Text style={styles.tbNeutralText}>{t('templates.preview')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setDebugMode((prev) => {
+              if (!prev) {
+                setSelectedElements([]);
+                setEditingTextId(null);
+              }
+              return !prev;
+            });
+          }}
+          style={[styles.tbPillBtn, debugMode ? styles.tbDebugActive : styles.tbMuted]}
+        >
+          <Bug size={12} color={debugMode ? '#111827' : colors.white} />
+          <Text style={debugMode ? styles.tbDebugActiveText : styles.tbWhiteText}>
+            {t('templates.debugMode')}
+          </Text>
+        </Pressable>
+      </View>
+
       <View style={styles.stageStatusRow}>
         <Text style={styles.stageCounterText}>
           {t('templates.slideCounter', {
             current: currentSlideIndex + 1,
             total: draft.slides.length,
           })}
+          {' '}({slideDims.width}×{slideDims.height})
         </Text>
         <View
           style={[
@@ -1727,162 +2159,67 @@ export function TemplateEditorModal({
             isReferenceSlide ? styles.slideRoleRefPill : styles.slideRoleStaticPill,
           ]}
         >
-          <Text style={styles.slideRolePillText}>
+          <Text
+            style={[
+              styles.slideRolePillText,
+              isReferenceSlide ? styles.slideRoleRefText : styles.slideRoleStaticText,
+            ]}
+          >
             {isReferenceSlide ? t('templates.referenceBadge') : t('templates.staticSlideBadge')}
           </Text>
         </View>
       </View>
 
-      <View style={styles.previewWrap}>
-        <InteractiveTemplateCanvas
-          slide={currentSlide}
-          aspectRatio={draft.aspectRatio}
-          showSongOverlay={isReferenceSlide}
-          selectedElements={validatedSelections}
-          primaryElement={primarySelection}
-          multiSelectMode={multiSelectMode}
-          editingTextId={editingTextId}
-          debugMode={debugMode}
-          onSelectElement={handleSelectCanvasElement}
-          onUpdateBounds={(ref, patch) =>
-            updateSlideAt(currentSlideIndex, (slide) =>
-              updateElementBounds(slide, ref, patch, draft.aspectRatio),
-            )
-          }
-          onMoveSelection={(dx, dy) =>
-            updateSlideAt(currentSlideIndex, (slide) =>
-              moveElementsByDelta(slide, validatedSelections, dx, dy, draft.aspectRatio),
-            )
-          }
-          onStartInlineEdit={(id) => setEditingTextId(id)}
-          onChangeInlineText={(id, value) => updateTextOverlay(id, { content: value })}
-          onEndInlineEdit={() => setEditingTextId(null)}
-          onElementContextMenu={(ref, cx, cy) => {
-            if (!validatedSelections.some((item) => elementRefKey(item) === elementRefKey(ref))) {
-              setSelectedElements([ref]);
-            }
-            setElementMenu({ x: cx, y: cy });
-          }}
-          maxWidth={canvasMaxWidth}
-          maxHeight={canvasMaxHeight}
-        />
-
-        {elementMenu && primarySelection ? (
-          <View
-            style={[
-              styles.elementContextPopup,
-              {
-                left: Math.max(8, Math.min(canvasMaxWidth - 170, elementMenu.x)),
-                top: Math.max(8, Math.min(canvasMaxHeight - 160, elementMenu.y)),
-              },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                updateSlideAt(currentSlideIndex, (slide) =>
-                  adjustElementZIndex(
-                    slide,
-                    primarySelection,
-                    'front',
-                    isReferenceSlide,
-                    draft.aspectRatio,
-                  ),
+      <View
+        onLayout={
+          isWideWorkspace
+            ? (event) => {
+                const nextW = Math.floor(event.nativeEvent.layout.width);
+                const nextH = Math.floor(event.nativeEvent.layout.height);
+                if (nextW <= 0 || nextH <= 0) return;
+                setStageSize((prev) =>
+                  prev && prev.width === nextW && prev.height === nextH
+                    ? prev
+                    : { width: nextW, height: nextH },
                 );
-                setElementMenu(null);
-              }}
-              style={styles.contextMenuRow}
-            >
-              <Text style={styles.contextMenuText}>{t('templates.bringFront')}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                updateSlideAt(currentSlideIndex, (slide) =>
-                  adjustElementZIndex(
-                    slide,
-                    primarySelection,
-                    'back',
-                    isReferenceSlide,
-                    draft.aspectRatio,
-                  ),
-                );
-                setElementMenu(null);
-              }}
-              style={styles.contextMenuRow}
-            >
-              <Text style={styles.contextMenuText}>{t('templates.sendBack')}</Text>
-            </Pressable>
-            {validatedSelections.some(isOverlayRef) ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  handleCopySelection();
-                  setElementMenu(null);
-                }}
-                style={styles.contextMenuRow}
-              >
-                <Text style={styles.contextMenuText}>{t('templates.copyElement')}</Text>
-              </Pressable>
-            ) : null}
-            {isMultiSelect ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    updateSlideAt(currentSlideIndex, (slide) =>
-                      applySameDimension(slide, validatedSelections, 'width', draft.aspectRatio),
-                    );
-                    setElementMenu(null);
-                  }}
-                  style={styles.contextMenuRow}
-                >
-                  <Text style={styles.contextMenuText}>{t('templates.sameWidth')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    updateSlideAt(currentSlideIndex, (slide) =>
-                      applySameDimension(slide, validatedSelections, 'height', draft.aspectRatio),
-                    );
-                    setElementMenu(null);
-                  }}
-                  style={styles.contextMenuRow}
-                >
-                  <Text style={styles.contextMenuText}>{t('templates.sameHeight')}</Text>
-                </Pressable>
-              </>
-            ) : null}
-            {hasDeletableSelection ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={handleDeleteSelected}
-                style={styles.contextMenuRow}
-              >
-                <Text style={[styles.contextMenuText, styles.contextMenuDanger]}>
-                  {t('templates.deleteElement')}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setElementMenu(null)}
-              style={[styles.contextMenuRow, styles.contextMenuLastRow]}
-            >
-              <Text style={styles.contextMenuMuted}>{t('common.cancel')}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+              }
+            : undefined
+        }
+        style={[styles.slideFrame, isWideWorkspace && styles.slideFrameWide]}
+      >
+        <View style={styles.previewWrap}>
+          <InteractiveTemplateCanvas
+            slide={currentSlide}
+            aspectRatio={draft.aspectRatio}
+            showSongOverlay={isReferenceSlide}
+            selectedElements={validatedSelections}
+            primaryElement={primarySelection}
+            multiSelectMode={multiSelectMode}
+            editingTextId={editingTextId}
+            debugMode={debugMode}
+            onSelectElement={handleSelectCanvasElement}
+            onUpdateBounds={handleUpdateElementBounds}
+            onMoveSelection={handleMoveSelection}
+            onStartInlineEdit={handleStartInlineEdit}
+            onChangeInlineText={handleChangeInlineText}
+            onEndInlineEdit={handleEndInlineEdit}
+            onElementContextMenu={handleElementContextMenu}
+            maxWidth={canvasMaxWidth}
+            maxHeight={canvasMaxHeight}
+          />
+        </View>
       </View>
 
-      <Text style={styles.hintText}>{t('templates.tapCanvasHint')}</Text>
+      <View style={styles.hintPill}>
+        <Text style={styles.hintText}>{t('templates.tapCanvasHint')}</Text>
+      </View>
     </View>
   );
 
   return (
     <>
       <Modal
-        visible={visible}
+        visible={Platform.OS === 'web' ? visible : visible && !isPreviewOpen}
         animationType="slide"
         presentationStyle={isWideWorkspace ? 'fullScreen' : 'pageSheet'}
         onRequestClose={Platform.OS === 'web' ? undefined : attemptClose}
@@ -1892,6 +2229,9 @@ export function TemplateEditorModal({
           style={styles.modalShell}
         >
           <View style={styles.header}>
+            <Text numberOfLines={1} style={styles.headerTitle}>
+              {isEditingExisting ? t('templates.editTitle') : t('templates.createTitle')}
+            </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('common.cancel')}
@@ -1899,164 +2239,29 @@ export function TemplateEditorModal({
               onPress={attemptClose}
               style={styles.headerIconButton}
             >
-              <X size={20} color={colors.ink} />
+              <X size={20} color="#6B7280" />
             </Pressable>
-            <Text numberOfLines={1} style={styles.headerTitle}>
-              {isEditingExisting ? t('templates.editTitle') : t('templates.createTitle')}
-            </Text>
-            <View style={styles.headerActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('templates.preview')}
-                disabled={isSaving}
-                onPress={() => {
-                  const candidate = resolvedDraft();
-                  if (candidate) onPreview(candidate, currentSlideIndex);
-                }}
-                style={styles.previewButton}
-              >
-                <Eye size={15} color={colors.forest} />
-                <Text style={styles.previewButtonText}>{t('templates.preview')}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isSaving}
-                onPress={() => void handleSave()}
-                style={[styles.saveButton, isSaving && styles.disabledButton]}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color={colors.white} />
-                ) : (
-                  <Text style={styles.saveButtonText}>{t('common.save')}</Text>
-                )}
-              </Pressable>
-            </View>
           </View>
 
-          <View style={styles.modeToolbar}>
-            <View style={styles.modeSwitch}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => switchEditorMode('visual')}
-                style={[styles.modeTab, editorMode === 'visual' && styles.modeTabActive]}
-              >
-                <Text style={[styles.modeTabText, editorMode === 'visual' && styles.modeTabTextActive]}>
-                  {t('templates.visualMode')}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => switchEditorMode('json')}
-                style={[styles.modeTab, editorMode === 'json' && styles.modeTabActive]}
-              >
-                <Text style={[styles.modeTabText, editorMode === 'json' && styles.modeTabTextActive]}>
-                  {t('templates.jsonMode')}
-                </Text>
-              </Pressable>
-            </View>
-
-            {editorMode === 'visual' ? (
-              <View style={styles.toolbarGroup}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('templates.undo')}
-                  disabled={!canUndo}
-                  onPress={handleUndo}
-                  style={[styles.iconPillButton, !canUndo && styles.disabledButton]}
-                >
-                  <Undo2 size={14} color={colors.forestDeep} />
-                  <Text style={styles.iconPillText}>{t('templates.undo')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('templates.redo')}
-                  disabled={!canRedo}
-                  onPress={handleRedo}
-                  style={[styles.iconPillButton, !canRedo && styles.disabledButton]}
-                >
-                  <Redo2 size={14} color={colors.forestDeep} />
-                  <Text style={styles.iconPillText}>{t('templates.redo')}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={addTextOverlay} style={styles.addChipButton}>
-                  <Plus size={13} color={colors.forest} />
-                  <Text style={styles.addChipText}>{t('templates.addText')}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={addImageOverlay} style={styles.addChipButton}>
-                  <Plus size={13} color={colors.forest} />
-                  <Text style={styles.addChipText}>{t('templates.addImage')}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={addVideoOverlay} style={styles.addChipButton}>
-                  <Film size={13} color={colors.forest} />
-                  <Text style={styles.addChipText}>{t('templates.addVideo')}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={addAudioOverlay} style={styles.addChipButton}>
-                  <Volume2 size={13} color={colors.forest} />
-                  <Text style={styles.addChipText}>{t('templates.addAudio')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setShowSongPicker(true)}
-                  style={styles.addChipButton}
-                >
-                  <Music size={13} color={colors.forest} />
-                  <Text style={styles.addChipText}>{t('templates.importSong')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!validatedSelections.some(isOverlayRef)}
-                  onPress={handleCopySelection}
-                  style={[
-                    styles.iconPillButton,
-                    !validatedSelections.some(isOverlayRef) && styles.disabledButton,
-                  ]}
-                >
-                  <Copy size={13} color={colors.forestDeep} />
-                  <Text style={styles.iconPillText}>{t('templates.copyElement')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={clipboard.length === 0}
-                  onPress={handlePasteClipboard}
-                  style={[styles.iconPillButton, clipboard.length === 0 && styles.disabledButton]}
-                >
-                  <ClipboardPaste size={13} color={colors.forestDeep} />
-                  <Text style={styles.iconPillText}>{t('templates.pasteElement')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setMultiSelectMode((prev) => !prev)}
-                  style={[styles.iconPillButton, multiSelectMode && styles.activeTogglePill]}
-                >
-                  <Layers size={13} color={multiSelectMode ? colors.white : colors.forestDeep} />
-                  <Text
-                    style={[
-                      styles.iconPillText,
-                      multiSelectMode && styles.activeTogglePillText,
-                    ]}
-                  >
-                    {t('templates.multiSelect')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setDebugMode((prev) => {
-                      if (!prev) {
-                        setSelectedElements([]);
-                        setEditingTextId(null);
-                      }
-                      return !prev;
-                    });
-                  }}
-                  style={[styles.iconPillButton, debugMode && styles.debugTogglePill]}
-                >
-                  <Bug size={13} color={debugMode ? colors.white : colors.forestDeep} />
-                  <Text style={[styles.iconPillText, debugMode && styles.activeTogglePillText]}>
-                    {t('templates.debugMode')}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
+          <View style={styles.modeTabBar}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => switchEditorMode('visual')}
+              style={[styles.modeTab, editorMode === 'visual' && styles.modeTabActive]}
+            >
+              <Text style={[styles.modeTabText, editorMode === 'visual' && styles.modeTabTextActive]}>
+                {t('templates.visualMode')}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => switchEditorMode('json')}
+              style={[styles.modeTab, editorMode === 'json' && styles.modeTabActive]}
+            >
+              <Text style={[styles.modeTabText, editorMode === 'json' && styles.modeTabTextActive]}>
+                {t('templates.jsonMode')}
+              </Text>
+            </Pressable>
           </View>
 
           {error ? (
@@ -2067,7 +2272,7 @@ export function TemplateEditorModal({
 
           {editorMode === 'json' ? (
             <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-              {metadataCard}
+              {!isWideWorkspace ? metadataCard : null}
               <View style={styles.card}>
                 <Text style={styles.fieldLabel}>{t('templates.layoutJsonLabel')}</Text>
                 <TextInput
@@ -2088,35 +2293,22 @@ export function TemplateEditorModal({
                 aspectRatio={draft.aspectRatio}
                 selectedSlideIndex={currentSlideIndex}
                 referenceSlideIndex={draft.referenceSlideIndex}
-                onSelectSlide={(idx) => {
-                  setSelectedSlideIndex(idx);
-                  setSelectedElements([]);
-                  setEditingTextId(null);
-                  setElementMenu(null);
-                }}
+                onSelectSlide={handleSelectSlide}
                 onMoveSlide={moveSlideTo}
-                onAddSlide={() => insertSlideAfter(currentSlideIndex)}
-                onDuplicateSlide={() => duplicateSlideAt(currentSlideIndex)}
-                onSetReferenceSlide={() => setReferenceSlideAt(currentSlideIndex)}
-                onRemoveSlide={() => removeSlideAt(currentSlideIndex)}
+                onAddSlide={handleAddCurrentSlide}
+                onDuplicateSlide={handleDuplicateCurrentSlide}
+                onSetReferenceSlide={handleSetReferenceCurrentSlide}
+                onRemoveSlide={handleRemoveCurrentSlide}
                 onInsertSlideAfter={insertSlideAfter}
                 onDuplicateSlideAt={duplicateSlideAt}
                 onSetReferenceSlideAt={setReferenceSlideAt}
                 onRemoveSlideAt={removeSlideAt}
                 menuSlideIndex={slideMenuIndex}
-                onMenuSlideIndexChange={(nextIndex) => {
-                  setElementMenu(null);
-                  setSlideMenuIndex(nextIndex);
-                }}
+                onMenuSlideIndexChange={handleMenuSlideIndexChange}
               />
 
               <View style={styles.centerPaneWrap}>
-                <ScrollView
-                  style={styles.fillScroll}
-                  contentContainerStyle={styles.centerPaneContent}
-                >
-                  {canvasStage}
-                </ScrollView>
+                {canvasStage}
               </View>
 
               <View style={styles.rightInspectorRail}>
@@ -2124,8 +2316,7 @@ export function TemplateEditorModal({
                   style={styles.fillScroll}
                   contentContainerStyle={styles.rightInspectorContent}
                 >
-                  {inspectorCard}
-                  {metadataCard}
+                  {propertiesPanel}
                 </ScrollView>
               </View>
             </View>
@@ -2139,17 +2330,12 @@ export function TemplateEditorModal({
                   aspectRatio={draft.aspectRatio}
                   selectedSlideIndex={currentSlideIndex}
                   referenceSlideIndex={draft.referenceSlideIndex}
-                  onSelectSlide={(idx) => {
-                    setSelectedSlideIndex(idx);
-                    setSelectedElements([]);
-                    setEditingTextId(null);
-                    setElementMenu(null);
-                  }}
+                  onSelectSlide={handleSelectSlide}
                   onMoveSlide={moveSlideTo}
-                  onAddSlide={() => insertSlideAfter(currentSlideIndex)}
-                  onDuplicateSlide={() => duplicateSlideAt(currentSlideIndex)}
-                  onSetReferenceSlide={() => setReferenceSlideAt(currentSlideIndex)}
-                  onRemoveSlide={() => removeSlideAt(currentSlideIndex)}
+                  onAddSlide={handleAddCurrentSlide}
+                  onDuplicateSlide={handleDuplicateCurrentSlide}
+                  onSetReferenceSlide={handleSetReferenceCurrentSlide}
+                  onRemoveSlide={handleRemoveCurrentSlide}
                   onInsertSlideAfter={insertSlideAfter}
                   onDuplicateSlideAt={duplicateSlideAt}
                   onSetReferenceSlideAt={setReferenceSlideAt}
@@ -2157,10 +2343,101 @@ export function TemplateEditorModal({
                 />
                 <View style={styles.compactCanvasCell}>{canvasStage}</View>
               </View>
-              {inspectorCard}
+              {propertiesPanel}
               {metadataCard}
             </ScrollView>
           )}
+
+          <View style={styles.bottomFooter}>
+            {isWideWorkspace ? (
+              <>
+                <View style={styles.footerMetadataRow}>
+                  <View style={styles.footerFieldCol}>
+                    <Text style={styles.fieldLabel}>{t('templates.nameLabel')}</Text>
+                    <TextInput
+                      value={draft.name}
+                      onChangeText={(value) => commitDraft((current) => ({ ...current, name: value }))}
+                      placeholder={t('templates.namePlaceholder')}
+                      placeholderTextColor={colors.muted}
+                      style={styles.input}
+                    />
+                  </View>
+                  <View style={styles.footerFieldCol}>
+                    <Text style={styles.fieldLabel}>{t('templates.descriptionLabel')}</Text>
+                    <TextInput
+                      value={draft.description}
+                      onChangeText={(value) => commitDraft((current) => ({ ...current, description: value }))}
+                      placeholder={t('templates.descriptionPlaceholder')}
+                      placeholderTextColor={colors.muted}
+                      style={styles.input}
+                    />
+                  </View>
+                  <View style={styles.footerFieldCol}>
+                    <Text style={styles.fieldLabel}>{t('templates.aspectRatioLabel')}</Text>
+                    <View style={styles.footerAspectRow}>
+                      <View style={styles.footerSelectWrap}>
+                        <PropertySelect
+                          title={t('templates.aspectRatioLabel')}
+                          accessibilityLabel={t('templates.aspectRatioLabel')}
+                          value={draft.aspectRatio}
+                          options={ASPECT_RATIO_OPTIONS}
+                          onChange={(nextRatio) => {
+                            if (nextRatio === '16:9' || nextRatio === '4:3') {
+                              setAspectRatio(nextRatio);
+                            }
+                          }}
+                        />
+                      </View>
+                      <PropertyCheckbox
+                        label={t('templates.defaultLabel')}
+                        checked={draft.isDefault}
+                        onChange={(checked) =>
+                          commitDraft((current) => ({ ...current, isDefault: checked }))
+                        }
+                      />
+                    </View>
+                  </View>
+                </View>
+
+                {centers.length > 0 || draft.centerIds.length > 0 || !isAdmin ? (
+                  <View style={styles.footerCentersSection}>
+                    <TemplateCenterPicker
+                      centers={centers}
+                      selectableCenters={selectableCenters}
+                      selectedCenterIds={draft.centerIds}
+                      readOnlyCenterIds={readOnlyCenterIds}
+                      onChange={(centerIds) => commitDraft((current) => ({ ...current, centerIds }))}
+                      label={t('templates.centersLabel')}
+                      hint={isAdmin ? t('templates.centersAdminHint') : t('templates.centersEditorHint')}
+                    />
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+
+            <View style={styles.footerActionsRow}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSaving}
+                onPress={attemptClose}
+                style={[styles.footerCancelButton, isSaving && styles.disabledButton]}
+              >
+                <Text style={styles.footerCancelText}>{t('common.cancel')}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSaving}
+                onPress={() => void handleSave()}
+                style={[styles.footerSaveButton, isSaving && styles.disabledButton]}
+              >
+                {isSaving ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Text style={styles.footerSaveText}>{t('common.save')}</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
         </KeyboardAvoidingView>
 
         {showDiscardConfirm ? (
@@ -2197,6 +2474,224 @@ export function TemplateEditorModal({
         onClose={() => setShowSongPicker(false)}
         onSelectSong={handleImportSong}
       />
+
+      {elementMenu && primarySelection ? (
+        <Modal
+          visible
+          transparent
+          animationType="none"
+          onRequestClose={() => setElementMenu(null)}
+        >
+          <View style={styles.contextMenuOverlay}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
+              onPress={() => setElementMenu(null)}
+              {...(Platform.OS === 'web'
+                ? ({
+                    onContextMenu: (event: { preventDefault: () => void }) => {
+                      event.preventDefault();
+                      setElementMenu(null);
+                    },
+                  } as object)
+                : {})}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              onLayout={(event) => {
+                const { width, height } = event.nativeEvent.layout;
+                const w = Math.ceil(width);
+                const h = Math.ceil(height);
+                setElementMenuSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+              }}
+              style={[
+                styles.elementContextPopup,
+                {
+                  left: Math.max(8, Math.min(windowWidth - elementMenuSize.width - 8, elementMenu.x)),
+                  top: Math.max(8, Math.min(windowHeight - elementMenuSize.height - 8, elementMenu.y)),
+                  maxHeight: Math.max(160, windowHeight - 16),
+                },
+              ]}
+            >
+              <ScrollView bounces={false}>
+                {(
+                  [
+                    { action: 'front', label: t('templates.bringFront') },
+                    { action: 'forward', label: t('templates.bringForward') },
+                    { action: 'backward', label: t('templates.sendBackward') },
+                    { action: 'back', label: t('templates.sendBack') },
+                  ] as const
+                ).map(({ action, label }) => (
+                  <Pressable
+                    key={action}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        adjustElementZIndex(
+                          slide,
+                          elementMenu.ref,
+                          action,
+                          isReferenceSlide,
+                          draft.aspectRatio,
+                        ),
+                      );
+                      setElementMenu(null);
+                    }}
+                    style={styles.contextMenuRow}
+                  >
+                    <Text style={styles.contextMenuText}>{label}</Text>
+                  </Pressable>
+                ))}
+                {lockMenuTargets.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        setElementsLocked(
+                          slide,
+                          lockMenuTargets,
+                          !areMenuTargetsLocked,
+                          draft.aspectRatio,
+                        ),
+                      );
+                      setElementMenu(null);
+                    }}
+                    style={styles.contextMenuRow}
+                  >
+                    <Text style={styles.contextMenuText}>
+                      {t(areMenuTargetsLocked ? 'templates.unlockPosition' : 'templates.lockPosition')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {validatedSelections.some(isOverlayRef) ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      handleCopySelection();
+                      setElementMenu(null);
+                    }}
+                    style={styles.contextMenuRow}
+                  >
+                    <Text style={styles.contextMenuText}>{t('templates.copyElement')}</Text>
+                  </Pressable>
+                ) : null}
+                {!isMultiSelect && elementMenu.ref.kind === 'image' && (() => {
+                  const targetId = elementMenu.ref.id;
+                  const targetImg = currentSlide.images?.find((item) => item.id === targetId);
+                  if (!targetImg?.url?.trim()) return null;
+                  return (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        updateSlideAt(currentSlideIndex, (slide) => ({
+                          ...slide,
+                          background: {
+                            type: 'image',
+                            value: targetImg.url,
+                            opacity: targetImg.opacity ?? 1,
+                          },
+                          images: (slide.images || []).filter((item) => item.id !== targetImg.id),
+                        }));
+                        setSelectedElements([]);
+                        setElementMenu(null);
+                      }}
+                      style={styles.contextMenuRow}
+                    >
+                      <Text style={styles.contextMenuText}>{t('templates.setAsBackground')}</Text>
+                    </Pressable>
+                  );
+                })()}
+                {trimmableTextRefs.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      updateSlideAt(currentSlideIndex, (slide) =>
+                        trimTextOverlaysToContent(
+                          slide,
+                          trimmableTextRefs,
+                          draft.aspectRatio,
+                          measureTextOverlayInDom,
+                        ),
+                      );
+                      setElementMenu(null);
+                    }}
+                    style={styles.contextMenuRow}
+                  >
+                    <Text style={styles.contextMenuText}>{t('templates.trimToText')}</Text>
+                  </Pressable>
+                ) : null}
+                {isMultiSelect ? (
+                  <>
+                    {(
+                      [
+                        { alignment: 'left', label: t('templates.alignGroupLeft') },
+                        { alignment: 'center', label: t('templates.alignGroupCenter') },
+                        { alignment: 'right', label: t('templates.alignGroupRight') },
+                      ] as const
+                    ).map(({ alignment, label }) => (
+                      <Pressable
+                        key={alignment}
+                        accessibilityRole="button"
+                        onPress={() => {
+                          updateSlideAt(currentSlideIndex, (slide) =>
+                            applyGroupAlignment(slide, validatedSelections, alignment, draft.aspectRatio),
+                          );
+                          setElementMenu(null);
+                        }}
+                        style={styles.contextMenuRow}
+                      >
+                        <Text style={styles.contextMenuText}>{label}</Text>
+                      </Pressable>
+                    ))}
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        updateSlideAt(currentSlideIndex, (slide) =>
+                          applySameDimension(slide, validatedSelections, 'width', draft.aspectRatio),
+                        );
+                        setElementMenu(null);
+                      }}
+                      style={styles.contextMenuRow}
+                    >
+                      <Text style={styles.contextMenuText}>{t('templates.sameWidth')}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        updateSlideAt(currentSlideIndex, (slide) =>
+                          applySameDimension(slide, validatedSelections, 'height', draft.aspectRatio),
+                        );
+                        setElementMenu(null);
+                      }}
+                      style={styles.contextMenuRow}
+                    >
+                      <Text style={styles.contextMenuText}>{t('templates.sameHeight')}</Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {hasDeletableSelection ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleDeleteSelected}
+                    style={styles.contextMenuRow}
+                  >
+                    <Text style={[styles.contextMenuText, styles.contextMenuDanger]}>
+                      {t('templates.deleteElement')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setElementMenu(null)}
+                  style={[styles.contextMenuRow, styles.contextMenuLastRow]}
+                >
+                  <Text style={styles.contextMenuMuted}>{t('common.cancel')}</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </>
   );
 }
@@ -2204,150 +2699,122 @@ export function TemplateEditorModal({
 const styles = StyleSheet.create({
   modalShell: {
     flex: 1,
-    backgroundColor: colors.paper,
+    backgroundColor: '#FFFFFF',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    backgroundColor: colors.white,
+    borderBottomColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   headerIconButton: {
     padding: 6,
   },
   headerTitle: {
     flex: 1,
-    color: colors.forestDeep,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  previewButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.forest,
-    backgroundColor: colors.sage,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  previewButtonText: {
-    color: colors.forestDeep,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  saveButton: {
-    borderRadius: 10,
-    backgroundColor: colors.forest,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    minWidth: 68,
-    alignItems: 'center',
-  },
-  saveButtonText: {
-    color: colors.white,
-    fontSize: 13,
+    color: '#111827',
+    fontSize: 18,
     fontWeight: '700',
   },
   disabledButton: {
-    opacity: 0.45,
+    opacity: 0.4,
   },
-  modeToolbar: {
+  modeTabBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-  },
-  modeSwitch: {
-    flexDirection: 'row',
-    gap: 6,
+    borderBottomColor: '#E5E7EB',
   },
   modeTab: {
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
   },
   modeTabActive: {
-    backgroundColor: colors.forestDeep,
-    borderColor: colors.forestDeep,
+    borderBottomColor: '#2563EB',
   },
   modeTabText: {
-    color: colors.forestDeep,
-    fontSize: 12,
+    color: '#4B5563',
+    fontSize: 13,
     fontWeight: '600',
   },
   modeTabTextActive: {
-    color: colors.white,
+    color: '#2563EB',
   },
-  toolbarGroup: {
+  floatingToolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 4,
+    marginBottom: 4,
   },
-  iconPillButton: {
+  toolbarHistoryGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    gap: 3,
   },
-  activeTogglePill: {
-    backgroundColor: colors.forest,
-    borderColor: colors.forest,
+  toolbarDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: '#D1D5DB',
+    marginHorizontal: 2,
   },
-  debugTogglePill: {
-    backgroundColor: '#D97706',
-    borderColor: '#B45309',
+  tbSquareBtn: {
+    width: 24,
+    height: 26,
+    borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  iconPillText: {
-    color: colors.forestDeep,
-    fontSize: 12,
-    fontWeight: '600',
+  tbPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 26,
+    borderRadius: 5,
+    paddingHorizontal: 6,
   },
-  activeTogglePillText: {
+  tbTextGlyph: {
     color: colors.white,
-  },
-  addChipButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.forest,
-    backgroundColor: colors.sage,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  addChipText: {
-    color: colors.forestDeep,
     fontSize: 12,
+    fontWeight: '800',
+  },
+  tbWhiteText: {
+    color: colors.white,
+    fontSize: 11,
     fontWeight: '600',
   },
+  tbNeutralText: {
+    color: '#374151',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  tbDebugActiveText: {
+    color: '#111827',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  tbSlate: { backgroundColor: '#4B5563' },
+  tbGreen: { backgroundColor: '#16A34A' },
+  tbBlue: { backgroundColor: '#2563EB' },
+  tbViolet: { backgroundColor: '#7C3AED' },
+  tbPurple: { backgroundColor: '#9333EA' },
+  tbAmber: { backgroundColor: '#D97706' },
+  tbTeal: { backgroundColor: '#0D9488' },
+  tbRed: { backgroundColor: '#DC2626' },
+  tbMuted: { backgroundColor: '#6B7280' },
+  tbNeutral: { backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB' },
+  tbDebugActive: { backgroundColor: '#F59E0B' },
   errorBanner: {
     marginHorizontal: 14,
     marginTop: 8,
@@ -2365,13 +2832,15 @@ const styles = StyleSheet.create({
   desktopWorkspace: {
     flex: 1,
     flexDirection: 'row',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 8,
+    backgroundColor: '#FFFFFF',
   },
   centerPaneWrap: {
     flex: 1,
     flexBasis: 0,
     minWidth: 0,
+    minHeight: 0,
   },
   fillScroll: {
     flex: 1,
@@ -2379,17 +2848,17 @@ const styles = StyleSheet.create({
   centerPaneContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    alignItems: 'stretch',
+    alignItems: 'center',
     paddingVertical: 4,
   },
   rightInspectorRail: {
-    width: 240,
+    width: 288,
     flexShrink: 0,
     flexGrow: 0,
   },
   rightInspectorContent: {
     gap: 10,
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   compactTopSplit: {
     flexDirection: 'row',
@@ -2398,58 +2867,118 @@ const styles = StyleSheet.create({
   },
   compactCanvasCell: {
     flex: 1,
+    minWidth: 0,
   },
   stageColumn: {
     width: '100%',
-    borderRadius: 14,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 10,
-    gap: 8,
+    alignItems: 'center',
+    gap: 4,
+  },
+  stageColumnWide: {
+    flex: 1,
+    minHeight: 0,
   },
   stageStatusRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   stageCounterText: {
-    color: colors.muted,
+    color: '#6B7280',
     fontSize: 12,
     fontWeight: '600',
   },
   slideRolePill: {
-    borderRadius: 999,
+    borderRadius: 6,
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
   },
   slideRoleRefPill: {
-    backgroundColor: colors.saffron,
+    backgroundColor: '#EAB308',
   },
   slideRoleStaticPill: {
-    backgroundColor: colors.muted,
+    backgroundColor: '#6B7280',
   },
   slideRolePillText: {
-    color: colors.white,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
+  },
+  slideRoleRefText: {
+    color: '#422006',
+  },
+  slideRoleStaticText: {
+    color: '#FFFFFF',
+  },
+  slideFrame: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slideFrameWide: {
+    flex: 1,
+    minHeight: 0,
   },
   body: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
   },
   bodyContent: {
     padding: 12,
     gap: 10,
-    paddingBottom: 36,
+    paddingBottom: 24,
   },
   card: {
-    borderRadius: 14,
-    backgroundColor: colors.white,
+    borderRadius: 10,
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#E5E7EB',
     padding: 12,
     gap: 10,
+  },
+  propertiesCard: {
+    borderRadius: 10,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 14,
+    gap: 14,
+  },
+  propertiesHeading: {
+    color: '#111827',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  propertiesSectionDivider: {
+    gap: 10,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  propertiesSectionBody: {
+    gap: 10,
+  },
+  propertiesSectionTopDivider: {
+    gap: 8,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  emptySelectionBox: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptySelectionText: {
+    color: '#6B7280',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  emptySelectionSubText: {
+    color: '#9CA3AF',
+    fontSize: 11,
+    textAlign: 'center',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -2459,36 +2988,114 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sectionTitle: {
-    color: colors.forestDeep,
-    fontSize: 14,
+    color: '#374151',
+    fontSize: 13,
     fontWeight: '700',
   },
   fieldGroup: {
-    gap: 5,
+    gap: 4,
   },
   fieldLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+    color: '#4B5563',
+    fontSize: 12,
+    fontWeight: '500',
   },
-  subLabel: {
-    color: colors.muted,
-    fontSize: 10,
+  twoColRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  twoColCell: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  sectionHr: {
+    height: 1,
+    backgroundColor: '#E5E7EB',
+    marginVertical: 2,
+  },
+  checkboxList: {
+    gap: 2,
+  },
+  fontStyleRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  fontStyleBtn: {
+    flex: 1,
+    height: 32,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontStyleBtnActive: {
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
+  },
+  fontStyleBoldText: {
+    color: '#374151',
+    fontSize: 13,
     fontWeight: '700',
+  },
+  fontStyleItalicText: {
+    color: '#374151',
+    fontSize: 13,
+    fontStyle: 'italic',
+    fontWeight: '600',
+  },
+  fontStyleBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  defaultCheckboxWrap: {
+    paddingTop: 22,
+    justifyContent: 'center',
   },
   input: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 9,
-    paddingHorizontal: 10,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    paddingHorizontal: 8,
     paddingVertical: 6,
-    color: colors.ink,
-    backgroundColor: colors.surface,
+    color: '#111827',
+    backgroundColor: '#FFFFFF',
     fontSize: 13,
   },
+  urlInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  urlInputFlex: {
+    flex: 1,
+    minWidth: 0,
+  },
+  uploadUrlButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: colors.forestDeep,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minHeight: 32,
+    flexShrink: 0,
+  },
+  uploadUrlButtonText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  disabledInput: {
+    opacity: 0.5,
+    backgroundColor: '#F3F4F6',
+  },
   multilineInput: {
-    minHeight: 68,
+    minHeight: 62,
     textAlignVertical: 'top',
   },
   jsonInput: {
@@ -2502,86 +3109,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  flexField: {
-    flex: 1,
-    minWidth: 96,
-    gap: 4,
-  },
-  smallField: {
-    minWidth: 38,
-    gap: 3,
-  },
-  smallInput: {
-    width: 39,
-    textAlign: 'center',
-    paddingHorizontal: 2,
-  },
-  segmentButton: {
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  segmentButtonActive: {
-    backgroundColor: colors.forest,
-    borderColor: colors.forest,
-  },
-  segmentText: {
-    color: colors.forestDeep,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  segmentTextActive: {
-    color: colors.white,
-  },
-  defaultToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 12,
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: colors.forest,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-  },
-  checkboxChecked: {
-    backgroundColor: colors.forest,
-  },
-  defaultToggleText: {
-    color: colors.forestDeep,
-    fontSize: 13,
-    fontWeight: '600',
-  },
   chipButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  chipButtonActive: {
-    backgroundColor: colors.forest,
-    borderColor: colors.forest,
+    paddingVertical: 4,
   },
   chipButtonText: {
-    color: colors.forestDeep,
+    color: '#374151',
     fontSize: 11,
     fontWeight: '600',
-  },
-  chipButtonTextActive: {
-    color: colors.white,
   },
   dangerChip: {
     borderColor: '#E5AAAA',
@@ -2596,17 +3138,24 @@ const styles = StyleSheet.create({
     width: '100%',
     position: 'relative',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 0,
+  },
+  contextMenuOverlay: {
+    flex: 1,
   },
   elementContextPopup: {
     position: 'absolute',
-    minWidth: 156,
+    minWidth: 164,
     borderRadius: 10,
     backgroundColor: '#1E293B',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     overflow: 'hidden',
-    zIndex: 9999,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    elevation: 16,
   },
   contextMenuRow: {
     paddingHorizontal: 12,
@@ -2630,32 +3179,87 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  hintText: {
-    color: colors.muted,
-    fontSize: 11,
+  hintPill: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignSelf: 'center',
   },
-  swatchRow: {
+  hintText: {
+    color: '#4B5563',
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  bottomFooter: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  footerMetadataRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  footerFieldCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  footerAspectRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 10,
   },
-  swatch: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: colors.line,
+  footerSelectWrap: {
+    flex: 1,
+    minWidth: 140,
   },
-  swatchActive: {
-    borderColor: colors.saffron,
+  footerCentersSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingTop: 8,
   },
-  hexInput: {
-    minWidth: 86,
-    paddingVertical: 5,
+  footerActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
+  },
+  footerCancelButton: {
+    borderRadius: 8,
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  footerCancelText: {
+    color: '#374151',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  footerSaveButton: {
+    borderRadius: 8,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  footerSaveText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '600',
   },
   confirmBackdrop: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'rgba(13, 31, 27, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',

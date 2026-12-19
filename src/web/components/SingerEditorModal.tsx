@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Check, X } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
+import { X } from 'lucide-react-native';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -43,6 +44,17 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  const centerOptions = useMemo<MultiSelectOption<number>[]>(
+    () =>
+      centers.map((center) => ({
+        id: center.id,
+        label: center.name,
+        color: center.badgeTextColor || colors.forest,
+      })),
+    [centers],
+  );
+  const selectedCenterSet = useMemo(() => new Set(selectedCenterIds), [selectedCenterIds]);
+
   async function submit() {
     const trimmedName = name.trim();
     const centerIds = [...new Set([...fixedCenterIds, ...selectedCenterIds])];
@@ -67,12 +79,6 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
     } finally {
       setIsSaving(false);
     }
-  }
-
-  function toggleCenter(centerId: number) {
-    setSelectedCenterIds((current) => current.includes(centerId)
-      ? current.filter((id) => id !== centerId)
-      : [...current, centerId]);
   }
 
   return (
@@ -123,18 +129,18 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
                 </View>
               </View>
             ) : null}
-            {centers.map((center) => {
-              const selected = selectedCenterIds.includes(center.id);
-              return (
-                <Pressable key={center.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleCenter(center.id)} style={styles.centerOption}>
-                  <View style={styles.centerNameWrap}>
-                    <CenterBadge name={center.name} color={center.badgeTextColor} />
-                  </View>
-                  <View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected ? <Check color={colors.white} size={13} /> : null}</View>
-                </Pressable>
-              );
-            })}
-            {centers.length === 0 ? <Text style={styles.emptyCenters}>{t('singers.noCentersAvailable')}</Text> : null}
+            <MultiSelectDropdown<number>
+              options={centerOptions}
+              selected={selectedCenterSet}
+              onChange={(next) => setSelectedCenterIds(Array.from(next))}
+              disabled={isSaving}
+              title={t('presentations.centersLabel')}
+              hint={t('singers.centerRequired')}
+              placeholder={t('singers.centerRequired')}
+              multipleText={t('presentations.centersSelected', { count: '{count}' })}
+              emptyText={t('singers.noCentersAvailable')}
+              accessibilityLabel={t('presentations.centersDropdownLabel', { count: selectedCenterIds.length })}
+            />
             {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
             <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void submit()} style={[styles.saveButton, isSaving && styles.disabledButton]}>
               {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : null}
@@ -166,11 +172,6 @@ const styles = StyleSheet.create({
   fixedCenters: { padding: 10, marginBottom: 6, borderRadius: 7, backgroundColor: '#EDEAE2' },
   fixedCenterLabel: { color: colors.muted, fontSize: 10, marginBottom: 4 },
   fixedCenterList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  centerOption: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
-  centerNameWrap: { flex: 1, alignItems: 'flex-start' },
-  checkbox: { width: 20, height: 20, borderWidth: 1, borderColor: colors.muted, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
-  checkboxSelected: { borderColor: colors.forest, backgroundColor: colors.forest },
-  emptyCenters: { color: colors.muted, fontSize: 12, paddingVertical: 12 },
   errorText: { color: colors.rose, fontSize: 12, lineHeight: 18, marginTop: 10 },
   saveButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18, borderRadius: 8, backgroundColor: colors.forest },
   disabledButton: { opacity: 0.55 },

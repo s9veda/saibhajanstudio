@@ -1,7 +1,65 @@
 import type { Env } from '../env';
-import { query } from '../turso';
+import { query, type SqlParam } from '../turso';
 import { json, resolveRouteParam } from '../http';
 import type { SongSession, SongSessionItem } from '../types';
+
+function normalizeCenterIds(raw: unknown): number[] {
+  let candidates: unknown[] = [];
+  if (Array.isArray(raw)) {
+    candidates = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        candidates = parsed;
+      }
+    } catch {
+      candidates = raw.split(',');
+    }
+  }
+  const unique = new Set<number>();
+  for (const item of candidates) {
+    const parsed = typeof item === 'number' ? item : Number(String(item).trim());
+    if (Number.isInteger(parsed) && parsed > 0) {
+      unique.add(parsed);
+    }
+  }
+  return Array.from(unique);
+}
+
+const SESSION_LAZY_COLUMNS: Record<string, string> = {
+  center_ids: "ALTER TABLE song_sessions ADD COLUMN center_ids TEXT DEFAULT '[]'",
+  template_id: 'ALTER TABLE song_sessions ADD COLUMN template_id TEXT',
+};
+
+/** Runs a song_sessions query, lazily adding newer columns (center_ids, template_id) when missing. */
+async function runWithSessionColumns<T>(fn: () => Promise<T>, env: Env): Promise<T> {
+  const added = new Set<string>();
+  for (;;) {
+    try {
+      return await fn();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const column = Object.keys(SESSION_LAZY_COLUMNS).find(
+        (name) => !added.has(name) && new RegExp(`no such column.*${name}`, 'i').test(message),
+      );
+      if (!column) throw error;
+      added.add(column);
+      try {
+        await query(SESSION_LAZY_COLUMNS[column], [], env);
+      } catch (alterError) {
+        const alterMessage = alterError instanceof Error ? alterError.message : String(alterError);
+        if (!/duplicate column/i.test(alterMessage)) throw alterError;
+      }
+    }
+  }
+}
+
+function normalizeTemplateId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
 
 function convertSnakeToCamel(obj: any): any {
   if (Array.isArray(obj)) {
@@ -10,13 +68,22 @@ function convertSnakeToCamel(obj: any): any {
   if (obj === null || typeof obj !== 'object') {
     return obj;
   }
-  
+
   const camelCased: any = {};
   for (const key in obj) {
     const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
     camelCased[camelKey] = obj[key];
   }
   return camelCased;
+}
+
+function serializeSessionRow(session: any): any {
+  const camel = convertSnakeToCamel(session);
+  if (camel && typeof camel === 'object') {
+    camel.centerIds = normalizeCenterIds(camel.centerIds);
+    camel.templateId = normalizeTemplateId(camel.templateId);
+  }
+  return camel;
 }
 
 export async function getSessions(_req: Request, env: Env) {
@@ -46,7 +113,7 @@ export async function getSessions(_req: Request, env: Env) {
     }
 
     const sessionsWithItems = sessions.map((session) => ({
-      ...convertSnakeToCamel(session),
+      ...serializeSessionRow(session),
       items: convertSnakeToCamel(itemsBySessionId.get(session.id) || []),
     }));
 
@@ -79,7 +146,7 @@ export async function getSession(req: Request, env: Env, routeId?: string) {
     );
 
     return json(200, {
-      ...convertSnakeToCamel(sessions[0]),
+      ...serializeSessionRow(sessions[0]),
       items: convertSnakeToCamel(itemsResult),
     });
   } catch (error) {
@@ -100,11 +167,18 @@ export async function createSession(req: Request, env: Env) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
+    const rawBody = body as Record<string, unknown>;
+    const centerIds = normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids);
+    const templateId = normalizeTemplateId(rawBody.templateId ?? rawBody.template_id);
 
-    await query(
-      `INSERT INTO song_sessions (id, name, description, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [id, body.name.trim(), body.description ?? null, createdBy, createdBy],
+    await runWithSessionColumns(
+      () =>
+        query(
+          `INSERT INTO song_sessions (id, name, description, center_ids, template_id, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [id, body.name!.trim(), body.description ?? null, JSON.stringify(centerIds), templateId, createdBy, createdBy],
+          env
+        ),
       env
     );
 
@@ -112,6 +186,8 @@ export async function createSession(req: Request, env: Env) {
       id,
       name: body.name.trim(),
       description: body.description ?? null,
+      centerIds,
+      templateId,
       createdAt: now,
       updatedAt: now,
       createdBy,
@@ -140,7 +216,7 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
     }
 
     const updateFields: string[] = [];
-    const updateParams: (string | number | null)[] = [];
+    const updateParams: SqlParam[] = [];
 
     if (body.name !== undefined) {
       updateFields.push('name = ?');
@@ -150,12 +226,17 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
       updateFields.push('description = ?');
       updateParams.push(body.description ?? null);
     }
-    if (body.updatedBy !== undefined) {
-      updateFields.push('updated_by = ?');
-      updateParams.push(body.updatedBy || 'system');
+    const rawBody = body as Record<string, unknown>;
+    if (rawBody.centerIds !== undefined || rawBody.center_ids !== undefined) {
+      updateFields.push('center_ids = ?');
+      updateParams.push(JSON.stringify(normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids)));
+    }
+    if (rawBody.templateId !== undefined || rawBody.template_id !== undefined) {
+      updateFields.push('template_id = ?');
+      updateParams.push(normalizeTemplateId(rawBody.templateId ?? rawBody.template_id));
     }
 
-    if (updateFields.length === 0) {
+    if (updateFields.length === 0 && body.updatedBy === undefined) {
       return json(400, { error: 'No fields to update' });
     }
 
@@ -166,14 +247,18 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
     updateParams.push(body.updatedBy || 'system');
     updateParams.push(id);
 
-    await query(
-      `UPDATE song_sessions SET ${updateFields.join(', ')} WHERE id = ?`,
-      updateParams,
+    await runWithSessionColumns(
+      () =>
+        query(
+          `UPDATE song_sessions SET ${updateFields.join(', ')} WHERE id = ?`,
+          updateParams,
+          env
+        ),
       env
     );
 
     const result = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as any[];
-    
+
     // Fetch session items
     const itemsResult = await query(
       'SELECT * FROM song_session_items WHERE session_id = ? ORDER BY sequence_order',
@@ -182,7 +267,7 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
     );
 
     return json(200, {
-      ...convertSnakeToCamel(result[0]),
+      ...serializeSessionRow(result[0]),
       items: convertSnakeToCamel(itemsResult),
     });
   } catch (error) {
@@ -257,7 +342,7 @@ export async function updateSessionItems(req: Request, env: Env, routeId?: strin
     );
 
     return json(200, {
-      ...convertSnakeToCamel(result[0]),
+      ...serializeSessionRow(result[0]),
       items: convertSnakeToCamel(itemsResult),
     });
   } catch (error) {

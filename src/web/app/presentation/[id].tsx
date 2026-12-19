@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Layers3, Maximize2, Minimize2, Volume2, VolumeX, X, ZoomIn, ZoomOut } from 'lucide-react-native';
+
+// Disable iOS system back gesture (swipe from left edge) to allow custom swipe navigation
+export const unstable_settings = {
+  ios: {
+    gestureEnabled: false,
+  },
+};
+
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActivityIndicator,
-  Image,
   Modal,
   PanResponder,
   Platform,
@@ -19,19 +26,22 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../../contexts/AuthContext';
+import { SlideAudioPlayerBar } from '../../components/SlideAudioPlayerBar';
+import { SlideTemplateLayers } from '../../components/SlideTemplateLayers';
 import { liveSessionItemKey, useLiveSession } from '../../contexts/LiveSessionContext';
 import { usePresentationAudio } from '../../hooks/usePresentationAudio';
 import { useTranslation } from '../../i18n';
 import {
   fetchPresentationSession,
   fetchPresentationTemplates,
+  filterTemplatesForUser,
   getCachedPresentationSessionSync,
   getCachedPresentationTemplatesSync,
-  type PresentationImageOverlay,
+  resolveSessionTemplate,
   type PresentationSession,
   type PresentationTemplate,
   type PresentationTemplateSlide,
-  type PresentationTextOverlay,
   type PresentationTextStyle,
 } from '../../lib/presentation';
 import { navigateBackOrReplace } from '../../lib/navigation';
@@ -52,13 +62,19 @@ import {
   shouldCaptureHorizontalSwipe,
 } from '../../lib/presentationNavigation';
 import { formatSongSlidePitchDisplay } from '../../lib/pitch';
+import { resolveTemplateForOffline } from '../../lib/offlinePresentations';
 import { fetchSong, getCachedSongSync, type Song } from '../../lib/songs';
 import {
-  positionedElementStyle,
+  computeSlideCanvasScale,
   rgbaFromHex,
   scaleCanvasValue,
+  scaledBottomTagPadding,
+  SLIDE_LYRICS_LINE_HEIGHT_RATIO,
+  SLIDE_MEANING_LINE_HEIGHT_RATIO,
+  SLIDE_TITLE_LINE_HEIGHT_RATIO,
   templateContentBox,
   templateTextStyle,
+  templateVerticalJustify,
   type SlideDimensions,
 } from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
@@ -124,17 +140,22 @@ export default function SessionPresentationScreen() {
   const isSingleSong = id === 'song';
   const insets = useSafeAreaInsets();
   const { items: liveItems, isLoading: isLiveSessionLoading } = useLiveSession();
+  const { user } = useAuth();
   const { t } = useTranslation();
   const tRef = useRef(t);
   tRef.current = t;
   const initialTemplates = getCachedPresentationTemplatesSync();
+  const [rawTemplates, setRawTemplates] = useState<PresentationTemplate[]>(() => initialTemplates ?? []);
+  const templates = useMemo(() => filterTemplatesForUser(rawTemplates, user), [rawTemplates, user]);
   const initialSession = !isSingleSong && id && id !== 'live' ? getCachedPresentationSessionSync(id) : null;
   const initialSong = isSingleSong && songId ? getCachedSongSync(songId) : null;
   const [session, setSession] = useState<PresentationSession | null>(initialSession);
-  const [templates, setTemplates] = useState<PresentationTemplate[]>(() => initialTemplates ?? []);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    () => initialTemplates?.find((template) => template.isDefault)?.id || initialTemplates?.[0]?.id || null,
-  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(() => {
+    const initialAccessible = initialTemplates ? filterTemplatesForUser(initialTemplates, user) : [];
+    return resolveSessionTemplate(initialSession?.templateId, initialAccessible)?.id || null;
+  });
+  // True once the user picks a template in the player; that choice then overrides the presentation's default for this view.
+  const userPickedTemplateRef = useRef(false);
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(() => !initialTemplates);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [loadedSong, setLoadedSong] = useState<{ id: string; song: Song } | null>(
@@ -148,6 +169,8 @@ export default function SessionPresentationScreen() {
   const [isDraggingDivider, setIsDraggingDivider] = useState(false);
   const [isDividerVisible, setIsDividerVisible] = useState(false);
   const dividerVisibilityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [slideNavVisible, setSlideNavVisible] = useState(true);
+  const slideNavTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mouseStartYRef = useRef<number | null>(null);
 
   const showDividerTemporarily = useCallback(() => {
@@ -162,9 +185,22 @@ export default function SessionPresentationScreen() {
     }, 2000);
   }, []);
 
+  const showSlideNavTemporarily = useCallback(() => {
+    setSlideNavVisible(true);
+    if (slideNavTimeoutRef.current) {
+      clearTimeout(slideNavTimeoutRef.current);
+    }
+    slideNavTimeoutRef.current = setTimeout(() => {
+      setSlideNavVisible(false);
+    }, 3000);
+  }, []);
+
   useEffect(() => () => {
     if (dividerVisibilityTimeoutRef.current) {
       clearTimeout(dividerVisibilityTimeoutRef.current);
+    }
+    if (slideNavTimeoutRef.current) {
+      clearTimeout(slideNavTimeoutRef.current);
     }
   }, []);
   const [isChromeHidden, setIsChromeHidden] = useState(false);
@@ -178,7 +214,28 @@ export default function SessionPresentationScreen() {
     () => !(id === 'live' || (isSingleSong ? Boolean(initialSong) : Boolean(initialSession))),
   );
   const [error, setError] = useState<string | null>(null);
-  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) || null;
+  const rawSelectedTemplate = templates.find((template) => template.id === selectedTemplateId) || null;
+  const [resolvedSelectedTemplate, setResolvedSelectedTemplate] = useState<PresentationTemplate | null>(rawSelectedTemplate);
+  useEffect(() => {
+    let isActive = true;
+    if (!rawSelectedTemplate) {
+      setResolvedSelectedTemplate(null);
+      return undefined;
+    }
+    void resolveTemplateForOffline(rawSelectedTemplate)
+      .then((resolved) => {
+        if (isActive) setResolvedSelectedTemplate(resolved);
+      })
+      .catch(() => {
+        if (isActive) setResolvedSelectedTemplate(rawSelectedTemplate);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [rawSelectedTemplate]);
+  const selectedTemplate = resolvedSelectedTemplate && resolvedSelectedTemplate.id === rawSelectedTemplate?.id
+    ? resolvedSelectedTemplate
+    : rawSelectedTemplate;
   const slideDimensions: SlideDimensions = selectedTemplate?.aspectRatio === '4:3'
     ? { width: 1600, height: 1200 }
     : { width: 1920, height: 1080 };
@@ -259,18 +316,14 @@ export default function SessionPresentationScreen() {
       ? '#000000'
       : colors.forestDeep;
   const templateImages = templateSlide ? templateSlide.images || [] : selectedTemplate?.images || [];
+  const templateVideos = templateSlide ? templateSlide.videos || [] : selectedTemplate?.videos || [];
   const templateText = templateSlide ? templateSlide.text || [] : selectedTemplate?.text || [];
-  const templateLayers = [
-    ...templateImages.map((element: PresentationImageOverlay) => ({ type: 'image' as const, element, zIndex: element.zIndex ?? 0 })),
-    ...templateText.map((element: PresentationTextOverlay) => ({ type: 'text' as const, element, zIndex: element.zIndex ?? 0 })),
-  ].sort((first, second) => first.zIndex - second.zIndex);
-  const canvasScale = stageSize.width > 0 && stageSize.height > 0
-    ? Math.min(1, stageSize.width / slideDimensions.width, stageSize.height / slideDimensions.height)
-    : 0;
+  const canvasScale = computeSlideCanvasScale(stageSize.width, stageSize.height, slideDimensions);
   const canvasDimensions = {
     width: slideDimensions.width * canvasScale,
     height: slideDimensions.height * canvasScale,
   };
+  const bottomTagPadding = scaledBottomTagPadding(canvasScale);
   const titleStyle = templateSlide?.songTitleStyle || selectedTemplate?.songTitleStyle;
   const lyricsStyle = templateSlide?.songLyricsStyle || selectedTemplate?.songLyricsStyle;
   const translationStyle = templateSlide?.songTranslationStyle || selectedTemplate?.songTranslationStyle;
@@ -289,11 +342,11 @@ export default function SessionPresentationScreen() {
   const renderHtmlDefaultTextProps = useMemo(() => ({ selectable: false }), []);
   const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as const, []);
   const lyricsBaseStyle = useMemo(
-    () => ({ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * 1.25 }),
+    () => ({ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * SLIDE_LYRICS_LINE_HEIGHT_RATIO }),
     [scaledLyricsTextStyle],
   );
   const meaningBaseStyle = useMemo(
-    () => ({ ...scaledMeaningTextStyle, lineHeight: scaledMeaningTextStyle.fontSize * 1.25 }),
+    () => ({ ...scaledMeaningTextStyle, lineHeight: scaledMeaningTextStyle.fontSize * SLIDE_MEANING_LINE_HEIGHT_RATIO }),
     [scaledMeaningTextStyle],
   );
   const lyricsSource = useMemo(
@@ -310,7 +363,13 @@ export default function SessionPresentationScreen() {
     () => ({ html: nativeHtml(song?.meaning?.trim() || '') }),
     [song?.meaning],
   );
-  const titleBox = templateContentBox(titleStyle, { x: 40, y: 54, width: slideDimensions.width - 80, zIndex: 20 }, slideDimensions, canvasDimensions, false);
+  const titleBox = templateContentBox(
+    titleStyle,
+    { x: 40, y: 54, width: slideDimensions.width - 80, zIndex: 20 },
+    slideDimensions,
+    canvasDimensions,
+    Boolean(titleStyle?.verticalAlign && titleStyle.verticalAlign !== 'top'),
+  );
   const hasMeaning = Boolean(song?.meaning?.trim());
   const zoomedBoxes = resolveZoomedSlideBoxes({
     lyricsZoom: lyricsZoom,
@@ -409,12 +468,7 @@ export default function SessionPresentationScreen() {
     void fetchPresentationTemplates()
       .then((loadedTemplates) => {
         if (!isActive) return;
-        setTemplates(loadedTemplates);
-        setSelectedTemplateId((currentId) =>
-          currentId && loadedTemplates.some((template) => template.id === currentId)
-            ? currentId
-            : loadedTemplates.find((template) => template.isDefault)?.id || loadedTemplates[0]?.id || null,
-        );
+        setRawTemplates(loadedTemplates);
       })
       .catch((cause: unknown) => {
         if (isActive) setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadTemplates'));
@@ -426,6 +480,16 @@ export default function SessionPresentationScreen() {
       isActive = false;
     };
   }, []);
+
+  const sessionTemplateId = !isSingleSong && id !== 'live' ? session?.templateId : undefined;
+  useEffect(() => {
+    setSelectedTemplateId((currentId) => {
+      if (userPickedTemplateRef.current && currentId && templates.some((template) => template.id === currentId)) {
+        return currentId;
+      }
+      return resolveSessionTemplate(sessionTemplateId, templates)?.id || null;
+    });
+  }, [templates, sessionTemplateId]);
 
   useEffect(() => {
     if (!currentSongId || isSingleSong) return;
@@ -606,6 +670,7 @@ export default function SessionPresentationScreen() {
 
   const [swipeResponder] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
+    onStartShouldSetPanResponderCapture: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
     onMoveShouldSetPanResponderCapture: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
     onMoveShouldSetPanResponder: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
     onPanResponderGrant: () => {
@@ -864,27 +929,13 @@ export default function SessionPresentationScreen() {
             >
               <Layers3 color={colors.white} size={14} strokeWidth={1.9} />
               <View style={styles.templateTextGroup}>
-                <Text numberOfLines={1} style={styles.templateButtonKicker}>{t('presentations.templateLabel')}</Text>
+                <Text numberOfLines={1} style={styles.templateButtonKicker}>{t('presentations.playerTemplateLabel')}</Text>
                 <Text numberOfLines={1} style={styles.templateButtonText}>
                   {selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate'))}
                 </Text>
               </View>
               <ChevronDown color={colors.white} size={14} strokeWidth={1.9} />
             </Pressable>
-            {presentationAudio.hasAudioTracks ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={presentationAudio.isMuted ? t('templates.unmuteAudio') : t('templates.muteAudio')}
-                onPress={presentationAudio.toggleMute}
-                style={styles.headerIconButton}
-              >
-                {presentationAudio.isMuted ? (
-                  <VolumeX color={colors.ink} size={17} strokeWidth={1.8} />
-                ) : (
-                  <Volume2 color={colors.ink} size={17} strokeWidth={1.8} />
-                )}
-              </Pressable>
-            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.hideChrome')}
@@ -915,69 +966,62 @@ export default function SessionPresentationScreen() {
           height: event.nativeEvent.layout.height,
         })}
         onMouseMove={Platform.OS === 'web' && hasMeaning ? showDividerTemporarily : undefined}
+        onTouchStart={showSlideNavTemporarily}
       >
         {deckSlide && canvasScale > 0 ? (
           <View style={[styles.slideCanvas, { width: canvasDimensions.width, height: canvasDimensions.height, backgroundColor: stageColor }]}>
-            {templateBackground?.type === 'image' ? (
-              <Image
-                source={{ uri: templateBackground.value }}
-                resizeMode="cover"
-                pointerEvents="none"
-                style={[styles.canvasBackground, { opacity: templateBackground.opacity ?? 1 }]}
-              />
-            ) : null}
-            {templateLayers.map((layer) => {
-              if (layer.type === 'image') {
-                const image = layer.element;
-                const imageDimensions = {
-                  ...image,
-                  width: image.width ?? (image.height !== undefined ? slideDimensions.width : undefined),
-                  height: image.height ?? (image.width !== undefined ? slideDimensions.height : undefined),
-                };
-                return (
-                  <Image
-                    key={image.id}
-                    source={{ uri: image.url }}
-                    resizeMode="stretch"
-                    pointerEvents="none"
-                    style={[
-                      positionedElementStyle(imageDimensions, slideDimensions, canvasDimensions, null, null, image.position || 'top-right'),
-                      styles.canvasImage,
-                      { zIndex: layer.zIndex + 1 },
-                    ]}
-                  />
-                );
-              }
-              const text = layer.element;
-              const textBox = positionedElementStyle(
-                { ...text, width: text.width ?? text.maxWidth, height: undefined },
-                slideDimensions,
-                canvasDimensions,
-                null,
-                null,
-                text.position || 'top-left',
-              );
-              const textStyle = templateTextStyle(text, { fontSize: 16, color: colors.white, fontWeight: '400' }, canvasScale);
-              return (
-                <View key={text.id} style={[styles.templateTextBox, textBox, { zIndex: layer.zIndex + 1 }]}>
-                  <RenderHtml
-                    contentWidth={Number(textBox.width) || canvasDimensions.width}
-                    baseStyle={{ ...textStyle, lineHeight: textStyle.fontSize }}
-                    source={{ html: nativeHtml(text.content) }}
-                    tagsStyles={SLIDE_HTML_TAGS_STYLES}
-                  />
-                </View>
-              );
-            })}
+            {/* Navigation buttons on slide edges (mobile) */}
+            {!isFullscreen && Platform.OS !== 'web' && canGoBack && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('presentations.previousSlide')}
+                onPress={() => setIndex((current) => Math.max(0, current - 1))}
+                style={[styles.slideNavButtonLeft, { opacity: slideNavVisible ? 1 : 0 }]}
+              >
+                <ChevronLeft color={colors.white} size={16} strokeWidth={2} />
+              </Pressable>
+            )}
+            {!isFullscreen && Platform.OS !== 'web' && canGoForward && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('presentations.nextSlide')}
+                onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
+                style={[styles.slideNavButtonRight, { opacity: slideNavVisible ? 1 : 0 }]}
+              >
+                <ChevronRight color={colors.white} size={16} strokeWidth={2} />
+              </Pressable>
+            )}
+            <SlideTemplateLayers
+              background={templateBackground}
+              images={templateImages}
+              videos={templateVideos}
+              text={templateText}
+              slideDimensions={slideDimensions}
+              canvasDimensions={canvasDimensions}
+              scale={canvasScale}
+              playVideos
+              hideAudioPlaceholders
+              slideKey={index}
+            />
             {deckSlide.kind === 'song' ? (
               <>
-                <View style={[styles.templateTextBox, titleBox]}>
-                  <Text style={[styles.songTitle, titleTextStyle, { lineHeight: titleTextStyle.fontSize * 1.1 }]}>
+                <View
+                  style={[
+                    styles.templateTextBox,
+                    titleBox,
+                    { justifyContent: templateVerticalJustify(titleStyle?.verticalAlign) },
+                  ]}
+                >
+                  <Text style={[styles.songTitle, titleTextStyle, { lineHeight: titleTextStyle.fontSize * SLIDE_TITLE_LINE_HEIGHT_RATIO }]}>
                     {song?.name || currentItem?.songName || t('presentations.loadingSong')}
                   </Text>
                 </View>
                 <ScrollView
                   nestedScrollEnabled
+                  contentContainerStyle={{
+                    flexGrow: 1,
+                    justifyContent: templateVerticalJustify(lyricsStyle?.verticalAlign),
+                  }}
                   style={[styles.songContentBox, adjustedLyricsBox, webSwipeStyle]}
                   showsVerticalScrollIndicator
                 >
@@ -1007,7 +1051,9 @@ export default function SessionPresentationScreen() {
                         top: effectiveDividerY! - dividerHitHeight / 2,
                         left: adjustedLyricsBox.left,
                         width: adjustedLyricsBox.width,
-                        opacity: isDividerVisible || isDraggingDivider ? 1 : 0,
+                        opacity: Platform.OS === 'web'
+                          ? (isDividerVisible || isDraggingDivider ? 1 : 0)
+                          : slideNavVisible ? 1 : 0,
                       },
                     ]}
                   >
@@ -1023,7 +1069,13 @@ export default function SessionPresentationScreen() {
                 {song?.meaning?.trim() ? (
                   <ScrollView
                     nestedScrollEnabled
-                    contentContainerStyle={styles.meaningScrollContent}
+                    contentContainerStyle={[
+                      styles.meaningScrollContent,
+                      {
+                        flexGrow: 1,
+                        justifyContent: templateVerticalJustify(translationStyle?.verticalAlign),
+                      },
+                    ]}
                     style={[styles.songContentBox, adjustedMeaningBox, webSwipeStyle]}
                     showsVerticalScrollIndicator
                   >
@@ -1051,7 +1103,18 @@ export default function SessionPresentationScreen() {
                     : {};
                   if (!pitchDisplay.singerLabel && !pitchDisplay.pitchLabel) return null;
                   return (
-                    <View style={[styles.templateTextBox, bottomLeftBox, styles.bottomText, { zIndex: (bottomLeftConfig?.zIndex ?? 23) + 1 }]}>
+                    <View
+                      style={[
+                        styles.templateTextBox,
+                        bottomLeftBox,
+                        styles.bottomText,
+                        bottomTagPadding,
+                        {
+                          zIndex: (bottomLeftConfig?.zIndex ?? 23) + 1,
+                          justifyContent: templateVerticalJustify(bottomLeftConfig?.verticalAlign),
+                        },
+                      ]}
+                    >
                       <Text style={bottomLeftTextStyle}>
                         {t('presentations.currentPrefix')}{' '}
                         {pitchDisplay.singerLabel ? (
@@ -1066,7 +1129,18 @@ export default function SessionPresentationScreen() {
                   );
                 })()}
                 {nextItem ? (
-                  <View style={[styles.templateTextBox, bottomRightBox, styles.bottomText, { zIndex: (bottomRightConfig?.zIndex ?? 24) + 1 }]}>
+                  <View
+                    style={[
+                      styles.templateTextBox,
+                      bottomRightBox,
+                      styles.bottomText,
+                      bottomTagPadding,
+                      {
+                        zIndex: (bottomRightConfig?.zIndex ?? 24) + 1,
+                        justifyContent: templateVerticalJustify(bottomRightConfig?.verticalAlign),
+                      },
+                    ]}
+                  >
                     <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
                       {t('presentations.nextPrefix')} {nextSong?.name || nextItem.songName}
                       {nextItem.singerName ? <Text style={{ color: singerNameColor(nextItem.singerGender) }}> - {nextItem.singerName}</Text> : null}
@@ -1081,6 +1155,18 @@ export default function SessionPresentationScreen() {
       </View>
       {!isFullscreen ? (
         <View style={styles.footerChrome}>
+          {presentationAudio.activeTrack ? (
+            <SlideAudioPlayerBar
+              track={presentationAudio.activeTrack}
+              isMuted={presentationAudio.isMuted}
+              onTogglePlayPause={presentationAudio.togglePlayPause}
+              onSeekTo={presentationAudio.seekTo}
+              onSeekBy={presentationAudio.seekBy}
+              onToggleMute={presentationAudio.toggleMute}
+              variant="light"
+              compact={isCompact}
+            />
+          ) : null}
           <View style={[styles.navRow, isCompact && styles.navRowCompact]}>
             <View style={styles.navCenterGroup}>
               <Pressable
@@ -1127,7 +1213,6 @@ export default function SessionPresentationScreen() {
               </Pressable>
               <Text numberOfLines={1} style={styles.slideLabelText}>
                 {t('presentations.slideLabel', { current: index + 1, total })}
-                {isWide && headerTitle ? <Text style={styles.slideLabelSong}> • {headerTitle}</Text> : null}
               </Text>
             </View>
             {lyricZoomControls}
@@ -1148,7 +1233,7 @@ export default function SessionPresentationScreen() {
           </View>
         </View>
       ) : (
-        <View pointerEvents="box-none" style={styles.fullscreenOverlay}>
+        <View pointerEvents="box-none" style={styles.fullscreenOverlay} onTouchStart={showSlideNavTemporarily}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isWebFullscreen ? t('presentations.exitFullscreen') : t('presentations.showChrome')}
@@ -1162,7 +1247,28 @@ export default function SessionPresentationScreen() {
           >
             <Minimize2 color={colors.white} size={20} strokeWidth={1.8} />
           </Pressable>
-          <View style={[styles.controls, styles.fullscreenControls, { bottom: Math.max(12, insets.bottom + 10) }]}>
+          {presentationAudio.activeTrack ? (
+            <View
+              pointerEvents={slideNavVisible ? 'auto' : 'none'}
+              style={[
+                styles.fullscreenAudioBarWrap,
+                { bottom: Math.max(12, insets.bottom + 10) + 74, opacity: slideNavVisible ? 1 : 0 },
+              ]}
+            >
+              <SlideAudioPlayerBar
+                track={presentationAudio.activeTrack}
+                isMuted={presentationAudio.isMuted}
+                onTogglePlayPause={presentationAudio.togglePlayPause}
+                onSeekTo={presentationAudio.seekTo}
+                onSeekBy={presentationAudio.seekBy}
+                onToggleMute={presentationAudio.toggleMute}
+                onInteraction={showSlideNavTemporarily}
+                variant="floating"
+                compact={isCompact}
+              />
+            </View>
+          ) : null}
+          <View style={[styles.controls, styles.fullscreenControls, { bottom: Math.max(12, insets.bottom + 10), opacity: slideNavVisible ? 1 : 0 }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.previousSlide')}
@@ -1218,6 +1324,7 @@ export default function SessionPresentationScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
                       onPress={() => {
+                        userPickedTemplateRef.current = true;
                         setSelectedTemplateId(template.id);
                         setIndex(0);
                         setShowTemplatePicker(false);
@@ -1255,12 +1362,36 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#111827' },
   stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#111827' },
   slideCanvas: { position: 'relative', overflow: 'hidden' },
-  canvasBackground: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  canvasImage: { position: 'absolute' },
+  slideNavButtonLeft: {
+    position: 'absolute',
+    left: 8,
+    top: '50%',
+    marginTop: -12,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    zIndex: 25,
+  },
+  slideNavButtonRight: {
+    position: 'absolute',
+    right: 8,
+    top: '50%',
+    marginTop: -12,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    zIndex: 25,
+  },
   templateTextBox: { position: 'absolute' },
   songContentBox: { position: 'absolute' },
   meaningScrollContent: { flexGrow: 1, justifyContent: 'flex-end' },
-  bottomText: { backgroundColor: 'rgba(16, 29, 23, 0.5)', paddingHorizontal: 8, paddingVertical: 4 },
+  bottomText: { backgroundColor: 'rgba(16, 29, 23, 0.5)' },
   dividerContainer: {
     position: 'absolute',
     zIndex: 30,
@@ -1334,6 +1465,7 @@ const styles = StyleSheet.create({
   fullscreenOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },
   fullscreenExit: { position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 29, 23, 0.72)', zIndex: 51 },
   fullscreenControls: { position: 'absolute', left: 0, right: 0, borderTopWidth: 0, backgroundColor: 'rgba(16, 29, 23, 0.46)' },
+  fullscreenAudioBarWrap: { position: 'absolute', left: 14, right: 14, zIndex: 51 },
   nextButton: { backgroundColor: '#426756' },
   zoomControls: { flexShrink: 0, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 3, borderRadius: 7, backgroundColor: '#F3F4F6' },
   zoomGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },

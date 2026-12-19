@@ -27,7 +27,6 @@ export default function RootLayout() {
                   <Stack.Screen name="singers/[id]" />
                   <Stack.Screen name="presentation/[id]" />
                   <Stack.Screen name="centers" />
-                  <Stack.Screen name="templates" />
                   <Stack.Screen name="saved" />
                 </Stack>
                 <ShareFeedbackHost />

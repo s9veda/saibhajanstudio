@@ -1,4 +1,4 @@
-import type { Env } from './env';
+import type { Env, ExecutionContextLike } from './env';
 import { applyConditionalCacheHeaders, corsHeaders, json } from './http';
 import { getSongs, getSong, createSong, updateSong, deleteSong } from './routes/songs';
 import { getPitches, getPitch, getSongPitches, createPitch, updatePitch, deletePitch } from './routes/pitches';
@@ -16,6 +16,7 @@ import { trackVisitor, getAnalyticsSummary, getLocationMarkers } from './routes/
 import { submitFeedback, getAllFeedback, updateFeedback, deleteFeedback } from './routes/feedback';
 import { listSingers, getSinger, createSinger, updateSinger, deleteSinger } from './routes/singers';
 import { listImportMappings, getImportMapping, createImportMapping, deleteImportMapping } from './routes/importMappings';
+import { uploadMedia, getMedia, getPptxMedia, listMedia, deleteMedia, proxyOfflineMedia } from './routes/media';
 
 type Handler = ((req: Request, env?: Env, ...args: any[]) => Response | Promise<Response>) | ((req: Request, ...args: any[]) => Response | Promise<Response>);
 
@@ -43,9 +44,14 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/import-mappings/songs/:id': { GET: getImportMapping, DELETE: deleteImportMapping },
   '/import-mappings/pitches': { GET: listImportMappings, POST: createImportMapping },
   '/import-mappings/pitches/:id': { GET: getImportMapping, DELETE: deleteImportMapping },
+  '/upload-media': { POST: uploadMedia },
+  '/media': { GET: listMedia },
+  '/media/:key': { GET: getMedia, HEAD: getMedia, DELETE: deleteMedia },
+  '/pptx-media/:key': { GET: getPptxMedia, HEAD: getPptxMedia },
+  '/offline/proxy-media': { GET: proxyOfflineMedia },
 };
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
   const path = new URL(request.url).pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
 
   // Try exact match first
@@ -115,6 +121,18 @@ async function route(request: Request, env: Env): Promise<Response> {
       handler = entry?.[request.method];
       params.id = pathParts[1];
     }
+    // /media/:key (supports multi-segment keys)
+    else if (pathParts[0] === 'media' && pathParts.length >= 2) {
+      entry = routes['/media/:key'];
+      handler = entry?.[request.method];
+      params.id = pathParts.slice(1).join('/');
+    }
+    // /pptx-media/:key (serves legacy saisongs PPTX media from pptx-media/ prefix in R2)
+    else if (pathParts[0] === 'pptx-media' && pathParts.length >= 2) {
+      entry = routes['/pptx-media/:key'];
+      handler = entry?.[request.method];
+      params.id = pathParts.slice(1).join('/');
+    }
     // /import-mappings/songs/:id or /import-mappings/pitches/:id
     else if (pathParts[0] === 'import-mappings' && pathParts[1]) {
       if (pathParts[1] === 'songs') {
@@ -154,6 +172,9 @@ async function route(request: Request, env: Env): Promise<Response> {
       return handler(request, env, params.type);
     }
   } else if (params.id || params.songId) {
+    if (entry === routes['/media/:key'] || entry === routes['/pptx-media/:key']) {
+      return handler(request, env, params.id, ctx);
+    }
     return handler(request, env, params.id || params.songId);
   } else {
     return handler(request, env);
@@ -174,13 +195,13 @@ function resolveReadCacheControl(request: Request): string | null {
 }
 
 export default {
-  async fetch(request: Request, env: Env, _ctx?: unknown): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
     const cors = corsHeaders(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     let response: Response;
     try {
-      response = await route(request, env);
+      response = await route(request, env, ctx);
       const cacheControl = resolveReadCacheControl(request);
       if (cacheControl) {
         response = await applyConditionalCacheHeaders(request, response, cacheControl);

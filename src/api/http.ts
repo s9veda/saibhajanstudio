@@ -41,6 +41,7 @@ const DEFAULT_ALLOW_HEADERS = [
   'Cache-Control',
   'Pragma',
   'If-None-Match',
+  'Range',
 ];
 
 function normalizeEtag(value: string): string {
@@ -110,9 +111,9 @@ export function corsHeaders(request: Request, _env?: unknown): Record<string, st
     'Access-Control-Allow-Origin': origin,
     ...(requestOrigin ? { 'Access-Control-Allow-Credentials': 'true' } : {}),
     ...(varyParts.length ? { Vary: varyParts.join(', ') } : {}),
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': allowHeaders.join(', '),
-    'Access-Control-Expose-Headers': 'ETag',
+    'Access-Control-Expose-Headers': 'ETag, Content-Range, Accept-Ranges, Content-Length, Content-Type',
     'Access-Control-Max-Age': '86400',
   };
 }

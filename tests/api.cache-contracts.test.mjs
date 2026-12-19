@@ -89,7 +89,10 @@ test('API returns ETag + Cache-Control headers and responds 304 on matching If-N
   const etag = first.headers.get('etag');
   assert.ok(etag, 'GET /songs should return an ETag header');
   assert.equal(first.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
-  assert.equal(first.headers.get('access-control-expose-headers'), 'ETag');
+  assert.equal(
+    first.headers.get('access-control-expose-headers'),
+    'ETag, Content-Range, Accept-Ranges, Content-Length, Content-Type',
+  );
 
   const second = await apiWorker.fetch(
     new Request('https://api.test/songs', {
@@ -130,7 +133,10 @@ test('API returns ETag + Cache-Control headers and responds 304 on matching If-N
   );
   assert.equal(preflight.status, 204);
   assert.ok((preflight.headers.get('access-control-allow-headers') || '').includes('If-None-Match'));
-  assert.equal(preflight.headers.get('access-control-expose-headers'), 'ETag');
+  assert.equal(
+    preflight.headers.get('access-control-expose-headers'),
+    'ETag, Content-Range, Accept-Ranges, Content-Length, Content-Type',
+  );
 });
 
 test('GET /sessions batches session item queries instead of N+1 per session', async () => {

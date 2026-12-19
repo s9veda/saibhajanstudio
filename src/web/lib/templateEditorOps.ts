@@ -13,17 +13,101 @@ const ASPECT_DIMENSIONS: Record<AspectRatio, { width: number; height: number }> 
   '4:3': { width: 1600, height: 1200 },
 };
 
-export const AVAILABLE_TEMPLATE_FONTS: Array<{ label: string; value: string }> = [
-  { label: 'Default', value: '' },
-  { label: 'Arial', value: 'Arial, sans-serif' },
-  { label: 'Georgia', value: 'Georgia, serif' },
-  { label: 'Times New Roman', value: '"Times New Roman", serif' },
-  { label: 'Verdana', value: 'Verdana, sans-serif' },
-  { label: 'Courier New', value: '"Courier New", monospace' },
-  { label: 'Devanagari', value: '"Noto Sans Devanagari", sans-serif' },
-  { label: 'Telugu', value: '"Noto Sans Telugu", sans-serif' },
-  { label: 'Tamil', value: '"Noto Sans Tamil", sans-serif' },
+export type TemplateFontCategory =
+  | 'default'
+  | 'sans-serif'
+  | 'serif'
+  | 'display'
+  | 'handwriting'
+  | 'indic';
+
+export interface TemplateFontOption {
+  label: string;
+  value: string;
+  category: TemplateFontCategory;
+}
+
+export interface TemplateFontGroup {
+  label: string;
+  options: Array<{ label: string; value: string }>;
+}
+
+export const TEMPLATE_FONT_GROUPS: TemplateFontGroup[] = [
+  {
+    label: 'Default',
+    options: [{ label: 'Default', value: '' }],
+  },
+  {
+    label: 'Sans-Serif',
+    options: [
+      { label: 'Arial', value: 'Arial, sans-serif' },
+      { label: 'Calibri', value: 'Calibri, Arial, sans-serif' },
+      { label: 'Verdana', value: 'Verdana, sans-serif' },
+      { label: 'Trebuchet MS', value: '"Trebuchet MS", sans-serif' },
+      { label: 'Inter', value: 'Inter, sans-serif' },
+      { label: 'Roboto', value: 'Roboto, sans-serif' },
+      { label: 'Open Sans', value: '"Open Sans", sans-serif' },
+      { label: 'Lato', value: 'Lato, sans-serif' },
+      { label: 'Montserrat', value: 'Montserrat, sans-serif' },
+      { label: 'Poppins', value: 'Poppins, sans-serif' },
+    ],
+  },
+  {
+    label: 'Serif',
+    options: [
+      { label: 'Constantia', value: 'Constantia, Georgia, serif' },
+      { label: 'Georgia', value: 'Georgia, serif' },
+      { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
+      { label: 'Palatino Linotype', value: '"Palatino Linotype", Palatino, Georgia, serif' },
+      { label: 'Cambria', value: 'Cambria, Georgia, serif' },
+      { label: 'Playfair Display', value: '"Playfair Display", serif' },
+      { label: 'Merriweather', value: 'Merriweather, serif' },
+      { label: 'Lora', value: 'Lora, serif' },
+    ],
+  },
+  {
+    label: 'Display',
+    options: [
+      { label: 'Oswald', value: 'Oswald, sans-serif' },
+      { label: 'Bebas Neue', value: '"Bebas Neue", sans-serif' },
+    ],
+  },
+  {
+    label: 'Handwriting',
+    options: [
+      { label: 'Pacifico', value: 'Pacifico, cursive' },
+      { label: 'Dancing Script', value: '"Dancing Script", cursive' },
+    ],
+  },
+  {
+    label: 'Indic Languages',
+    options: [
+      { label: 'Noto Sans Devanagari', value: '"Noto Sans Devanagari", sans-serif' },
+      { label: 'Noto Sans Telugu', value: '"Noto Sans Telugu", sans-serif' },
+      { label: 'Noto Sans Tamil', value: '"Noto Sans Tamil", sans-serif' },
+    ],
+  },
 ];
+
+export const AVAILABLE_TEMPLATE_FONTS: Array<{ label: string; value: string }> =
+  TEMPLATE_FONT_GROUPS.flatMap((group) => group.options);
+
+/** Normalize stored fontFamily strings (CSS stack or bare font name) to an option value. */
+export function resolveTemplateFontValue(fontFamily?: string): string {
+  const trimmed = fontFamily?.trim();
+  if (!trimmed) return '';
+  const exact = AVAILABLE_TEMPLATE_FONTS.find((font) => font.value === trimmed);
+  if (exact) return exact.value;
+
+  const primaryToken = trimmed.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+  if (!primaryToken) return '';
+  const byToken = AVAILABLE_TEMPLATE_FONTS.find((font) => {
+    if (font.label.toLowerCase() === primaryToken) return true;
+    const optToken = font.value.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+    return Boolean(optToken) && optToken === primaryToken;
+  });
+  return byToken ? byToken.value : trimmed;
+}
 
 function getSlideDimensions(aspectRatio: AspectRatio): { width: number; height: number } {
   return aspectRatio === '4:3' ? ASPECT_DIMENSIONS['4:3'] : ASPECT_DIMENSIONS['16:9'];
@@ -273,21 +357,129 @@ function patchPositionedOverlay<
   return next;
 }
 
+export function isElementLocked(
+  slide: PresentationTemplateSlide,
+  ref: CanvasElementRef,
+): boolean {
+  if (ref.kind === 'text') {
+    return Boolean((slide.text || []).find((item) => item.id === ref.id)?.locked);
+  }
+  if (ref.kind === 'image') {
+    return Boolean((slide.images || []).find((item) => item.id === ref.id)?.locked);
+  }
+  if (ref.kind === 'video') {
+    return Boolean((slide.videos || []).find((item) => item.id === ref.id)?.locked);
+  }
+  if (ref.kind === 'audio') {
+    return Boolean((slide.audios || []).find((item) => item.id === ref.id)?.locked);
+  }
+  return Boolean(slide[ref.key]?.locked);
+}
+
+export function setElementsLocked(
+  slide: PresentationTemplateSlide,
+  refs: CanvasElementRef[],
+  locked: boolean,
+  aspectRatio: AspectRatio,
+): PresentationTemplateSlide {
+  if (refs.length === 0) return slide;
+  let nextSlide = slide;
+
+  for (const ref of refs) {
+    if (ref.kind === 'text') {
+      nextSlide = {
+        ...nextSlide,
+        text: (nextSlide.text || []).map((item): PresentationTextOverlay => {
+          if (item.id !== ref.id) return item;
+          const nextItem: PresentationTextOverlay = { ...item };
+          if (locked) nextItem.locked = true;
+          else delete nextItem.locked;
+          return nextItem;
+        }),
+      };
+      continue;
+    }
+
+    if (ref.kind === 'image') {
+      nextSlide = {
+        ...nextSlide,
+        images: (nextSlide.images || []).map((item): PresentationImageOverlay => {
+          if (item.id !== ref.id) return item;
+          const nextItem: PresentationImageOverlay = { ...item };
+          if (locked) nextItem.locked = true;
+          else delete nextItem.locked;
+          return nextItem;
+        }),
+      };
+      continue;
+    }
+
+    if (ref.kind === 'video') {
+      nextSlide = {
+        ...nextSlide,
+        videos: (nextSlide.videos || []).map((item): PresentationVideoOverlay => {
+          if (item.id !== ref.id) return item;
+          const nextItem: PresentationVideoOverlay = { ...item };
+          if (locked) nextItem.locked = true;
+          else delete nextItem.locked;
+          return nextItem;
+        }),
+      };
+      continue;
+    }
+
+    if (ref.kind === 'audio') {
+      nextSlide = {
+        ...nextSlide,
+        audios: (nextSlide.audios || []).map((item): PresentationAudioOverlay => {
+          if (item.id !== ref.id) return item;
+          const nextItem: PresentationAudioOverlay = { ...item };
+          if (locked) nextItem.locked = true;
+          else delete nextItem.locked;
+          return nextItem;
+        }),
+      };
+      continue;
+    }
+
+    const current = resolveSongStyleForKey(nextSlide, ref.key, aspectRatio);
+    const ensured = ensureSongContentStyles(nextSlide, aspectRatio);
+    const nextStyle: PresentationTextStyle = { ...current };
+    if (locked) nextStyle.locked = true;
+    else delete nextStyle.locked;
+    nextSlide = {
+      ...ensured,
+      [ref.key]: nextStyle,
+    };
+  }
+
+  return nextSlide;
+}
+
 export function updateElementBounds(
   slide: PresentationTemplateSlide,
   ref: CanvasElementRef,
   patch: Partial<ElementBox>,
   aspectRatio: AspectRatio,
 ): PresentationTemplateSlide {
+  const changesGeometry =
+    patch.x !== undefined
+    || patch.y !== undefined
+    || patch.width !== undefined
+    || patch.height !== undefined;
+  if (changesGeometry && isElementLocked(slide, ref)) return slide;
   const clampWidth = patch.width !== undefined ? Math.max(40, Math.round(patch.width)) : undefined;
   const clampHeight = patch.height !== undefined ? Math.max(24, Math.round(patch.height)) : undefined;
 
   if (ref.kind === 'text') {
     return {
       ...slide,
-      text: (slide.text || []).map((item): PresentationTextOverlay =>
-        item.id === ref.id ? patchPositionedOverlay(item, patch, clampWidth, clampHeight) : item,
-      ),
+      text: (slide.text || []).map((item): PresentationTextOverlay => {
+        if (item.id !== ref.id) return item;
+        const updated = patchPositionedOverlay(item, patch, clampWidth, clampHeight);
+        if (clampWidth !== undefined) updated.maxWidth = `${clampWidth}px`;
+        return updated;
+      }),
     };
   }
 
@@ -344,6 +536,7 @@ export function moveElementsByDelta(
   const { width: slideW, height: slideH } = getSlideDimensions(aspectRatio);
   let nextSlide = slide;
   for (const ref of refs) {
+    if (isElementLocked(nextSlide, ref)) continue;
     const box = getCanvasElementBox(nextSlide, ref, aspectRatio);
     if (!box) continue;
     const nextX = Math.max(0, Math.min(Math.max(0, slideW - box.width), Math.round(box.x + dx)));
@@ -359,6 +552,7 @@ export function applyElementAlignment(
   alignment: SlideAlignment,
   aspectRatio: AspectRatio,
 ): PresentationTemplateSlide {
+  if (isElementLocked(slide, ref)) return slide;
   const box = getCanvasElementBox(slide, ref, aspectRatio);
   if (!box) return slide;
   const { width: slideW, height: slideH } = getSlideDimensions(aspectRatio);
@@ -398,21 +592,17 @@ export function applyGroupAlignment(
       : slide;
   }
 
-  const minX = Math.min(...boxes.map((b) => b.box.x));
-  const maxX = Math.max(...boxes.map((b) => b.box.x + b.box.width));
-  const minY = Math.min(...boxes.map((b) => b.box.y));
-  const maxY = Math.max(...boxes.map((b) => b.box.y + b.box.height));
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
+  const referenceBox = boxes[0].box;
 
   let nextSlide = slide;
-  for (const { ref, box } of boxes) {
-    if (alignment === 'left') nextSlide = updateElementBounds(nextSlide, ref, { x: minX }, aspectRatio);
-    else if (alignment === 'center') nextSlide = updateElementBounds(nextSlide, ref, { x: Math.round(centerX - box.width / 2) }, aspectRatio);
-    else if (alignment === 'right') nextSlide = updateElementBounds(nextSlide, ref, { x: Math.round(maxX - box.width) }, aspectRatio);
-    else if (alignment === 'top') nextSlide = updateElementBounds(nextSlide, ref, { y: minY }, aspectRatio);
-    else if (alignment === 'middle') nextSlide = updateElementBounds(nextSlide, ref, { y: Math.round(centerY - box.height / 2) }, aspectRatio);
-    else if (alignment === 'bottom') nextSlide = updateElementBounds(nextSlide, ref, { y: Math.round(maxY - box.height) }, aspectRatio);
+  for (const { ref, box } of boxes.slice(1)) {
+    if (isElementLocked(nextSlide, ref)) continue;
+    if (alignment === 'left') nextSlide = updateElementBounds(nextSlide, ref, { x: referenceBox.x }, aspectRatio);
+    else if (alignment === 'center') nextSlide = updateElementBounds(nextSlide, ref, { x: Math.round(referenceBox.x + referenceBox.width / 2 - box.width / 2) }, aspectRatio);
+    else if (alignment === 'right') nextSlide = updateElementBounds(nextSlide, ref, { x: Math.round(referenceBox.x + referenceBox.width - box.width) }, aspectRatio);
+    else if (alignment === 'top') nextSlide = updateElementBounds(nextSlide, ref, { y: referenceBox.y }, aspectRatio);
+    else if (alignment === 'middle') nextSlide = updateElementBounds(nextSlide, ref, { y: Math.round(referenceBox.y + referenceBox.height / 2 - box.height / 2) }, aspectRatio);
+    else if (alignment === 'bottom') nextSlide = updateElementBounds(nextSlide, ref, { y: Math.round(referenceBox.y + referenceBox.height - box.height) }, aspectRatio);
   }
   return nextSlide;
 }
@@ -429,6 +619,7 @@ export function applySameDimension(
   const targetValue = dimension === 'width' ? referenceBox.width : referenceBox.height;
   let nextSlide = slide;
   for (const ref of refs.slice(1)) {
+    if (isElementLocked(nextSlide, ref)) continue;
     nextSlide = updateElementBounds(
       nextSlide,
       ref,
@@ -509,16 +700,28 @@ export function pasteClipboardItems(
     const y = `${Math.min(slideH - 24, currentY + 20)}px`;
 
     if (entry.kind === 'text') {
-      nextText.push({ ...entry.data, id, x, y });
+      const nextItem = { ...entry.data, id, x, y };
+      delete nextItem.position;
+      delete nextItem.locked;
+      nextText.push(nextItem);
       pastedRefs.push({ kind: 'text', id });
     } else if (entry.kind === 'image') {
-      nextImages.push({ ...entry.data, id, x, y });
+      const nextItem = { ...entry.data, id, x, y };
+      delete nextItem.position;
+      delete nextItem.locked;
+      nextImages.push(nextItem);
       pastedRefs.push({ kind: 'image', id });
     } else if (entry.kind === 'video') {
-      nextVideos.push({ ...entry.data, id, x, y });
+      const nextItem = { ...entry.data, id, x, y };
+      delete nextItem.position;
+      delete nextItem.locked;
+      nextVideos.push(nextItem);
       pastedRefs.push({ kind: 'video', id });
     } else {
-      nextAudios.push({ ...entry.data, id, x, y });
+      const nextItem = { ...entry.data, id, x, y };
+      delete nextItem.position;
+      delete nextItem.locked;
+      nextAudios.push(nextItem);
       pastedRefs.push({ kind: 'audio', id });
     }
   });
@@ -562,6 +765,52 @@ export function getSlideZIndexRange(
   return { min: Math.min(...values), max: Math.max(...values) };
 }
 
+const SONG_STYLE_ORDER: SongStyleKey[] = [
+  'songTitleStyle',
+  'songLyricsStyle',
+  'songTranslationStyle',
+  'bottomLeftTextStyle',
+  'bottomRightTextStyle',
+];
+
+function getOrderedSlideLayerRefs(
+  slide: PresentationTemplateSlide,
+  isReferenceSlide: boolean,
+  aspectRatio: AspectRatio,
+): Array<{ ref: CanvasElementRef; zIndex: number; paintOrder: number }> {
+  const entries: Array<{ ref: CanvasElementRef; zIndex: number; paintOrder: number }> = [];
+  let paintOrder = 0;
+
+  for (const img of slide.images || []) {
+    entries.push({ ref: { kind: 'image', id: img.id }, zIndex: img.zIndex ?? 0, paintOrder });
+    paintOrder += 1;
+  }
+  for (const vid of slide.videos || []) {
+    entries.push({ ref: { kind: 'video', id: vid.id }, zIndex: vid.zIndex ?? 0, paintOrder });
+    paintOrder += 1;
+  }
+  for (const aud of slide.audios || []) {
+    entries.push({ ref: { kind: 'audio', id: aud.id }, zIndex: aud.zIndex ?? 0, paintOrder });
+    paintOrder += 1;
+  }
+  for (const txt of slide.text || []) {
+    entries.push({ ref: { kind: 'text', id: txt.id }, zIndex: txt.zIndex ?? 0, paintOrder });
+    paintOrder += 1;
+  }
+  if (isReferenceSlide) {
+    for (const key of SONG_STYLE_ORDER) {
+      const ref: CanvasElementRef = { kind: 'songStyle', key };
+      const box = getCanvasElementBox(slide, ref, aspectRatio);
+      if (box) {
+        entries.push({ ref, zIndex: box.zIndex, paintOrder });
+        paintOrder += 1;
+      }
+    }
+  }
+
+  return entries.sort((a, b) => a.zIndex - b.zIndex || a.paintOrder - b.paintOrder);
+}
+
 export function adjustElementZIndex(
   slide: PresentationTemplateSlide,
   ref: CanvasElementRef,
@@ -569,15 +818,34 @@ export function adjustElementZIndex(
   isReferenceSlide: boolean,
   aspectRatio: AspectRatio,
 ): PresentationTemplateSlide {
-  const box = getCanvasElementBox(slide, ref, aspectRatio);
-  if (!box) return slide;
-  const range = getSlideZIndexRange(slide, isReferenceSlide, aspectRatio);
-  let nextZ = box.zIndex;
-  if (direction === 'front') nextZ = range.max + 1;
-  else if (direction === 'back') nextZ = Math.max(0, range.min - 1);
-  else if (direction === 'forward') nextZ = box.zIndex + 1;
-  else nextZ = Math.max(0, box.zIndex - 1);
-  return updateElementBounds(slide, ref, { zIndex: nextZ }, aspectRatio);
+  const ordered = getOrderedSlideLayerRefs(slide, isReferenceSlide, aspectRatio);
+  const currentIndex = ordered.findIndex((item) => isSameElementRef(item.ref, ref));
+  if (currentIndex === -1 || ordered.length <= 1) return slide;
+
+  const targetIndex =
+    direction === 'front'
+      ? ordered.length - 1
+      : direction === 'back'
+        ? 0
+        : direction === 'forward'
+          ? Math.min(ordered.length - 1, currentIndex + 1)
+          : Math.max(0, currentIndex - 1);
+
+  const nextOrdered = [...ordered];
+  if (targetIndex !== currentIndex) {
+    const [moved] = nextOrdered.splice(currentIndex, 1);
+    nextOrdered.splice(targetIndex, 0, moved);
+  }
+
+  let nextSlide = slide;
+  for (let i = 0; i < nextOrdered.length; i += 1) {
+    const item = nextOrdered[i];
+    const desiredZ = i + 1;
+    if (item.zIndex !== desiredZ) {
+      nextSlide = updateElementBounds(nextSlide, item.ref, { zIndex: desiredZ }, aspectRatio);
+    }
+  }
+  return nextSlide;
 }
 
 export function reorderSlidesKeepRef(
@@ -608,6 +876,41 @@ export function reorderSlidesKeepRef(
     nextRef = referenceSlideIndex + 1;
   }
   return { slides: nextSlides, referenceSlideIndex: nextRef };
+}
+
+/**
+ * Inserts a blank slide after `atIndex`, inheriting the reference slide's background
+ * and shifting `referenceSlideIndex` if needed (matching saisongs slideOperations).
+ */
+export function insertBlankSlideAfter(
+  slides: PresentationTemplateSlide[],
+  atIndex: number,
+  referenceSlideIndex: number,
+): { slides: PresentationTemplateSlide[]; referenceSlideIndex: number; newSlideIndex: number } {
+  const refSlide = slides[referenceSlideIndex] || slides[0];
+  const newSlide: PresentationTemplateSlide = {
+    background: refSlide?.background
+      ? { ...refSlide.background }
+      : { type: 'color', value: '#1a1a2e', opacity: 1 },
+    images: [],
+    videos: [],
+    audios: [],
+    text: [],
+  };
+  const insertAt = atIndex + 1;
+  const nextSlides = [
+    ...slides.slice(0, insertAt),
+    newSlide,
+    ...slides.slice(insertAt),
+  ];
+  const nextReferenceIndex = atIndex < referenceSlideIndex
+    ? referenceSlideIndex + 1
+    : referenceSlideIndex;
+  return {
+    slides: nextSlides,
+    referenceSlideIndex: nextReferenceIndex,
+    newSlideIndex: insertAt,
+  };
 }
 
 export function buildImportedSongOverlays(
@@ -676,4 +979,223 @@ export function buildImportedSongOverlays(
   }
 
   return overlays;
+}
+
+export interface MeasuredTextSize {
+  width: number;
+  height: number;
+}
+
+export type TextOverlayMeasurer = (
+  overlay: PresentationTextOverlay,
+  maxWidth: number,
+) => MeasuredTextSize | null;
+
+function parseOverlayFontSize(raw: string | undefined, fallback = 16): number {
+  const match = raw?.trim().match(/^([\d.]+)(px|rem|em)?$/i);
+  if (!match) return fallback;
+  const size = Number.parseFloat(match[1]) * (match[2] === 'rem' || match[2] === 'em' ? 16 : 1);
+  return Number.isFinite(size) && size > 0 ? size : fallback;
+}
+
+function isOverlayBoldWeight(raw: string | undefined): boolean {
+  if (!raw) return false;
+  if (raw === 'bold') return true;
+  const numeric = Number.parseInt(raw, 10);
+  return Number.isFinite(numeric) && numeric >= 600;
+}
+
+function htmlToPlainLines(content: string): string[] {
+  const normalized = content
+    .replace(/\\r\\n|\\n/g, '\n')
+    .replace(/\r\n?/g, '\n')
+    .replace(/<br\b[^>]*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|h[1-6]|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+
+  const lines = normalized.split('\n');
+  while (lines.length > 0 && lines[0].trim() === '') lines.shift();
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+  return lines;
+}
+
+function estimateStringWidth(text: string, fontSize: number, isBold: boolean): number {
+  const latinFactor = isBold ? 0.62 : 0.56;
+  let width = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    width += fontSize * (code > 0x024f ? 0.88 : ch === ' ' ? 0.3 : latinFactor);
+  }
+  return width;
+}
+
+/**
+ * Pure cross-platform fallback estimator for a text overlay's tight pixel bounds
+ * when DOM text measurement is unavailable (e.g. native platforms or unit tests).
+ */
+export function estimateTextOverlaySize(
+  overlay: PresentationTextOverlay,
+  maxWidth: number,
+): MeasuredTextSize | null {
+  if (!overlay.content?.trim()) return null;
+  const plainLines = htmlToPlainLines(overlay.content);
+  if (plainLines.length === 0) return null;
+
+  const fontSize = parseOverlayFontSize(overlay.fontSize, 16);
+  const isBold = isOverlayBoldWeight(overlay.fontWeight);
+  const lineHeight = Math.max(8, fontSize * 1.15);
+  const clampMax = Math.max(40, maxWidth);
+
+  let maxLineWidth = 0;
+  let totalLines = 0;
+
+  for (const rawLine of plainLines) {
+    const line = rawLine.trim();
+    if (!line) {
+      totalLines += 1;
+      continue;
+    }
+    const lineWidth = estimateStringWidth(line, fontSize, isBold);
+    if (lineWidth <= clampMax) {
+      totalLines += 1;
+      if (lineWidth > maxLineWidth) maxLineWidth = lineWidth;
+      continue;
+    }
+
+    const words = line.split(/\s+/);
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      const candidateWidth = estimateStringWidth(candidate, fontSize, isBold);
+      if (candidateWidth <= clampMax || !current) {
+        current = candidate;
+        const clampedCandidate = Math.min(clampMax, candidateWidth);
+        if (clampedCandidate > maxLineWidth) maxLineWidth = clampedCandidate;
+      } else {
+        totalLines += 1;
+        current = word;
+        const wordWidth = Math.min(clampMax, estimateStringWidth(word, fontSize, isBold));
+        if (wordWidth > maxLineWidth) maxLineWidth = wordWidth;
+      }
+    }
+    if (current) {
+      totalLines += 1;
+    }
+  }
+
+  const padX = Math.max(12, Math.ceil(fontSize * 0.35));
+  const padY = Math.max(6, Math.ceil(fontSize * 0.15));
+  return {
+    width: Math.ceil(maxLineWidth + padX),
+    height: Math.ceil(Math.max(1, totalLines) * lineHeight + padY),
+  };
+}
+
+/**
+ * Trims one or more text overlays tightly around their rendered text content,
+ * preserving each overlay's horizontal and vertical alignment anchors.
+ * Non-text elements and empty text overlays are left unchanged.
+ */
+export function trimTextOverlaysToContent(
+  slide: PresentationTemplateSlide,
+  refs: CanvasElementRef[],
+  aspectRatio: AspectRatio,
+  measurer?: TextOverlayMeasurer,
+): PresentationTemplateSlide {
+  const { width: slideW, height: slideH } = getSlideDimensions(aspectRatio);
+  let nextSlide = slide;
+
+  for (const ref of refs) {
+    if (ref.kind !== 'text') continue;
+    if (isElementLocked(nextSlide, ref)) continue;
+    const overlay = (nextSlide.text || []).find((item) => item.id === ref.id);
+    if (!overlay || !overlay.content?.trim()) continue;
+    const box = getCanvasElementBox(nextSlide, ref, aspectRatio);
+    if (!box) continue;
+
+    const maxMeasureWidth = Math.min(slideW, Math.max(40, box.width));
+    const measured = measurer?.(overlay, maxMeasureWidth)
+      ?? estimateTextOverlaySize(overlay, maxMeasureWidth);
+    if (!measured) continue;
+
+    const nextWidth = Math.max(40, Math.min(slideW, Math.ceil(measured.width)));
+    const nextHeight = Math.max(24, Math.min(slideH, Math.ceil(measured.height)));
+
+    const textAlign = overlay.textAlign || 'center';
+    const rawX = textAlign === 'left'
+      ? box.x
+      : textAlign === 'right'
+        ? box.x + box.width - nextWidth
+        : Math.round(box.x + (box.width - nextWidth) / 2);
+
+    const verticalAlign = overlay.verticalAlign || 'top';
+    const rawY = verticalAlign === 'middle'
+      ? Math.round(box.y + (box.height - nextHeight) / 2)
+      : verticalAlign === 'bottom'
+        ? box.y + box.height - nextHeight
+        : box.y;
+
+    const nextX = Math.max(0, Math.min(Math.max(0, slideW - nextWidth), rawX));
+    const nextY = Math.max(0, Math.min(Math.max(0, slideH - nextHeight), rawY));
+
+    nextSlide = updateElementBounds(
+      nextSlide,
+      ref,
+      { x: nextX, y: nextY, width: nextWidth, height: nextHeight },
+      aspectRatio,
+    );
+  }
+
+  return nextSlide;
+}
+
+export type ResizeDirection = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+/**
+ * Computes clamped element bounds after dragging any of the 8 resize anchor points,
+ * pinning the opposite edge/corner and keeping the element inside slide bounds.
+ */
+export function computeResizedBounds(
+  start: { x: number; y: number; width: number; height: number },
+  direction: ResizeDirection,
+  dx: number,
+  dy: number,
+  slideWidth: number,
+  slideHeight: number,
+  minWidth = 40,
+  minHeight = 24,
+): { x: number; y: number; width: number; height: number } {
+  const right = start.x + start.width;
+  const bottom = start.y + start.height;
+
+  let nextX = start.x;
+  let nextY = start.y;
+  let nextWidth = start.width;
+  let nextHeight = start.height;
+
+  if (direction.includes('w')) {
+    const maxLeft = Math.max(0, right - minWidth);
+    nextX = Math.round(Math.max(0, Math.min(maxLeft, start.x + dx)));
+    nextWidth = Math.max(minWidth, Math.round(right - nextX));
+  } else if (direction.includes('e')) {
+    const maxW = Math.max(minWidth, slideWidth - start.x);
+    nextWidth = Math.round(Math.max(minWidth, Math.min(maxW, start.width + dx)));
+  }
+
+  if (direction.includes('n')) {
+    const maxTop = Math.max(0, bottom - minHeight);
+    nextY = Math.round(Math.max(0, Math.min(maxTop, start.y + dy)));
+    nextHeight = Math.max(minHeight, Math.round(bottom - nextY));
+  } else if (direction.includes('s')) {
+    const maxH = Math.max(minHeight, slideHeight - start.y);
+    nextHeight = Math.round(Math.max(minHeight, Math.min(maxH, start.height + dy)));
+  }
+
+  return { x: nextX, y: nextY, width: nextWidth, height: nextHeight };
 }

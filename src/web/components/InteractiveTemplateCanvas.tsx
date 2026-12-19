@@ -1,5 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
-import RenderHtml from '@native-html/render';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   Image,
   PanResponder,
@@ -9,8 +8,10 @@ import {
   Text,
   TextInput,
   View,
+  type ImageStyle,
   type ViewStyle,
 } from 'react-native';
+import { Lock } from 'lucide-react-native';
 import type {
   PresentationAudioOverlay,
   PresentationImageOverlay,
@@ -18,23 +19,28 @@ import type {
   PresentationTextOverlay,
   PresentationVideoOverlay,
 } from '../lib/presentation';
+import { resolveMediaUrl } from '../lib/mediaUpload';
 import {
   buildSlideLyricsHtml,
   nativeHtml,
-  SLIDE_HTML_TAGS_STYLES,
 } from '../lib/presentationHtml';
+import { SlideHtmlText } from './SlideHtmlText';
 import {
   getSlideDimensions,
   rgbaFromHex,
+  SLIDE_OVERLAY_TEXT_LINE_HEIGHT_RATIO,
   templateTextStyle,
+  templateVerticalJustify,
   type AspectRatio,
 } from '../lib/templateLayout';
 import {
+  computeResizedBounds,
   elementRefKey,
   getCanvasElementBox,
   isSameElementRef,
   resolveSongStyleForKey,
   type CanvasElementRef,
+  type ResizeDirection,
   type ElementBox,
   type SongStyleKey,
 } from '../lib/templateEditorOps';
@@ -82,6 +88,7 @@ interface InteractiveElementProps {
   slideHeight: number;
   isSelected: boolean;
   isPrimary: boolean;
+  isLocked?: boolean;
   selectedCount: number;
   isInlineEditing?: boolean;
   groupDragDelta: { dx: number; dy: number } | null;
@@ -99,7 +106,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function InteractiveElement({
+const InteractiveElement = memo(function InteractiveElement({
   elementRef,
   label,
   box,
@@ -109,6 +116,7 @@ function InteractiveElement({
   slideHeight,
   isSelected,
   isPrimary,
+  isLocked = false,
   selectedCount,
   isInlineEditing = false,
   groupDragDelta,
@@ -122,7 +130,7 @@ function InteractiveElement({
   children,
 }: InteractiveElementProps) {
   const [dragOrigin, setDragOrigin] = useState<{ x: number; y: number } | null>(null);
-  const [resizeSize, setResizeSize] = useState<{ width: number; height: number } | null>(null);
+  const [resizeBounds, setResizeBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   const latestRef = useRef({
     elementRef,
@@ -131,6 +139,7 @@ function InteractiveElement({
     slideWidth,
     slideHeight,
     isSelected,
+    isLocked,
     selectedCount,
     isInlineEditing,
     onSelect,
@@ -146,6 +155,7 @@ function InteractiveElement({
     slideWidth,
     slideHeight,
     isSelected,
+    isLocked,
     selectedCount,
     isInlineEditing,
     onSelect,
@@ -160,7 +170,9 @@ function InteractiveElement({
     y: box.y,
     groupMove: false,
   });
-  const resizeStartRef = useRef<{ width: number; height: number }>({
+  const resizeStartRef = useRef<{ x: number; y: number; width: number; height: number }>({
+    x: box.x,
+    y: box.y,
     width: box.width,
     height: box.height,
   });
@@ -169,8 +181,12 @@ function InteractiveElement({
   const moveResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !latestRef.current.isInlineEditing,
-        onMoveShouldSetPanResponder: () => !latestRef.current.isInlineEditing,
+        onStartShouldSetPanResponder: (event) =>
+          !latestRef.current.isInlineEditing
+          && (event.nativeEvent as unknown as { button?: number }).button !== 2,
+        onMoveShouldSetPanResponder: (event) =>
+          !latestRef.current.isInlineEditing
+          && (event.nativeEvent as unknown as { button?: number }).button !== 2,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event) => {
           const current = latestRef.current;
@@ -199,11 +215,12 @@ function InteractiveElement({
             current.onGroupDragDelta({ dx: dxSlide, dy: dySlide });
             return;
           }
+          if (current.isLocked) return;
           const maxX = Math.max(0, current.slideWidth - current.box.width);
           const maxY = Math.max(0, current.slideHeight - current.box.height);
           const nextX = clamp(dragStartRef.current.x + dxSlide, 0, maxX);
           const nextY = clamp(dragStartRef.current.y + dySlide, 0, maxY);
-          setDragOrigin({ x: nextX, y: nextY });
+          setDragOrigin((prev) => (prev && prev.x === nextX && prev.y === nextY ? prev : { x: nextX, y: nextY }));
         },
         onPanResponderRelease: (_event, gesture) => {
           const current = latestRef.current;
@@ -228,6 +245,7 @@ function InteractiveElement({
             current.onCommitGroupMove(dxSlide, dySlide);
             return;
           }
+          if (current.isLocked) return;
           const maxX = Math.max(0, current.slideWidth - current.box.width);
           const maxY = Math.max(0, current.slideHeight - current.box.height);
           const nextX = clamp(dragStartRef.current.x + dxSlide, 0, maxX);
@@ -242,71 +260,119 @@ function InteractiveElement({
     [],
   );
 
-  const resizeResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
+  const resizeResponders = useMemo(() => {
+    const map = {} as Record<ResizeDirection, ReturnType<typeof PanResponder.create>>;
+    for (const dir of RESIZE_DIRECTIONS) {
+      map[dir] = PanResponder.create({
+        onStartShouldSetPanResponder: (event) =>
+          !latestRef.current.isLocked
+          && (event.nativeEvent as unknown as { button?: number }).button !== 2,
+        onMoveShouldSetPanResponder: (event) =>
+          !latestRef.current.isLocked
+          && (event.nativeEvent as unknown as { button?: number }).button !== 2,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           const current = latestRef.current;
-          resizeStartRef.current = { width: current.box.width, height: current.box.height };
+          resizeStartRef.current = {
+            x: current.box.x,
+            y: current.box.y,
+            width: current.box.width,
+            height: current.box.height,
+          };
           current.onSelect(current.elementRef, false);
         },
         onPanResponderMove: (_event, gesture) => {
           const current = latestRef.current;
           if (current.scale <= 0) return;
-          const maxW = Math.max(40, current.slideWidth - current.box.x);
-          const maxH = Math.max(24, current.slideHeight - current.box.y);
-          const nextWidth = Math.round(clamp(resizeStartRef.current.width + gesture.dx / current.scale, 40, maxW));
-          const nextHeight = Math.round(clamp(resizeStartRef.current.height + gesture.dy / current.scale, 24, maxH));
-          setResizeSize({ width: nextWidth, height: nextHeight });
+          const next = computeResizedBounds(
+            resizeStartRef.current,
+            dir,
+            gesture.dx / current.scale,
+            gesture.dy / current.scale,
+            current.slideWidth,
+            current.slideHeight,
+          );
+          setResizeBounds((prev) =>
+            prev
+            && prev.x === next.x
+            && prev.y === next.y
+            && prev.width === next.width
+            && prev.height === next.height
+              ? prev
+              : next,
+          );
         },
         onPanResponderRelease: (_event, gesture) => {
           const current = latestRef.current;
-          setResizeSize(null);
+          setResizeBounds(null);
           if (current.scale <= 0) return;
           if (Math.abs(gesture.dx) < 2 && Math.abs(gesture.dy) < 2) {
             return;
           }
-          const maxW = Math.max(40, current.slideWidth - current.box.x);
-          const maxH = Math.max(24, current.slideHeight - current.box.y);
-          const nextWidth = Math.round(clamp(resizeStartRef.current.width + gesture.dx / current.scale, 40, maxW));
-          const nextHeight = Math.round(clamp(resizeStartRef.current.height + gesture.dy / current.scale, 24, maxH));
-          current.onUpdateBounds(current.elementRef, { width: nextWidth, height: nextHeight });
+          const next = computeResizedBounds(
+            resizeStartRef.current,
+            dir,
+            gesture.dx / current.scale,
+            gesture.dy / current.scale,
+            current.slideWidth,
+            current.slideHeight,
+          );
+          current.onUpdateBounds(current.elementRef, next);
         },
         onPanResponderTerminate: () => {
-          setResizeSize(null);
+          setResizeBounds(null);
         },
-      }),
-    [],
-  );
+      });
+    }
+    return map;
+  }, []);
 
-  const baseX = dragOrigin?.x ?? (
-    isSelected && groupDragDelta
+  const baseX = resizeBounds?.x ?? dragOrigin?.x ?? (
+    isSelected && !isLocked && groupDragDelta
       ? clamp(box.x + groupDragDelta.dx, 0, Math.max(0, slideWidth - box.width))
       : box.x
   );
-  const baseY = dragOrigin?.y ?? (
-    isSelected && groupDragDelta
+  const baseY = resizeBounds?.y ?? dragOrigin?.y ?? (
+    isSelected && !isLocked && groupDragDelta
       ? clamp(box.y + groupDragDelta.dy, 0, Math.max(0, slideHeight - box.height))
       : box.y
   );
-  const displayWidth = resizeSize?.width ?? box.width;
-  const displayHeight = resizeSize?.height ?? box.height;
+  const displayWidth = resizeBounds?.width ?? box.width;
+  const displayHeight = resizeBounds?.height ?? box.height;
+  const boxWidthPx = Math.max(12, displayWidth * scale);
+  const boxHeightPx = Math.max(10, displayHeight * scale);
 
   const contextProps = Platform.OS === 'web' && onContextOpen
     ? ({
         onContextMenu: (event: {
           preventDefault: () => void;
           stopPropagation: () => void;
-          nativeEvent?: { offsetX?: number; offsetY?: number };
+          clientX?: number;
+          clientY?: number;
+          nativeEvent?: {
+            clientX?: number;
+            clientY?: number;
+            pageX?: number;
+            pageY?: number;
+            offsetX?: number;
+            offsetY?: number;
+          };
         }) => {
           event.preventDefault();
           event.stopPropagation();
-          const ox = Math.round((event.nativeEvent?.offsetX ?? 0) + baseX * scale);
-          const oy = Math.round((event.nativeEvent?.offsetY ?? 0) + baseY * scale);
-          onContextOpen(ox, oy);
+          const cx = Math.round(
+            event.clientX
+            ?? event.nativeEvent?.clientX
+            ?? event.nativeEvent?.pageX
+            ?? ((event.nativeEvent?.offsetX ?? 0) + baseX * scale),
+          );
+          const cy = Math.round(
+            event.clientY
+            ?? event.nativeEvent?.clientY
+            ?? event.nativeEvent?.pageY
+            ?? ((event.nativeEvent?.offsetY ?? 0) + baseY * scale),
+          );
+          onContextOpen(cx, cy);
         },
       } as object)
     : {};
@@ -319,9 +385,9 @@ function InteractiveElement({
         {
           left: baseX * scale,
           top: baseY * scale,
-          width: Math.max(12, displayWidth * scale),
-          height: Math.max(10, displayHeight * scale),
-          zIndex: isSelected ? 500 + zOrder : zOrder,
+          width: boxWidthPx,
+          height: boxHeightPx,
+          zIndex: isInlineEditing ? 500 + zOrder : Math.max(1, zOrder),
           ...(rotation ? { transform: [{ rotate: `${rotation}deg` }] } : {}),
         },
       ]}
@@ -331,39 +397,73 @@ function InteractiveElement({
         style={[
           StyleSheet.absoluteFill,
           styles.elementSurface,
-          isSelected ? styles.elementSelected : styles.elementIdle,
-          !isInlineEditing ? webDragStyle : null,
+          isSelected
+            ? (isLocked ? styles.elementSelectedLocked : styles.elementSelected)
+            : styles.elementIdle,
+          !isInlineEditing ? (isLocked ? webLockedCursorStyle : webDragStyle) : null,
         ]}
       >
         {children}
       </View>
 
+      {isLocked && !isInlineEditing ? (
+        <View pointerEvents="none" style={styles.lockBadge}>
+          <Lock size={10} color="#FBBF24" />
+        </View>
+      ) : null}
+
       {isSelected && !isInlineEditing ? (
         <>
           <View
             pointerEvents="none"
-            style={[styles.selectionBadge, { top: baseY * scale < 18 ? 2 : -16 }]}
+            style={[
+              styles.selectionBadge,
+              isLocked ? styles.selectionBadgeLocked : null,
+              { left: 10, top: baseY * scale < 22 ? 6 : -20 },
+            ]}
           >
             <Text numberOfLines={1} style={styles.selectionBadgeText}>
               {label}
             </Text>
           </View>
-          {isPrimary ? (
-            <View
-              {...resizeResponder.panHandlers}
-              accessibilityLabel={`Resize ${label}`}
-              style={[styles.resizeHandleHit, webResizeStyle]}
-            >
-              <View style={styles.resizeHandleDot} />
-            </View>
-          ) : null}
+          {isPrimary && !isLocked
+            ? RESIZE_DIRECTIONS.map((dir) => {
+                if ((dir === 'n' || dir === 's') && boxWidthPx < 36) return null;
+                if ((dir === 'e' || dir === 'w') && boxHeightPx < 28) return null;
+                const half = RESIZE_HIT_SIZE / 2;
+                const left = dir.includes('w')
+                  ? -half
+                  : dir.includes('e')
+                    ? boxWidthPx - half
+                    : boxWidthPx / 2 - half;
+                const top = dir.includes('n')
+                  ? -half
+                  : dir.includes('s')
+                    ? boxHeightPx - half
+                    : boxHeightPx / 2 - half;
+                return (
+                  <View
+                    key={dir}
+                    {...resizeResponders[dir].panHandlers}
+                    accessibilityLabel={`Resize ${label} (${dir.toUpperCase()})`}
+                    style={[
+                      styles.resizeHandleHit,
+                      { left, top },
+                      webResizeStyles[dir],
+                    ]}
+                  >
+                    <View style={styles.resizeHandleDot} />
+                  </View>
+                );
+              })
+            : null}
         </>
       ) : null}
     </View>
   );
-}
+});
 
-export function InteractiveTemplateCanvas({
+export const InteractiveTemplateCanvas = memo(function InteractiveTemplateCanvas({
   slide,
   aspectRatio = '16:9',
   showSongOverlay = false,
@@ -384,6 +484,13 @@ export function InteractiveTemplateCanvas({
 }: InteractiveTemplateCanvasProps) {
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const [groupDragDelta, setGroupDragDelta] = useState<{ dx: number; dy: number } | null>(null);
+  const handleGroupDragDelta = useCallback((next: { dx: number; dy: number } | null) => {
+    setGroupDragDelta((prev) => {
+      if (next === null) return prev === null ? prev : null;
+      if (prev && prev.dx === next.dx && prev.dy === next.dy) return prev;
+      return next;
+    });
+  }, []);
   const [debugPoint, setDebugPoint] = useState<{ x: number; y: number } | null>(null);
   const [debugRect, setDebugRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
@@ -497,13 +604,15 @@ export function InteractiveTemplateCanvas({
               height: canvasDimensions.height,
               backgroundColor: stageColor,
             },
+            webCanvasNoSelectStyle,
           ]}
         >
           {bg?.type === 'image' && bg.value ? (
             <Image
-              source={{ uri: bg.value }}
+              source={{ uri: resolveMediaUrl(bg.value) }}
               resizeMode="cover"
-              style={[styles.fill, { opacity: bg.opacity ?? 1 }]}
+              pointerEvents="none"
+              style={[styles.fill, webImageNoDragStyle, { opacity: bg.opacity ?? 1 }]}
             />
           ) : null}
 
@@ -544,12 +653,13 @@ export function InteractiveTemplateCanvas({
                   slideHeight={slideDimensions.height}
                   isSelected={selectedKeys.has(elementRefKey(ref))}
                   isPrimary={isSameElementRef(primaryElement, ref)}
+                  isLocked={Boolean(layer.element.locked)}
                   selectedCount={selectedElements.length}
                   groupDragDelta={groupDragDelta}
                   zOrder={box.zIndex + 10}
                   onSelect={handleElementSelect}
                   onUpdateBounds={onUpdateBounds}
-                  onGroupDragDelta={setGroupDragDelta}
+                  onGroupDragDelta={handleGroupDragDelta}
                   onCommitGroupMove={onMoveSelection}
                   onContextOpen={
                     onElementContextMenu ? (cx, cy) => onElementContextMenu(ref, cx, cy) : undefined
@@ -557,9 +667,10 @@ export function InteractiveTemplateCanvas({
                 >
                   {layer.element.url ? (
                     <Image
-                      source={{ uri: layer.element.url }}
+                      source={{ uri: resolveMediaUrl(layer.element.url) }}
                       resizeMode="stretch"
-                      style={[styles.fill, { opacity: layer.element.opacity ?? 1 }]}
+                      pointerEvents="none"
+                      style={[styles.fill, webImageNoDragStyle, { opacity: layer.element.opacity ?? 1 }]}
                     />
                   ) : (
                     <View style={styles.emptyOverlay}>
@@ -588,12 +699,13 @@ export function InteractiveTemplateCanvas({
                   slideHeight={slideDimensions.height}
                   isSelected={selectedKeys.has(elementRefKey(ref))}
                   isPrimary={isSameElementRef(primaryElement, ref)}
+                  isLocked={Boolean(layer.element.locked)}
                   selectedCount={selectedElements.length}
                   groupDragDelta={groupDragDelta}
                   zOrder={box.zIndex + 10}
                   onSelect={handleElementSelect}
                   onUpdateBounds={onUpdateBounds}
-                  onGroupDragDelta={setGroupDragDelta}
+                  onGroupDragDelta={handleGroupDragDelta}
                   onCommitGroupMove={onMoveSelection}
                   onContextOpen={
                     onElementContextMenu ? (cx, cy) => onElementContextMenu(ref, cx, cy) : undefined
@@ -629,12 +741,13 @@ export function InteractiveTemplateCanvas({
                   slideHeight={slideDimensions.height}
                   isSelected={selectedKeys.has(elementRefKey(ref))}
                   isPrimary={isSameElementRef(primaryElement, ref)}
+                  isLocked={Boolean(layer.element.locked)}
                   selectedCount={selectedElements.length}
                   groupDragDelta={groupDragDelta}
                   zOrder={box.zIndex + 10}
                   onSelect={handleElementSelect}
                   onUpdateBounds={onUpdateBounds}
-                  onGroupDragDelta={setGroupDragDelta}
+                  onGroupDragDelta={handleGroupDragDelta}
                   onCommitGroupMove={onMoveSelection}
                   onContextOpen={
                     onElementContextMenu ? (cx, cy) => onElementContextMenu(ref, cx, cy) : undefined
@@ -675,13 +788,14 @@ export function InteractiveTemplateCanvas({
                 slideHeight={slideDimensions.height}
                 isSelected={selectedKeys.has(elementRefKey(ref))}
                 isPrimary={isSameElementRef(primaryElement, ref)}
+                isLocked={Boolean(layer.element.locked)}
                 selectedCount={selectedElements.length}
                 isInlineEditing={isInlineEditing}
                 groupDragDelta={groupDragDelta}
                 zOrder={box.zIndex + 10}
                 onSelect={handleElementSelect}
                 onUpdateBounds={onUpdateBounds}
-                onGroupDragDelta={setGroupDragDelta}
+                onGroupDragDelta={handleGroupDragDelta}
                 onCommitGroupMove={onMoveSelection}
                 onDoubleActivate={() => onStartInlineEdit?.(layer.element.id)}
                 onContextOpen={
@@ -700,6 +814,13 @@ export function InteractiveTemplateCanvas({
                     }}
                     multiline
                     autoFocus
+                    textAlignVertical={
+                      layer.element.verticalAlign === 'middle'
+                        ? 'center'
+                        : layer.element.verticalAlign === 'bottom'
+                          ? 'bottom'
+                          : 'top'
+                    }
                     style={[
                       styles.inlineTextInput,
                       {
@@ -712,16 +833,24 @@ export function InteractiveTemplateCanvas({
                     ]}
                   />
                 ) : layer.element.content?.trim() ? (
-                  <View pointerEvents="none" style={styles.innerTextClip}>
-                    <RenderHtml
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.innerTextClip,
+                      { justifyContent: templateVerticalJustify(layer.element.verticalAlign) },
+                    ]}
+                  >
+                    <SlideHtmlText
+                      html={nativeHtml(layer.element.content)}
                       contentWidth={Math.max(20, box.width * scale)}
-                      baseStyle={{
-                        ...textStyle,
-                        lineHeight: Math.max(8, textStyle.fontSize * 1.15),
-                        opacity: layer.element.opacity ?? 1,
-                      }}
-                      source={{ html: nativeHtml(layer.element.content) }}
-                      tagsStyles={SLIDE_HTML_TAGS_STYLES}
+                      color={textStyle.color}
+                      fontSize={textStyle.fontSize}
+                      fontWeight={textStyle.fontWeight}
+                      fontStyle={textStyle.fontStyle}
+                      textAlign={textStyle.textAlign}
+                      fontFamily={textStyle.fontFamily}
+                      lineHeight={Math.max(8, textStyle.fontSize * SLIDE_OVERLAY_TEXT_LINE_HEIGHT_RATIO)}
+                      opacity={layer.element.opacity ?? 1}
                     />
                   </View>
                 ) : (
@@ -757,18 +886,25 @@ export function InteractiveTemplateCanvas({
                     slideHeight={slideDimensions.height}
                     isSelected={selectedKeys.has(elementRefKey(ref))}
                     isPrimary={isSameElementRef(primaryElement, ref)}
+                    isLocked={Boolean(resolved.locked)}
                     selectedCount={selectedElements.length}
                     groupDragDelta={groupDragDelta}
                     zOrder={box.zIndex + 10}
                     onSelect={handleElementSelect}
                     onUpdateBounds={onUpdateBounds}
-                    onGroupDragDelta={setGroupDragDelta}
+                    onGroupDragDelta={handleGroupDragDelta}
                     onCommitGroupMove={onMoveSelection}
                     onContextOpen={
                       onElementContextMenu ? (cx, cy) => onElementContextMenu(ref, cx, cy) : undefined
                     }
                   >
-                    <View pointerEvents="none" style={styles.innerTextClip}>
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.innerTextClip,
+                        { justifyContent: templateVerticalJustify(resolved.verticalAlign) },
+                      ]}
+                    >
                       {key === 'songTitleStyle' ? (
                         <Text
                           numberOfLines={1}
@@ -778,25 +914,33 @@ export function InteractiveTemplateCanvas({
                         </Text>
                       ) : null}
                       {key === 'songLyricsStyle' ? (
-                        <RenderHtml
+                        <SlideHtmlText
+                          html={buildSlideLyricsHtml({
+                            title: SAMPLE_SONG_TITLE,
+                            lyrics: SAMPLE_SONG_LYRICS,
+                            fallbackText: SAMPLE_SONG_LYRICS,
+                          })}
                           contentWidth={Math.max(20, box.width * scale)}
-                          baseStyle={{ ...scaledStyle, lineHeight: Math.max(8, scaledStyle.fontSize * 1.15) }}
-                          source={{
-                            html: buildSlideLyricsHtml({
-                              title: SAMPLE_SONG_TITLE,
-                              lyrics: SAMPLE_SONG_LYRICS,
-                              fallbackText: SAMPLE_SONG_LYRICS,
-                            }),
-                          }}
-                          tagsStyles={SLIDE_HTML_TAGS_STYLES}
+                          color={scaledStyle.color}
+                          fontSize={scaledStyle.fontSize}
+                          fontWeight={scaledStyle.fontWeight}
+                          fontStyle={scaledStyle.fontStyle}
+                          textAlign={scaledStyle.textAlign}
+                          fontFamily={scaledStyle.fontFamily}
+                          lineHeight={Math.max(8, scaledStyle.fontSize * 1.15)}
                         />
                       ) : null}
                       {key === 'songTranslationStyle' ? (
-                        <RenderHtml
+                        <SlideHtmlText
+                          html={nativeHtml(SAMPLE_SONG_MEANING)}
                           contentWidth={Math.max(20, box.width * scale)}
-                          baseStyle={{ ...scaledStyle, lineHeight: Math.max(8, scaledStyle.fontSize * 1.15) }}
-                          source={{ html: nativeHtml(SAMPLE_SONG_MEANING) }}
-                          tagsStyles={SLIDE_HTML_TAGS_STYLES}
+                          color={scaledStyle.color}
+                          fontSize={scaledStyle.fontSize}
+                          fontWeight={scaledStyle.fontWeight}
+                          fontStyle={scaledStyle.fontStyle}
+                          textAlign={scaledStyle.textAlign}
+                          fontFamily={scaledStyle.fontFamily}
+                          lineHeight={Math.max(8, scaledStyle.fontSize * 1.15)}
                         />
                       ) : null}
                       {key === 'bottomLeftTextStyle' ? (
@@ -860,18 +1004,48 @@ export function InteractiveTemplateCanvas({
       ) : null}
     </View>
   );
-}
+});
+
+const RESIZE_HIT_SIZE = 18;
+const RESIZE_DIRECTIONS: ResizeDirection[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+const RESIZE_CURSORS: Record<ResizeDirection, string> = {
+  nw: 'nwse-resize',
+  n: 'ns-resize',
+  ne: 'nesw-resize',
+  e: 'ew-resize',
+  se: 'nwse-resize',
+  s: 'ns-resize',
+  sw: 'nesw-resize',
+  w: 'ew-resize',
+};
 
 const webDragStyle: ViewStyle = Platform.OS === 'web'
   ? ({ cursor: 'move', touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
   : {};
 
-const webResizeStyle: ViewStyle = Platform.OS === 'web'
-  ? ({ cursor: 'nwse-resize', touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
+const webLockedCursorStyle: ViewStyle = Platform.OS === 'web'
+  ? ({ cursor: 'default', userSelect: 'none' } as unknown as ViewStyle)
   : {};
+
+const webResizeStyles: Record<ResizeDirection, ViewStyle> = Object.fromEntries(
+  RESIZE_DIRECTIONS.map((dir) => [
+    dir,
+    Platform.OS === 'web'
+      ? ({ cursor: RESIZE_CURSORS[dir], touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
+      : {},
+  ]),
+) as Record<ResizeDirection, ViewStyle>;
 
 const webDebugStyle: ViewStyle = Platform.OS === 'web'
   ? ({ cursor: 'crosshair', touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
+  : {};
+
+const webCanvasNoSelectStyle: ViewStyle = Platform.OS === 'web'
+  ? ({ userSelect: 'none' } as unknown as ViewStyle)
+  : {};
+
+const webImageNoDragStyle: ImageStyle = Platform.OS === 'web'
+  ? ({ userSelect: 'none', WebkitUserDrag: 'none' } as unknown as ImageStyle)
   : {};
 
 const styles = StyleSheet.create({
@@ -920,6 +1094,25 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#38BDF8',
     backgroundColor: 'rgba(56, 189, 248, 0.08)',
+  },
+  elementSelectedLocked: {
+    borderWidth: 2,
+    borderColor: '#F59E0B',
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+  },
+  lockBadge: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
   },
   innerTextClip: {
     flex: 1,
@@ -973,6 +1166,9 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     maxWidth: 120,
   },
+  selectionBadgeLocked: {
+    backgroundColor: '#B45309',
+  },
   selectionBadgeText: {
     color: colors.white,
     fontSize: 9,
@@ -980,18 +1176,16 @@ const styles = StyleSheet.create({
   },
   resizeHandleHit: {
     position: 'absolute',
-    right: -4,
-    bottom: -4,
-    width: 24,
-    height: 24,
+    width: RESIZE_HIT_SIZE,
+    height: RESIZE_HIT_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 999,
   },
   resizeHandleDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 3,
+    width: 10,
+    height: 10,
+    borderRadius: 2,
     backgroundColor: '#38BDF8',
     borderWidth: 2,
     borderColor: colors.white,

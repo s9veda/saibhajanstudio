@@ -1,3 +1,4 @@
+import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2, X } from 'lucide-react-native';
@@ -8,12 +9,14 @@ import {
   Modal,
   Pressable,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SearchBar } from '../../components/SearchBar';
+import { SessionTemplatePicker } from '../../components/SessionTemplatePicker';
 import { useAuth } from '../../contexts/AuthContext';
 import { liveSessionItemKey, useLiveSession } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
@@ -21,8 +24,21 @@ import { useTranslation } from '../../i18n';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { parseLiveSessionFile, resolveLoadedLiveItems } from '../../lib/liveSessionFile';
 import { exportLiveSessionToFile, pickAndReadLiveSessionFile } from '../../lib/liveSessionIo';
-import { savePresentationSession } from '../../lib/presentation';
-import { fetchSingers, getCachedSingersSync } from '../../lib/singers';
+import {
+  fetchPresentationTemplates,
+  filterTemplatesForUser,
+  getCachedPresentationTemplatesSync,
+  resolveDefaultSessionCenterIds,
+  savePresentationSession,
+  type PresentationTemplate,
+} from '../../lib/presentation';
+import {
+  fetchAccountCenters,
+  fetchSingers,
+  getCachedAccountCentersSync,
+  getCachedSingersSync,
+  type AccountCenter,
+} from '../../lib/singers';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
@@ -36,6 +52,10 @@ export default function LiveScreen() {
   const { songs } = useSongCatalog();
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [sessionName, setSessionName] = useState('');
+  const [centers, setCenters] = useState<AccountCenter[]>(() => getCachedAccountCentersSync() ?? []);
+  const [templates, setTemplates] = useState<PresentationTemplate[]>(() => getCachedPresentationTemplatesSync() ?? []);
+  const [selectedCenterIds, setSelectedCenterIds] = useState<number[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isSavingFile, setIsSavingFile] = useState(false);
@@ -49,6 +69,47 @@ export default function LiveScreen() {
     return items.filter((item) => [item.songName, item.singerName, item.pitch, item.deity, item.language].some((value) => value?.toLowerCase().includes(needle)));
   }, [items, query]);
   const canSaveSession = user?.role === 'editor' || user?.role === 'admin';
+  const isAdmin = user?.role === 'admin';
+  const editableCenterIds = useMemo(() => user?.editorFor || [], [user?.editorFor]);
+  const selectableCenters = useMemo(
+    () => (isAdmin ? centers : centers.filter((center) => editableCenterIds.includes(center.id))),
+    [isAdmin, centers, editableCenterIds],
+  );
+  const centerOptions = useMemo<MultiSelectOption<number>[]>(
+    () =>
+      selectableCenters.map((center) => ({
+        id: center.id,
+        label: center.name,
+        color: center.badgeTextColor || colors.forest,
+      })),
+    [selectableCenters],
+  );
+  const selectedCenterSet = useMemo(() => new Set(selectedCenterIds), [selectedCenterIds]);
+  const accessibleTemplates = useMemo(
+    () => filterTemplatesForUser(templates, user),
+    [templates, user],
+  );
+
+  function openSaveModal() {
+    setSaveError(null);
+    const defaultCenters = resolveDefaultSessionCenterIds(user);
+    const initialCenters = isAdmin
+      ? defaultCenters
+      : defaultCenters.filter((id) => editableCenterIds.includes(id));
+    setSelectedCenterIds(initialCenters);
+    setSelectedTemplateId(null);
+    setShowSaveModal(true);
+    if (canSaveSession) {
+      void fetchAccountCenters()
+        .then((loaded) => {
+          if (loaded.length > 0) setCenters(loaded);
+        })
+        .catch(() => {});
+      void fetchPresentationTemplates()
+        .then((loaded) => setTemplates(loaded))
+        .catch(() => {});
+    }
+  }
 
   async function runItemAction(actionKey: string, action: () => Promise<void>) {
     setPendingItemAction(actionKey);
@@ -80,8 +141,18 @@ export default function LiveScreen() {
     setIsSaving(true);
     setSaveError(null);
     try {
-      await savePresentationSession(sessionName, items.map(({ songId, singerId, pitch }) => ({ songId, singerId, pitch })));
+      await savePresentationSession(
+        sessionName,
+        items.map(({ songId, singerId, pitch }) => ({ songId, singerId, pitch })),
+        {
+          centerIds: selectedCenterIds,
+          templateId: selectedTemplateId,
+          createdBy: user?.email,
+        },
+      );
       setSessionName('');
+      setSelectedCenterIds([]);
+      setSelectedTemplateId(null);
       setShowSaveModal(false);
     } catch (cause) {
       setSaveError(cause instanceof Error ? cause.message : t('live.unableToSaveSession'));
@@ -322,10 +393,7 @@ export default function LiveScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('live.saveSessionLabel')}
             disabled={!items.length || isSavingFile}
-            onPress={() => {
-              setSaveError(null);
-              setShowSaveModal(true);
-            }}
+            onPress={openSaveModal}
             style={[styles.saveButton, (!items.length || isSavingFile) && styles.presentButtonDisabled]}
           >
             <Save color={colors.white} size={14} />
@@ -366,6 +434,7 @@ export default function LiveScreen() {
                 <X color={colors.ink} size={19} />
               </Pressable>
             </View>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Pressable
               accessibilityRole="button"
               disabled={isSavingFile || isSaving}
@@ -390,6 +459,31 @@ export default function LiveScreen() {
                   style={styles.nameInput}
                   value={sessionName}
                 />
+
+                <Text style={styles.fieldLabel}>{t('presentations.centersLabel')}</Text>
+                <Text style={styles.fieldHint}>{t('presentations.centersHint')}</Text>
+                <MultiSelectDropdown<number>
+                  options={centerOptions}
+                  selected={selectedCenterSet}
+                  onChange={(next) => setSelectedCenterIds(Array.from(next))}
+                  disabled={isSaving || isSavingFile}
+                  title={t('presentations.centersLabel')}
+                  hint={t('presentations.centersHint')}
+                  placeholder={t('templates.allCentersBadge')}
+                  multipleText={t('presentations.centersSelected', { count: '{count}' })}
+                  emptyText={t('singers.noCentersAvailable')}
+                  accessibilityLabel={t('presentations.centersDropdownLabel', { count: selectedCenterIds.length })}
+                />
+
+                <Text style={styles.fieldLabel}>{t('presentations.templateLabel')}</Text>
+                <Text style={styles.fieldHint}>{t('presentations.templateHint')}</Text>
+                <SessionTemplatePicker
+                  templates={accessibleTemplates}
+                  selectedTemplateId={selectedTemplateId}
+                  onChange={setSelectedTemplateId}
+                  disabled={isSaving || isSavingFile}
+                />
+
                 <Pressable
                   accessibilityRole="button"
                   disabled={isSaving || isSavingFile}
@@ -404,6 +498,7 @@ export default function LiveScreen() {
               <Text style={styles.accessHint}>{t('live.editorRequiredHint')}</Text>
             )}
             {saveError ? <Text accessibilityRole="alert" style={styles.saveError}>{saveError}</Text> : null}
+            </ScrollView>
           </View>
           </KeyboardAvoidingView>
         </View>
@@ -455,7 +550,7 @@ const styles = StyleSheet.create({
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
   keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
   modalScrim: { ...StyleSheet.absoluteFill },
-  modalSheet: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  modalSheet: { maxHeight: '90%', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   modalHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   modalTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21 },
   closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surface },
@@ -465,6 +560,8 @@ const styles = StyleSheet.create({
   presentationsSection: { marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
   sectionLabel: { color: colors.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 },
   nameInput: { minHeight: 48, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.line, borderRadius: 7, color: colors.ink, fontSize: 14, backgroundColor: colors.surface },
+  fieldLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 0.6, marginTop: 14, marginBottom: 4 },
+  fieldHint: { color: colors.muted, fontSize: 11, marginBottom: 6 },
   saveError: { color: colors.rose, fontSize: 12, lineHeight: 18, marginTop: 8 },
   confirmSaveButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, borderRadius: 8, backgroundColor: colors.forest },
 });

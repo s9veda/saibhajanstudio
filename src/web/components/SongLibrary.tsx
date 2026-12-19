@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, AudioLines, Check, ChevronDown, Heart, Pencil, Play, Search, Share2, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, ChevronDown, Heart, Pencil, Play, Search, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSongs } from '../contexts/SongsContext';
 import { useLiveSession } from '../contexts/LiveSessionContext';
@@ -34,7 +34,6 @@ import {
   type SongFilterCategory,
   type SongFilters,
 } from '../lib/songFilters';
-import { shareSong } from '../lib/shareSong';
 import {
   fetchSingers,
   fetchSingerSongPitches,
@@ -188,18 +187,8 @@ const SongRow = memo(function SongRow({
         hitSlop={10}
         style={styles.saveButton}
       >
-        <Play color={colors.forest} size={18} strokeWidth={1.8} />
+        <Play color={colors.forest} fill={colors.forest} size={18} strokeWidth={1.8} />
         <Text style={styles.actionHint}>{t('common.present')}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('songs.shareNamed', { name: item.name })}
-        onPress={() => void shareSong(item, t)}
-        hitSlop={10}
-        style={styles.saveButton}
-      >
-        <Share2 color={colors.forest} size={18} strokeWidth={1.8} />
-        <Text style={styles.actionHint}>{t('common.share')}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"

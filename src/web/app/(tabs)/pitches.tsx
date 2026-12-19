@@ -193,7 +193,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         })}
         style={styles.liveButton}
       >
-        <Play color={colors.forest} size={17} />
+        <Play color={colors.forest} fill={colors.forest} size={17} />
         <Text style={styles.actionHint}>{t('common.present')}</Text>
       </Pressable>
       <Pressable
@@ -512,7 +512,7 @@ export default function PitchesScreen() {
             })}
             style={({ pressed }) => [styles.groupPresentButton, pressed && styles.rowPressed]}
           >
-            <Play color={colors.forest} size={17} />
+            <Play color={colors.forest} fill={colors.forest} size={17} />
             <Text style={styles.actionHint}>{t('common.present')}</Text>
           </Pressable>
         </View>

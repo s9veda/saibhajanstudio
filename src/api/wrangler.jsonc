@@ -3,5 +3,12 @@
   "name": "saibhajanstudio-api",
   "main": "index.ts",
   "compatibility_date": "2026-11-07",
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "r2_buckets": [
+    {
+      "bucket_name": "saibhajanstudio-media",
+      "binding": "saibhajanstudio_media",
+      "remote": true
+    }
+  ]
 }

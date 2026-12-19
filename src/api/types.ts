@@ -54,6 +54,9 @@ export interface SongSession {
   date?: string;
   description?: string;
   centerId?: number;
+  centerIds?: number[];
+  /** Presentation template used by default when presenting / taking offline (null = global default). */
+  templateId?: string | null;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -78,6 +81,7 @@ export interface PresentationTemplate {
   layout: string;
   templateJson?: string;
   isDefault?: boolean;
+  centerIds?: number[];
   createdAt: string;
   updatedAt: string;
   createdBy: string;

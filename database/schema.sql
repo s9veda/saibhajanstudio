@@ -130,6 +130,8 @@ CREATE TABLE song_sessions (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     description TEXT,
+    center_ids TEXT DEFAULT '[]', -- JSON array of center IDs ([] = all centers)
+    template_id TEXT, -- default presentation template (NULL = global default template)
     created_by TEXT, -- user_id from saicommons
     updated_by TEXT, -- user_id from saicommons
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -183,6 +185,7 @@ CREATE TABLE presentation_templates (
     description TEXT,
     template_json TEXT NOT NULL,
     is_default INTEGER DEFAULT 0,
+    center_ids TEXT DEFAULT '[]',
     created_by TEXT, -- user_id from saicommons
     updated_by TEXT, -- user_id from saicommons
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -231,35 +234,6 @@ CREATE TABLE visitor_analytics (
 CREATE INDEX idx_analytics_timestamp ON visitor_analytics(visit_timestamp DESC);
 CREATE INDEX idx_analytics_country ON visitor_analytics(country);
 CREATE INDEX idx_analytics_ip ON visitor_analytics(ip_address);
-
--- ============================================================================
--- FEEDBACK TABLE
--- ============================================================================
-CREATE TABLE feedback (
-    id TEXT PRIMARY KEY,
-    category TEXT NOT NULL CHECK (category IN ('bug', 'feature', 'improvement', 'question', 'other')),
-    feedback TEXT NOT NULL,
-    email TEXT NOT NULL,
-    ip_address TEXT,
-    user_agent TEXT,
-    url TEXT,
-    status TEXT DEFAULT 'new' CHECK (status IN ('new', 'in-progress', 'resolved', 'closed')),
-    admin_notes TEXT,
-    updated_by TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX idx_feedback_status ON feedback(status);
-CREATE INDEX idx_feedback_category ON feedback(category);
-CREATE INDEX idx_feedback_created_at ON feedback(created_at DESC);
-
-CREATE TRIGGER feedback_updated_at_trigger
-    BEFORE UPDATE ON feedback
-    FOR EACH ROW
-BEGIN
-    UPDATE feedback SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
-END;
 
 -- ============================================================================
 -- CSV IMPORT MAPPING TABLES

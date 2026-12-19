@@ -7,6 +7,30 @@ export function hasOpenModalDialog(): boolean {
   return Boolean(document.querySelector('[aria-modal="true"][role="dialog"]'));
 }
 
+const handledKeyEvents = new WeakSet<KeyboardEvent>();
+let escapeHandledInKeyDown = false;
+let escapeKeyUpResetAttached = false;
+
+function detachEscapeKeyUpReset() {
+  if (!escapeKeyUpResetAttached || typeof window === 'undefined') return;
+  escapeKeyUpResetAttached = false;
+  window.removeEventListener('keyup', handleEscapeKeyUpReset, false);
+}
+
+function handleEscapeKeyUpReset(event: KeyboardEvent) {
+  if (!isEscapeKey(event)) return;
+  escapeHandledInKeyDown = false;
+  detachEscapeKeyUpReset();
+}
+
+function markEscapeHandledInKeyDown() {
+  escapeHandledInKeyDown = true;
+  if (!escapeKeyUpResetAttached && typeof window !== 'undefined') {
+    escapeKeyUpResetAttached = true;
+    window.addEventListener('keyup', handleEscapeKeyUpReset, false);
+  }
+}
+
 /**
  * Registers capture-phase `keydown` listeners across `window` and `document` on web,
  * plus an `Escape` `keyup` fallback when a browser/webview skips `keydown` for `Escape`.
@@ -20,14 +44,12 @@ export function useWebKeyEvents(onKeyEvent: (event: KeyboardEvent) => boolean, e
 
   useEffect(() => {
     if (!enabled || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const handledEvents = new WeakSet<KeyboardEvent>();
-    let escapeHandledInKeyDown = false;
 
     const tryHandle = (event: KeyboardEvent): boolean => {
-      if (handledEvents.has(event)) return false;
+      if (handledKeyEvents.has(event)) return false;
       const handled = handlerRef.current(event);
       if (!handled) return false;
-      handledEvents.add(event);
+      handledKeyEvents.add(event);
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation?.();
@@ -35,16 +57,21 @@ export function useWebKeyEvents(onKeyEvent: (event: KeyboardEvent) => boolean, e
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEscapeKey(event) && !handledKeyEvents.has(event)) {
+        escapeHandledInKeyDown = false;
+        detachEscapeKeyUpReset();
+      }
       if (tryHandle(event) && isEscapeKey(event)) {
-        escapeHandledInKeyDown = true;
+        markEscapeHandledInKeyDown();
       }
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (!isEscapeKey(event) || handledEvents.has(event)) return;
+      if (!isEscapeKey(event) || handledKeyEvents.has(event)) return;
       if (escapeHandledInKeyDown) {
-        handledEvents.add(event);
+        handledKeyEvents.add(event);
         escapeHandledInKeyDown = false;
+        detachEscapeKeyUpReset();
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();

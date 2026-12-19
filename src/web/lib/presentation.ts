@@ -1,5 +1,31 @@
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
 import { apiBaseUrl, getCachedSongSync, fetchSong } from './songs';
+import {
+  canUserEditTemplate,
+  filterTemplatesForUser,
+  parseCenterIds,
+  type TemplateAccessUser,
+} from './templateLayout';
+import {
+  canUserEditSession,
+  filterSessionsForUser,
+  resolveDefaultSessionCenterIds,
+  resolveSessionTemplate,
+  toggleSessionCenterSelection,
+  type SessionAccessUser,
+} from './sessionAccess';
+
+export {
+  canUserEditTemplate,
+  filterTemplatesForUser,
+  parseCenterIds,
+  canUserEditSession,
+  filterSessionsForUser,
+  resolveDefaultSessionCenterIds,
+  resolveSessionTemplate,
+  toggleSessionCenterSelection,
+};
+export type { TemplateAccessUser, SessionAccessUser };
 
 export interface PresentationItem {
   id: string;
@@ -19,6 +45,8 @@ export interface PresentationSession {
   name: string;
   description?: string;
   centerIds?: number[];
+  /** Presentation's default template (null/undefined = global default template). */
+  templateId?: string | null;
   createdBy?: string;
   items: PresentationItem[];
 }
@@ -29,12 +57,14 @@ export interface PresentationTextStyle {
   fontStyle?: 'normal' | 'italic';
   fontFamily?: string;
   textAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
   color?: string;
   x?: number | string;
   y?: number | string;
   width?: number | string;
   height?: number | string;
   zIndex?: number;
+  locked?: boolean;
 }
 
 export interface PresentationBackground {
@@ -54,6 +84,7 @@ export interface PresentationImageOverlay {
   opacity?: number;
   zIndex?: number;
   rotation?: number;
+  locked?: boolean;
 }
 
 export interface PresentationVideoOverlay {
@@ -72,6 +103,7 @@ export interface PresentationVideoOverlay {
   muted?: boolean;
   hideVideo?: boolean;
   hideAudio?: boolean;
+  locked?: boolean;
 }
 
 export interface PresentationAudioOverlay {
@@ -92,6 +124,7 @@ export interface PresentationAudioOverlay {
   startSlide?: number;
   endSlide?: number;
   playAcrossAllSlides?: boolean;
+  locked?: boolean;
 }
 
 export interface PresentationTextOverlay extends PresentationTextStyle {
@@ -121,6 +154,7 @@ export interface PresentationTemplate {
   name: string;
   description?: string;
   isDefault: boolean;
+  centerIds?: number[];
   aspectRatio?: '16:9' | '4:3';
   slides?: PresentationTemplateSlide[];
   referenceSlideIndex?: number;
@@ -181,6 +215,7 @@ function normalizeSession(value: unknown): PresentationSession {
   const name = row.name ?? row.NAME;
   const description = row.description ?? row.DESCRIPTION;
   const centerIds = row.centerIds ?? row.center_ids ?? row.CENTER_IDS;
+  const templateId = row.templateId ?? row.template_id ?? row.TEMPLATE_ID;
   const createdBy = row.createdBy ?? row.created_by ?? row.CREATED_BY;
   const items = row.items ?? row.ITEMS;
 
@@ -192,7 +227,8 @@ function normalizeSession(value: unknown): PresentationSession {
     id,
     name,
     description: typeof description === 'string' ? description : undefined,
-    centerIds: Array.isArray(centerIds) ? centerIds.map(Number).filter(Number.isFinite) : [],
+    centerIds: parseCenterIds(centerIds),
+    templateId: typeof templateId === 'string' && templateId.trim() ? templateId.trim() : null,
     createdBy: typeof createdBy === 'string' ? createdBy : undefined,
     items: Array.isArray(items)
       ? items.map(normalizeItem).sort((first, second) => first.sequenceOrder - second.sequenceOrder)
@@ -225,6 +261,7 @@ export interface PresentationTemplateInput {
   description?: string;
   layout: string;
   isDefault?: boolean;
+  centerIds?: number[];
   createdBy?: string;
   updatedBy?: string;
 }
@@ -246,11 +283,13 @@ function normalizeTemplate(value: unknown): PresentationTemplate | null {
       // Ignore malformed layout JSON and fall back to top-level properties.
     }
   }
+  const rawCenters = row.centerIds ?? row.center_ids ?? parsedLayout.centerIds;
   return {
     ...parsedLayout,
     ...row,
     id,
     name,
+    centerIds: parseCenterIds(rawCenters),
     isDefault: row.isDefault === true || row.isDefault === 1 || row.is_default === 1,
   } as unknown as PresentationTemplate;
 }
@@ -276,8 +315,17 @@ export function getCachedPresentationTemplatesSync(): PresentationTemplate[] | n
 export async function savePresentationSession(
   name: string,
   items: { songId: string; singerId?: string; pitch?: string }[],
+  options?: { description?: string; centerIds?: number[]; templateId?: string | null; createdBy?: string },
 ): Promise<PresentationSession> {
-  const created = asRecord(await sendSessionData('/sessions', 'POST', { name: name.trim(), centerIds: [] }));
+  const created = asRecord(
+    await sendSessionData('/sessions', 'POST', {
+      name: name.trim(),
+      ...(options?.description !== undefined ? { description: options.description } : {}),
+      centerIds: options?.centerIds ?? [],
+      ...(options?.templateId ? { templateId: options.templateId } : {}),
+      ...(options?.createdBy ? { createdBy: options.createdBy } : {}),
+    }),
+  );
   const sessionId = created.id ?? created.ID;
   if (typeof sessionId !== 'string') throw new Error('The sessions service did not return a session ID.');
 
@@ -294,6 +342,19 @@ export async function savePresentationSession(
 
   await appCache.invalidate(CACHE_KEYS.sessionsAll);
   return fetchPresentationSession(sessionId, { forceRefresh: true });
+}
+
+export async function updatePresentationSession(
+  sessionId: string,
+  input: { name?: string; description?: string | null; centerIds?: number[]; templateId?: string | null; updatedBy?: string },
+): Promise<PresentationSession> {
+  const result = await sendSessionData(`/sessions/${encodeURIComponent(sessionId)}`, 'PUT', input);
+  const updated = normalizeSession(result);
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.sessionsAll),
+    appCache.invalidate(CACHE_KEYS.sessionDetail(sessionId)),
+  ]);
+  return updated;
 }
 
 export async function fetchPresentationSessions(options?: PresentationFetchOptions): Promise<PresentationSession[]> {
@@ -428,11 +489,16 @@ export async function duplicatePresentationTemplate(
   templateId: string,
   name: string,
   createdBy?: string,
+  centerIds?: number[],
 ): Promise<PresentationTemplate> {
   const result = await sendSessionData(
     `/templates/${encodeURIComponent(templateId)}/duplicate`,
     'POST',
-    { name: name.trim(), ...(createdBy ? { createdBy } : {}) },
+    {
+      name: name.trim(),
+      ...(createdBy ? { createdBy } : {}),
+      ...(centerIds !== undefined ? { centerIds } : {}),
+    },
   );
   const template = normalizeTemplate(result);
   if (!template) throw new Error('The templates service returned an invalid template.');
