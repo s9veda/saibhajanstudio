@@ -1,11 +1,7 @@
 import { useMemo, useState } from 'react';
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
-import { X } from 'lucide-react-native';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BottomSheetModal } from './BottomSheetModal';
 import { useTranslation } from '../i18n';
 import type { Singer, SingerUser, AccountCenter, SingerInput } from '../lib/singers';
 import { colors } from '../lib/theme';
@@ -82,19 +79,13 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent visible>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('singers.closeForm')} onPress={onClose} style={styles.scrim} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>{singer ? t('singers.editSinger') : t('singers.addSinger')}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} style={styles.closeButton}>
-              <X color={colors.ink} size={19} />
-            </Pressable>
-          </View>
+    <BottomSheetModal
+      visible
+      title={singer ? t('singers.editSinger') : t('singers.addSinger')}
+      onClose={onClose}
+      closeLabel={t('common.close')}
+      backdropLabel={t('singers.closeForm')}
+    >
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.fieldLabel}>{t('singers.nameLabel')}</Text>
             <TextInput accessibilityLabel={t('singers.singerNamePlaceholder')} onChangeText={setName} placeholder={t('singers.singerNamePlaceholder')} placeholderTextColor={colors.muted} style={styles.input} value={name} />
@@ -147,21 +138,11 @@ export function SingerEditorModal({ singer, user, centers, onClose, onSubmit }: 
               <Text style={styles.saveLabel}>{isSaving ? t('common.saving') : singer ? t('common.saveChanges') : t('singers.addSinger')}</Text>
             </Pressable>
           </ScrollView>
-        </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
-  keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill },
-  sheet: { maxHeight: '92%', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 26, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21 },
-  closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surface },
   fieldLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 1, marginTop: 12, marginBottom: 6 },
   input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.surface, color: colors.ink, fontSize: 14 },
   genderOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

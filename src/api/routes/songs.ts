@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { query } from '../turso';
-import { json, resolveRouteParam } from '../http';
+import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { Song } from '../types';
 
 export async function getSongs(_req: Request, env: Env) {
@@ -239,20 +239,4 @@ export async function deleteSong(req: Request, env: Env, routeId?: string) {
     console.error('Error deleting song:', error);
     return json(500, { error: 'Failed to delete song' });
   }
-}
-
-function convertSnakeToCamel(obj: any): any {
-  if (Array.isArray(obj)) {
-    return obj.map(convertSnakeToCamel);
-  }
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-  
-  const camelCased: any = {};
-  for (const key in obj) {
-    const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-    camelCased[camelKey] = obj[key];
-  }
-  return camelCased;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
-import { ArrowRight, Check, CloudDownload, ListMusic, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, Check, CloudDownload, Download, ListMusic, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
@@ -22,10 +22,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
-import { compareNames } from '../../lib/alphabetIndex';
+import { compareNames } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
+import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
+import { exportPresentationToPptx } from '../../lib/pptxIo';
 import { SHARE_BASE_URL, shareContent } from '../../lib/shareSong';
 import {
   getOfflinePresentationMap,
@@ -118,6 +120,7 @@ export default function PresentationScreen() {
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [offlineMap, setOfflineMap] = useState<Record<string, OfflinePresentationRecord>>({});
   const [downloadingSessionId, setDownloadingSessionId] = useState<string | null>(null);
+  const [exportingSessionId, setExportingSessionId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<OfflineDownloadProgress | null>(null);
   const [editingSession, setEditingSession] = useState<PresentationSession | null>(null);
   const [editName, setEditName] = useState('');
@@ -245,6 +248,34 @@ export default function PresentationScreen() {
           .finally(() => setDeletingSessionId(null));
       },
     });
+  }
+
+  function handleExportSession(session: PresentationSession, resolvedTemplate: PresentationTemplate | null) {
+    if (exportingSessionId) return;
+    setExportingSessionId(session.id);
+    void exportPresentationToPptx(session, {
+      template: resolvedTemplate,
+      labels: {
+        currentPrefix: t('presentations.currentPrefix'),
+        nextPrefix: t('presentations.nextPrefix'),
+        gentsLabel: t('common.gents'),
+        ladiesLabel: t('common.ladies'),
+        dialogTitle: t('presentations.exportPptxNamed', { name: session.name }),
+      },
+    })
+      .then(() => {
+        showAlert(
+          t('presentations.exportPptx'),
+          t('presentations.exportedPptxMessage', { name: session.name }),
+        );
+      })
+      .catch((cause: unknown) => {
+        showAlert(
+          t('presentations.unableToExportPptx'),
+          cause instanceof Error ? cause.message : t('common.pleaseTryAgain'),
+        );
+      })
+      .finally(() => setExportingSessionId(null));
   }
 
   function handleOfflineAction(session: PresentationSession) {
@@ -385,9 +416,9 @@ export default function PresentationScreen() {
   return (
     <View style={styles.screen}>
       <View>
-        <View style={styles.header}>
-          <Text style={styles.heading}>{t('presentations.heading')}</Text>
-          <Text style={styles.intro}>
+        <View style={tabScreenStyles.header}>
+          <Text style={tabScreenStyles.heading}>{t('presentations.heading')}</Text>
+          <Text style={tabScreenStyles.intro}>
             {t(accessibleSessions.length === 1 ? 'presentations.introOne' : 'presentations.introMany', {
               count: formatCount(visibleSessions.length, accessibleSessions.length),
             })}
@@ -437,12 +468,14 @@ export default function PresentationScreen() {
             >
               <View style={styles.sessionCopy}>
                 <Text numberOfLines={1} style={styles.sessionName}>{item.name}</Text>
+                {item.description ? (
+                  <Text numberOfLines={2} style={styles.sessionDescription}>{item.description}</Text>
+                ) : null}
                 <Text numberOfLines={2} style={styles.sessionMeta}>
                   {t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length })}
                   {`  ·  ${centersLabel}`}
                   {`  ·  ${t('presentations.templateButton')}: ${templateLabel}`}
                   {offlineEntry ? `  ·  ${t('presentations.offlineBadge')}` : ''}
-                  {item.description ? `  ·  ${item.description}` : ''}
                 </Text>
               </View>
               <View style={styles.presentButton}>
@@ -500,6 +533,21 @@ export default function PresentationScreen() {
               <Share2 color={colors.forest} size={18} strokeWidth={1.8} />
               <Text style={styles.actionLabel}>{t('common.share')}</Text>
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presentations.exportPptxNamed', { name: item.name })}
+              accessibilityState={{ disabled: exportingSessionId !== null }}
+              disabled={exportingSessionId !== null}
+              onPress={() => handleExportSession(item, ownTemplate ?? defaultTemplate)}
+              style={[styles.actionButton, exportingSessionId !== null && exportingSessionId !== item.id && styles.disabledAction]}
+            >
+              {exportingSessionId === item.id
+                ? <ActivityIndicator color={colors.forest} size="small" />
+                : <Download color={colors.forest} size={18} strokeWidth={1.8} />}
+              <Text style={styles.actionLabel}>
+                {exportingSessionId === item.id ? t('presentations.exportingPptx') : t('presentations.exportPptx')}
+              </Text>
+            </Pressable>
             {canUserEditSession(item, user) ? (
               <Pressable
                 accessibilityRole="button"
@@ -545,7 +593,7 @@ export default function PresentationScreen() {
           </View>
         }
         contentContainerStyle={styles.listContent}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={() => <View style={tabScreenStyles.separator} />}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadSessions()} tintColor={colors.forest} />}
         showsVerticalScrollIndicator={false}
       />
@@ -677,14 +725,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   sessionList: { flex: 1 },
   listContent: { flexGrow: 1, backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
-  header: { backgroundColor: colors.forest, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 23 },
-  heading: { color: '#E6C08B', fontSize: 25, lineHeight: 30, fontWeight: '700', textAlign: 'center', marginTop: -8 },
-  intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
   sessionRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
   sessionMain: { flex: 1, minHeight: 62, flexDirection: 'row', alignItems: 'center' },
   pressed: { opacity: 0.72 },
   sessionCopy: { flex: 1, marginRight: 8, paddingVertical: 6 },
-  sessionName: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: 2 },
+  sessionName: { color: colors.ink, fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  sessionDescription: { color: colors.muted, fontSize: 11, lineHeight: 15, marginBottom: 2 },
   sessionMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   presentButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
   presentLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600' },
@@ -710,7 +756,6 @@ const styles = StyleSheet.create({
   disabledAction: { opacity: 0.45 },
   deleteButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   deleteLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600' },
-  separator: { height: 1, backgroundColor: colors.line },
   emptyState: { alignItems: 'center', paddingHorizontal: 28, paddingVertical: 38 },
   emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 12 },
   emptyBody: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7, maxWidth: 280 },

@@ -240,3 +240,129 @@ export async function deleteSinger(req: Request, env: Env, id?: string): Promise
     return errorResponse(error, 'Failed to delete singer');
   }
 }
+
+const MAX_MERGE_SOURCES = 50;
+
+export async function mergeSingers(req: Request, env: Env): Promise<Response> {
+  try {
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return json(400, { error: 'Invalid JSON request body' });
+    }
+
+    const rawTargetId = body.targetSingerId ?? body.target_singer_id;
+    const targetSingerId = typeof rawTargetId === 'string' ? rawTargetId.trim() : '';
+    if (!targetSingerId) {
+      return json(400, { error: 'targetSingerId is required' });
+    }
+
+    const rawSources = body.singerIdsToMerge ?? body.singer_ids_to_merge;
+    if (!Array.isArray(rawSources)) {
+      return json(400, { error: `singerIdsToMerge must be a non-empty array of 1-${MAX_MERGE_SOURCES} singer IDs` });
+    }
+
+    const uniqueSourceIds: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of rawSources) {
+      if (typeof entry !== 'string' || !entry.trim()) {
+        return json(400, { error: `singerIdsToMerge must be a non-empty array of 1-${MAX_MERGE_SOURCES} singer IDs` });
+      }
+      const id = entry.trim();
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueSourceIds.push(id);
+      }
+    }
+    if (uniqueSourceIds.length === 0 || uniqueSourceIds.length > MAX_MERGE_SOURCES) {
+      return json(400, { error: `singerIdsToMerge must be a non-empty array of 1-${MAX_MERGE_SOURCES} singer IDs` });
+    }
+    if (seen.has(targetSingerId)) {
+      return json(400, { error: 'Target singer cannot be in the list of singers to merge' });
+    }
+
+    const { query, transaction } = await import('../turso.js');
+
+    // Step A: verify Turso is reachable before merging users in saicommons.
+    await query(
+      'SELECT id, song_id, pitch FROM song_singer_pitches WHERE singer_id = ?',
+      [targetSingerId],
+      env,
+    );
+
+    // Step B: authorize and atomically merge user records in saicommons.
+    await fetchFromSaiCommons(
+      '/v1/admin/users/merge',
+      'POST',
+      { target_user_id: targetSingerId, source_user_ids: uniqueSourceIds },
+      env,
+      req,
+    );
+
+    // Step C: re-read pitches and session items and apply updates atomically.
+    const placeholders = uniqueSourceIds.map(() => '?').join(',');
+    const [targetPitches, sourcePitches, sessionItemRows] = await Promise.all([
+      query(
+        'SELECT id, song_id, pitch FROM song_singer_pitches WHERE singer_id = ?',
+        [targetSingerId],
+        env,
+      ),
+      query(
+        `SELECT id, song_id, singer_id, pitch FROM song_singer_pitches WHERE singer_id IN (${placeholders}) ORDER BY created_at ASC`,
+        uniqueSourceIds,
+        env,
+      ),
+      query(
+        `SELECT COUNT(*) AS count FROM song_session_items WHERE singer_id IN (${placeholders})`,
+        uniqueSourceIds,
+        env,
+      ),
+    ]);
+
+    const targetSongIds = new Set(targetPitches.map((row) => String(row.song_id)));
+    const statements: Array<{ sql: string; params: Array<string | number | null> }> = [];
+    let transferredPitches = 0;
+    let deletedDuplicatePitches = 0;
+
+    for (const row of sourcePitches) {
+      const pitchId = String(row.id);
+      const songId = String(row.song_id);
+      if (targetSongIds.has(songId)) {
+        statements.push({
+          sql: 'DELETE FROM song_singer_pitches WHERE id = ?',
+          params: [pitchId],
+        });
+        deletedDuplicatePitches += 1;
+      } else {
+        statements.push({
+          sql: 'UPDATE song_singer_pitches SET singer_id = ? WHERE id = ?',
+          params: [targetSingerId, pitchId],
+        });
+        targetSongIds.add(songId);
+        transferredPitches += 1;
+      }
+    }
+
+    const updatedSessionItems = Number(sessionItemRows[0]?.count ?? 0);
+    if (updatedSessionItems > 0) {
+      statements.push({
+        sql: `UPDATE song_session_items SET singer_id = ? WHERE singer_id IN (${placeholders})`,
+        params: [targetSingerId, ...uniqueSourceIds],
+      });
+    }
+
+    if (statements.length > 0) {
+      await transaction(statements, env);
+    }
+
+    return json(200, {
+      message: `Merged ${uniqueSourceIds.length} singer(s): ${transferredPitches} pitch(es) transferred, ${deletedDuplicatePitches} duplicate(s) removed.`,
+      targetSingerId,
+      mergedCount: uniqueSourceIds.length,
+      transferredPitches,
+      deletedDuplicatePitches,
+      updatedSessionItems,
+    });
+  } catch (error) {
+    return errorResponse(error, 'Failed to merge singers');
+  }
+}

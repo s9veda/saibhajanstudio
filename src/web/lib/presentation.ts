@@ -1,4 +1,5 @@
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
+import { asRecord as toRecord, extractHttpErrorMessage } from './httpErrors';
 import { apiBaseUrl, getCachedSongSync, fetchSong } from './songs';
 import {
   canUserEditTemplate,
@@ -172,10 +173,7 @@ export interface PresentationTemplate {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    throw new Error('The sessions service returned an unexpected response.');
-  }
-  return value as Record<string, unknown>;
+  return toRecord(value, 'The sessions service returned an unexpected response.');
 }
 
 function normalizeItem(value: unknown, index: number): PresentationItem {
@@ -245,13 +243,9 @@ async function sendSessionData(path: string, method: 'POST' | 'PUT' | 'DELETE', 
   });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const row = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {};
-    const message = typeof row.error === 'string'
-      ? row.error
-      : typeof row.message === 'string'
-        ? row.message
-        : `The sessions service returned ${response.status}.`;
-    throw new Error(message);
+    throw new Error(
+      extractHttpErrorMessage(payload, `The sessions service returned ${response.status}.`, true),
+    );
   }
   return payload;
 }

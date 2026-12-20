@@ -165,3 +165,68 @@ export async function query(sql: string, params?: SqlParam[], env?: Env): Promis
     return row;
   });
 }
+
+/**
+ * Executes multiple parameterized statements atomically using Turso's Hrana v2 batch API.
+ * Each step runs only if the previous step succeeded, with a ROLLBACK if COMMIT fails.
+ */
+export async function transaction(
+  statements: Array<{ sql: string; params?: SqlParam[] }>,
+  env?: Env,
+): Promise<void> {
+  if (!env) throw new Error('Env not provided');
+  if (!env.TURSO_DATABASE_URL) throw new Error('TURSO_DATABASE_URL is not configured');
+  if (statements.length === 0) return;
+
+  const baseUrl = resolveTursoHttpUrl(env.TURSO_DATABASE_URL);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (env.TURSO_AUTH_TOKEN?.trim()) {
+    headers.Authorization = `Bearer ${env.TURSO_AUTH_TOKEN.trim()}`;
+  }
+
+  const steps: Array<Record<string, unknown>> = [{ stmt: { sql: 'BEGIN' } }];
+  statements.forEach((statement, index) => {
+    steps.push({
+      condition: { type: 'ok', step: index },
+      stmt: {
+        sql: statement.sql,
+        args: (statement.params || []).map(encodeHranaArg),
+      },
+    });
+  });
+  const commitIndex = steps.length;
+  steps.push({ condition: { type: 'ok', step: commitIndex - 1 }, stmt: { sql: 'COMMIT' } });
+  steps.push({ condition: { type: 'not', cond: { type: 'ok', step: commitIndex } }, stmt: { sql: 'ROLLBACK' } });
+
+  const response = await fetch(`${baseUrl}/v2/pipeline`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      requests: [
+        { type: 'batch', batch: { steps } },
+        { type: 'close' },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).trim();
+    throw new Error(`Turso HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+  }
+
+  const payload = (await response.json()) as {
+    results?: Array<{
+      type?: string;
+      response?: { result?: { step_results?: unknown[]; step_errors?: Array<{ message?: string } | null> } };
+    }>;
+  };
+  const first = payload.results?.[0];
+  const stepResults = first?.response?.result?.step_results;
+  const stepErrors = first?.response?.result?.step_errors;
+  if (first?.type !== 'ok' || !stepResults?.[commitIndex] || stepErrors?.[commitIndex]) {
+    const error = stepErrors?.find((item) => item);
+    throw new Error(error?.message || 'Turso transaction failed');
+  }
+}

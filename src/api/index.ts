@@ -12,10 +12,7 @@ import {
   setDefaultTemplate,
   duplicateTemplate,
 } from './routes/templates';
-import { trackVisitor, getAnalyticsSummary, getLocationMarkers } from './routes/analytics';
-import { submitFeedback, getAllFeedback, updateFeedback, deleteFeedback } from './routes/feedback';
-import { listSingers, getSinger, createSinger, updateSinger, deleteSinger } from './routes/singers';
-import { listImportMappings, getImportMapping, createImportMapping, deleteImportMapping } from './routes/importMappings';
+import { listSingers, getSinger, createSinger, updateSinger, deleteSinger, mergeSingers } from './routes/singers';
 import { uploadMedia, getMedia, getPptxMedia, listMedia, deleteMedia, proxyOfflineMedia } from './routes/media';
 
 type Handler = ((req: Request, env?: Env, ...args: any[]) => Response | Promise<Response>) | ((req: Request, ...args: any[]) => Response | Promise<Response>);
@@ -33,17 +30,9 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/templates/:id': { GET: getTemplate, PUT: updateTemplate, DELETE: deleteTemplate },
   '/templates/:id/set-default': { POST: setDefaultTemplate },
   '/templates/:id/duplicate': { POST: duplicateTemplate },
-  '/analytics/track': { POST: trackVisitor },
-  '/analytics/summary': { GET: getAnalyticsSummary },
-  '/analytics/locations': { GET: getLocationMarkers },
-  '/feedback': { POST: submitFeedback, GET: getAllFeedback },
-  '/feedback/:id': { PATCH: updateFeedback, DELETE: deleteFeedback },
   '/singers': { GET: listSingers, POST: createSinger },
+  '/singers/merge': { POST: mergeSingers },
   '/singers/:id': { GET: getSinger, PUT: updateSinger, DELETE: deleteSinger },
-  '/import-mappings/songs': { GET: listImportMappings, POST: createImportMapping },
-  '/import-mappings/songs/:id': { GET: getImportMapping, DELETE: deleteImportMapping },
-  '/import-mappings/pitches': { GET: listImportMappings, POST: createImportMapping },
-  '/import-mappings/pitches/:id': { GET: getImportMapping, DELETE: deleteImportMapping },
   '/upload-media': { POST: uploadMedia },
   '/media': { GET: listMedia },
   '/media/:key': { GET: getMedia, HEAD: getMedia, DELETE: deleteMedia },
@@ -109,12 +98,6 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
         params.id = pathParts[1];
       }
     }
-    // /feedback/:id
-    else if (pathParts[0] === 'feedback' && pathParts[1]) {
-      entry = routes['/feedback/:id'];
-      handler = entry?.[request.method];
-      params.id = pathParts[1];
-    }
     // /singers/:id
     else if (pathParts[0] === 'singers' && pathParts[1]) {
       entry = routes['/singers/:id'];
@@ -133,45 +116,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
       handler = entry?.[request.method];
       params.id = pathParts.slice(1).join('/');
     }
-    // /import-mappings/songs/:id or /import-mappings/pitches/:id
-    else if (pathParts[0] === 'import-mappings' && pathParts[1]) {
-      if (pathParts[1] === 'songs') {
-        if (pathParts[2]) {
-          entry = routes['/import-mappings/songs/:id'];
-          handler = entry?.[request.method];
-          params.type = 'songs';
-          params.id = pathParts[2];
-        } else {
-          entry = routes['/import-mappings/songs'];
-          handler = entry?.[request.method];
-          params.type = 'songs';
-        }
-      } else if (pathParts[1] === 'pitches') {
-        if (pathParts[2]) {
-          entry = routes['/import-mappings/pitches/:id'];
-          handler = entry?.[request.method];
-          params.type = 'pitches';
-          params.id = pathParts[2];
-        } else {
-          entry = routes['/import-mappings/pitches'];
-          handler = entry?.[request.method];
-          params.type = 'pitches';
-        }
-      }
-    }
   }
 
   if (!entry) return json(404, { error: 'Not found' });
   if (!handler) return json(405, { error: 'Method not allowed' });
 
   // Call handler with appropriate parameters
-  if (params.type) {
-    if (params.id) {
-      return handler(request, env, params.type, params.id);
-    } else {
-      return handler(request, env, params.type);
-    }
-  } else if (params.id || params.songId) {
+  if (params.id || params.songId) {
     if (entry === routes['/media/:key'] || entry === routes['/pptx-media/:key']) {
       return handler(request, env, params.id, ctx);
     }

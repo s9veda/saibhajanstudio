@@ -1,4 +1,5 @@
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
+import { extractHttpErrorMessage } from './httpErrors';
 
 export interface Song {
   id: string;
@@ -196,8 +197,9 @@ async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?
   });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const row = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {};
-    throw new Error(typeof row.message === 'string' ? row.message : typeof row.error === 'string' ? row.error : `The song service returned ${response.status}.`);
+    throw new Error(
+      extractHttpErrorMessage(payload, `The song service returned ${response.status}.`),
+    );
   }
   return payload;
 }

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
 import { getToken, loadToken } from '@saicommons/drawer';
 import { SAICOMMONS_API_KEY } from './saicommons';
 import { apiBaseUrl } from './songs';
@@ -103,6 +104,15 @@ export async function pickAndUploadTemplateMedia(
 
   formData.append('folder', folder);
 
+  return postUploadFormData(formData, filename, asset.size ?? 0, mimeType);
+}
+
+async function postUploadFormData(
+  formData: FormData,
+  fallbackFilename: string,
+  fallbackSize: number,
+  fallbackMimeType: string,
+): Promise<UploadedMediaResult> {
   const headers = await buildUploadAuthHeaders();
   const response = await fetch(`${apiBaseUrl}/upload-media`, {
     method: 'POST',
@@ -121,18 +131,56 @@ export async function pickAndUploadTemplateMedia(
   }
 
   const rawUrl = typeof payload?.url === 'string' ? payload.url : typeof payload?.path === 'string' ? payload.path : '';
-  const path = typeof payload?.path === 'string' ? payload.path : '';
-  const key = typeof payload?.key === 'string' ? payload.key : '';
   if (!rawUrl) {
     throw new Error('The upload service did not return a media URL.');
   }
 
   return {
     url: resolveMediaUrl(rawUrl, apiBaseUrl),
-    path,
-    key,
-    filename: typeof payload?.filename === 'string' ? payload.filename : filename,
-    size: typeof payload?.size === 'number' ? payload.size : asset.size ?? 0,
-    mimeType: typeof payload?.mimeType === 'string' ? payload.mimeType : mimeType,
+    path: typeof payload?.path === 'string' ? payload.path : '',
+    key: typeof payload?.key === 'string' ? payload.key : '',
+    filename: typeof payload?.filename === 'string' ? payload.filename : fallbackFilename,
+    size: typeof payload?.size === 'number' ? payload.size : fallbackSize,
+    mimeType: typeof payload?.mimeType === 'string' ? payload.mimeType : fallbackMimeType,
   };
+}
+
+/** Uploads raw media bytes (e.g., extracted from an imported PPTX) to R2 storage. */
+export async function uploadTemplateMediaBytes(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType: string,
+  folder: string = 'templates',
+): Promise<UploadedMediaResult> {
+  const safeName = filename || 'media.bin';
+  const safeMime = mimeType || 'application/octet-stream';
+  const formData = new FormData();
+  let tempFile: File | null = null;
+
+  try {
+    if (Platform.OS === 'web') {
+      formData.append('file', new Blob([bytes as BlobPart], { type: safeMime }), safeName);
+    } else {
+      const tempName = `pptx-up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName.replace(/[^a-zA-Z0-9._-]+/g, '_')}`;
+      tempFile = new File(Paths.cache, tempName);
+      tempFile.create({ overwrite: true });
+      await tempFile.write(bytes);
+      formData.append('file', {
+        uri: tempFile.uri,
+        name: safeName,
+        type: safeMime,
+      } as unknown as Blob);
+    }
+    formData.append('folder', folder);
+
+    return await postUploadFormData(formData, safeName, bytes.length, safeMime);
+  } finally {
+    if (tempFile) {
+      try {
+        tempFile.delete();
+      } catch {
+        // Ignore temp file cleanup failures.
+      }
+    }
+  }
 }

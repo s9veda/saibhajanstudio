@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
+  Download,
   Eye,
   Pencil,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react-native';
 import {
@@ -50,6 +52,8 @@ import {
   serializeTemplateLayout,
   type NormalizedTemplateDraft,
 } from '../../lib/templateLayout';
+import { exportTemplateToPptx, pickAndImportPptxTemplate } from '../../lib/pptxIo';
+import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 
 export default function TemplatesScreen() {
@@ -92,6 +96,9 @@ export default function TemplatesScreen() {
   const [deletingTarget, setDeletingTarget] = useState<PresentationTemplate | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [settingDefaultId, setSettingDefaultId] = useState<string | null>(null);
+  const [isImportingPptx, setIsImportingPptx] = useState(false);
+  const [importProgressMessage, setImportProgressMessage] = useState<string | null>(null);
+  const [exportingTemplateId, setExportingTemplateId] = useState<string | null>(null);
 
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -194,6 +201,59 @@ export default function TemplatesScreen() {
     setEditingTemplateId(template.id);
     setEditorInitialDraft(draftFromTemplate(template));
     setEditorVisible(true);
+  }
+
+  async function handleImportPptx() {
+    if (isImportingPptx) return;
+    setIsImportingPptx(true);
+    setImportProgressMessage(t('templates.importParsing'));
+    setError(null);
+    try {
+      const defaultCenters = !isAdmin && editableCenterIds.length === 1 ? [editableCenterIds[0]] : [];
+      const imported = await pickAndImportPptxTemplate({
+        centerIds: defaultCenters,
+        onProgress: (step, current, total) => {
+          if (step === 'parsing') {
+            setImportProgressMessage(t('templates.importParsing'));
+          } else {
+            setImportProgressMessage(
+              t('templates.importUploadingMedia', { current: current ?? 0, total: total ?? 0 }),
+            );
+          }
+        },
+      });
+      if (!imported) return;
+      setEditingTemplateId(null);
+      setEditorInitialDraft(imported.draft);
+      setEditorVisible(true);
+      showStatus(
+        t('templates.importedPptxMessage', {
+          slides: imported.slideCount,
+          media: imported.uploadedMediaCount,
+        }),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('templates.unableToImportPptx'));
+    } finally {
+      setIsImportingPptx(false);
+      setImportProgressMessage(null);
+    }
+  }
+
+  async function handleExportPptx(template: PresentationTemplate) {
+    if (exportingTemplateId) return;
+    setExportingTemplateId(template.id);
+    setError(null);
+    try {
+      await exportTemplateToPptx(template, {
+        dialogTitle: t('templates.exportPptxNamed', { name: template.name }),
+      });
+      showStatus(t('templates.exportedPptxMessage', { name: template.name }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('templates.unableToExportPptx'));
+    } finally {
+      setExportingTemplateId(null);
+    }
   }
 
   async function saveTemplateDraft(draft: NormalizedTemplateDraft) {
@@ -309,8 +369,8 @@ export default function TemplatesScreen() {
   if (!canManage) {
     return (
       <View style={styles.screen}>
-        <View style={styles.header}>
-          <Text style={styles.heading}>{t('templates.heading')}</Text>
+        <View style={tabScreenStyles.header}>
+          <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
         </View>
         <Text style={styles.accessDenied}>{t('templates.editorsRequired')}</Text>
       </View>
@@ -323,10 +383,25 @@ export default function TemplatesScreen() {
 
   return (
     <View style={styles.screen}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isImportingPptx ? t('templates.importingPptx') : t('templates.importPptx')}
+        disabled={isImportingPptx}
+        onPress={() => void handleImportPptx()}
+        style={({ pressed }) => [
+          styles.importFab,
+          isImportingPptx && styles.disabled,
+          pressed && styles.pressed,
+        ]}
+      >
+        {isImportingPptx
+          ? <ActivityIndicator color="#FFFFFF" size="small" />
+          : <Upload color="#FFFFFF" size={18} strokeWidth={2} />}
+      </Pressable>
       <AddFab label={t('templates.createTitle')} onPress={openCreate} />
-      <View style={styles.header}>
-        <Text style={styles.heading}>{t('templates.heading')}</Text>
-        <Text style={styles.intro}>
+      <View style={tabScreenStyles.header}>
+        <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
+        <Text style={tabScreenStyles.intro}>
           {t('templates.intro', {
             count: formatCount(visibleTemplates.length, accessibleTemplates.length),
           })}
@@ -335,6 +410,12 @@ export default function TemplatesScreen() {
 
       <SearchBar label={t('templates.searchLabel')} value={query} onChangeText={setQuery} />
 
+      {importProgressMessage ? (
+        <View style={styles.progressBanner}>
+          <ActivityIndicator color={colors.forest} size="small" />
+          <Text style={styles.progressText}>{importProgressMessage}</Text>
+        </View>
+      ) : null}
       {statusMessage ? (
         <View accessibilityRole="alert" style={styles.statusBanner}>
           <Text style={styles.statusText}>{statusMessage}</Text>
@@ -346,7 +427,7 @@ export default function TemplatesScreen() {
         data={visibleTemplates}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={() => <View style={tabScreenStyles.separator} />}
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={() => void loadTemplates(true)} tintColor={colors.forest} />
         }
@@ -383,7 +464,7 @@ export default function TemplatesScreen() {
                   {item.aspectRatio || '16:9'} · {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })} · {t('templates.referenceNumber', { number: refSlideNumber })} · {centersLabel}
                 </Text>
               </Pressable>
-              <View style={styles.rowActions}>
+              <View style={tabScreenStyles.rowActions}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('templates.previewNamed', { name: item.name })}
@@ -416,6 +497,24 @@ export default function TemplatesScreen() {
                 >
                   <Copy color={colors.forest} size={17} strokeWidth={1.8} />
                   <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.duplicate')}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('templates.exportPptxNamed', { name: item.name })}
+                  disabled={exportingTemplateId !== null}
+                  onPress={() => void handleExportPptx(item)}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    exportingTemplateId !== null && exportingTemplateId !== item.id && styles.disabled,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  {exportingTemplateId === item.id
+                    ? <ActivityIndicator color={colors.forest} size="small" />
+                    : <Download color={colors.forest} size={17} strokeWidth={1.8} />}
+                  <Text numberOfLines={1} style={styles.actionLabel}>
+                    {exportingTemplateId === item.id ? t('templates.exportingPptx') : t('templates.exportPptx')}
+                  </Text>
                 </Pressable>
                 {item.isDefault ? (
                   <View
@@ -598,14 +697,34 @@ export default function TemplatesScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
-  header: { backgroundColor: colors.forest, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 23 },
-  heading: { color: '#E6C08B', fontSize: 25, lineHeight: 30, fontWeight: '700', textAlign: 'center', marginTop: -8 },
-  intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
+  importFab: {
+    position: 'absolute',
+    top: 4,
+    right: 64,
+    zIndex: 5,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#426756',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: colors.sage,
+  },
+  progressText: { color: colors.forestDeep, fontSize: 12, fontWeight: '600', flex: 1 },
   statusBanner: { marginHorizontal: 16, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.sage },
   statusText: { color: colors.forestDeep, fontSize: 12, fontWeight: '600' },
   error: { color: colors.rose, fontSize: 12, lineHeight: 18, marginHorizontal: 18, marginTop: 8 },
   listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 },
-  separator: { height: 1, backgroundColor: colors.line },
   row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
   rowMain: { flex: 1, marginRight: 6, paddingVertical: 8, gap: 2 },
   pressed: { opacity: 0.72 },
@@ -615,7 +734,6 @@ const styles = StyleSheet.create({
   rowDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   rowMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   duplicateCentersWrap: { marginTop: 12 },
-  rowActions: { flexDirection: 'row', alignItems: 'center' },
   actionButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   defaultActionLabel: { color: colors.saffron, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },

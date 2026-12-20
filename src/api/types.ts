@@ -87,35 +87,3 @@ export interface PresentationTemplate {
   createdBy: string;
   updatedBy?: string;
 }
-
-export interface ImportMapping {
-  id: string;
-  type: 'song' | 'pitch';
-  csvName: string;
-  mappedId: string;
-  mappedName?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Feedback {
-  id: string;
-  feedback: string;
-  category: 'bug' | 'feature' | 'improvement' | 'question' | 'other';
-  email: string;
-  userAgent?: string;
-  url?: string;
-  status?: 'new' | 'in-progress' | 'resolved' | 'closed';
-  adminNotes?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface VisitorAnalytics {
-  id: string;
-  ipAddress: string;
-  userAgent?: string;
-  location?: string;
-  createdAt: string;
-  updatedAt: string;
-}

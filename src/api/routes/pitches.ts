@@ -1,32 +1,7 @@
 import type { Env } from '../env';
 import { query } from '../turso';
-import { json, resolveRouteParam } from '../http';
+import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { SongSingerPitch } from '../types';
-
-function convertSnakeToCamel(obj: any): any {
-  if (Array.isArray(obj)) {
-    return obj.map(convertSnakeToCamel);
-  }
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-  
-  const camelCased: any = {};
-  for (const key in obj) {
-    const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-    camelCased[camelKey] = obj[key];
-  }
-  return camelCased;
-}
-
-function convertCamelToSnake(obj: any): any {
-  const snakeCased: any = {};
-  for (const key in obj) {
-    const snakeKey = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
-    snakeCased[snakeKey] = obj[key];
-  }
-  return snakeCased;
-}
 
 export async function getPitches(_req: Request, env: Env) {
   try {

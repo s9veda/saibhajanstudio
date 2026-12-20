@@ -3,18 +3,13 @@ import {
   DrawerLanguageProvider,
   ProfileButton as SharedProfileButton,
   ProfileDrawer as SharedProfileDrawer,
-  configureApi,
   setToken,
   type User as DrawerUser,
 } from '@saicommons/drawer';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
-import { SAICOMMONS_API_BASE, SAICOMMONS_API_KEY, setSaiCommonsToken } from '../lib/saicommons';
-
-configureApi({
-  baseUrl: SAICOMMONS_API_BASE,
-  apiKey: SAICOMMONS_API_KEY,
-});
+import '../lib/saicommons';
+import { mergeSingers } from '../lib/singers';
 
 function toDrawerUser(user: ReturnType<typeof useAuth>['user']): DrawerUser | null {
   if (!user) return null;
@@ -57,8 +52,7 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
       onClose={onClose}
       language={language}
       signedOutDescription={t('profile.signedOutBody')}
-      onSignedIn={async (sharedUser, token) => {
-        setSaiCommonsToken(token);
+      onSignedIn={async (sharedUser) => {
         setUser({
           id: sharedUser.id,
           name: sharedUser.name,
@@ -70,7 +64,6 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
       }}
       onSignOut={async () => {
         await setToken(null);
-        setSaiCommonsToken(null);
         await signOut();
         onClose();
       }}
@@ -81,6 +74,9 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
       enableRegistration
       enableManagement
       onManagementChanged={refresh}
+      onMergeUsers={async (targetUserId, sourceUserIds) => {
+        await mergeSingers(targetUserId, sourceUserIds);
+      }}
     />
   );
 }

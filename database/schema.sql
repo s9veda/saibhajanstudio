@@ -27,15 +27,10 @@ PRAGMA foreign_keys = ON;
 -- DROP EXISTING OBJECTS
 -- ============================================================================
 DROP TABLE IF EXISTS song_singer_pitches;
-DROP TABLE IF EXISTS csv_song_mappings;
-DROP TABLE IF EXISTS csv_pitch_mappings;
-DROP TABLE IF EXISTS visitor_analytics;
-DROP TABLE IF EXISTS feedback;
 DROP TABLE IF EXISTS song_session_items;
 DROP TABLE IF EXISTS song_sessions;
 DROP TABLE IF EXISTS presentation_templates;
 DROP TABLE IF EXISTS songs;
-DROP TABLE IF EXISTS deleted_entities;
 
 -- ============================================================================
 -- SONGS TABLE
@@ -209,64 +204,6 @@ END;
 -- ============================================================================
 -- NOTE: OTP authentication is handled in saicommons project
 -- This table is not used in saibhajanstudio
-
--- ============================================================================
--- VISITOR_ANALYTICS TABLE
--- ============================================================================
-CREATE TABLE visitor_analytics (
-    id TEXT PRIMARY KEY,
-    ip_address TEXT NOT NULL,
-    country TEXT,
-    country_code TEXT,
-    region TEXT,
-    city TEXT,
-    latitude REAL,
-    longitude REAL,
-    user_agent TEXT,
-    page_path TEXT,
-    referrer TEXT,
-    url TEXT,
-    visit_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    session_duration INTEGER,
-    user_role TEXT
-);
-
-CREATE INDEX idx_analytics_timestamp ON visitor_analytics(visit_timestamp DESC);
-CREATE INDEX idx_analytics_country ON visitor_analytics(country);
-CREATE INDEX idx_analytics_ip ON visitor_analytics(ip_address);
-
--- ============================================================================
--- CSV IMPORT MAPPING TABLES
--- ============================================================================
-CREATE TABLE csv_song_mappings (
-    id TEXT PRIMARY KEY,
-    csv_song_name TEXT NOT NULL UNIQUE,
-    db_song_id TEXT NOT NULL,
-    db_song_name TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (db_song_id) REFERENCES songs(id) ON DELETE CASCADE
-);
-
-CREATE TABLE csv_pitch_mappings (
-    id TEXT PRIMARY KEY,
-    original_format TEXT NOT NULL UNIQUE,
-    normalized_format TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- ============================================================================
--- DELETED ENTITIES (tombstone for offline cache sync)
--- ============================================================================
-CREATE TABLE deleted_entities (
-    entity_type TEXT NOT NULL,
-    entity_id TEXT NOT NULL,
-    deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (entity_type, entity_id)
-);
-
-CREATE INDEX idx_deleted_entities_deleted_at ON deleted_entities(deleted_at);
 
 -- ============================================================================
 -- INITIAL DATA

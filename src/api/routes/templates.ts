@@ -1,32 +1,8 @@
 import type { Env } from '../env';
 import { query, type SqlParam } from '../turso';
-import { json } from '../http';
+import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { PresentationTemplate } from '../types';
 import { deleteUnreferencedTemplateMedia } from './media';
-
-function normalizeCenterIds(raw: unknown): number[] {
-  let candidates: unknown[] = [];
-  if (Array.isArray(raw)) {
-    candidates = raw;
-  } else if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        candidates = parsed;
-      }
-    } catch {
-      candidates = raw.split(',');
-    }
-  }
-  const unique = new Set<number>();
-  for (const item of candidates) {
-    const parsed = typeof item === 'number' ? item : Number(String(item).trim());
-    if (Number.isInteger(parsed) && parsed > 0) {
-      unique.add(parsed);
-    }
-  }
-  return Array.from(unique);
-}
 
 function extractLayoutCenterIds(rawLayout: unknown): number[] {
   if (typeof rawLayout !== 'string' || !rawLayout.trim()) return [];
@@ -47,12 +23,7 @@ function serializeTemplateRow(obj: unknown): unknown {
     return obj;
   }
 
-  const source = obj as Record<string, unknown>;
-  const camelCased: Record<string, unknown> = {};
-  for (const key in source) {
-    const camelKey = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-    camelCased[camelKey] = source[key];
-  }
+  const camelCased = convertSnakeToCamel(obj as Record<string, unknown>);
   // The persisted DB column is template_json, while clients consume layout.
   if (camelCased.layout === undefined && camelCased.templateJson !== undefined) {
     camelCased.layout = camelCased.templateJson;
@@ -78,18 +49,6 @@ async function runWithCenterIdsColumn<T>(fn: () => Promise<T>, env: Env): Promis
   }
 }
 
-function resolveTemplateId(req: Request, routeId?: string): string | undefined {
-  if (routeId) return decodeURIComponent(routeId);
-  const parts = new URL(req.url).pathname
-    .replace(/^\/api(?=\/|$)/, '')
-    .split('/')
-    .filter(Boolean);
-  if (parts[0] === 'templates' && parts[1]) {
-    return decodeURIComponent(parts[1]);
-  }
-  return undefined;
-}
-
 function isDuplicateNameError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return /unique|already exists|constraint/i.test(error.message);
@@ -107,7 +66,7 @@ export async function getTemplates(_req: Request, env: Env) {
 
 export async function getTemplate(req: Request, env: Env, routeId?: string) {
   try {
-    const id = resolveTemplateId(req, routeId);
+    const id = resolveRouteParam(req, 'templates', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Template ID is required' });
@@ -194,7 +153,7 @@ export async function createTemplate(req: Request, env: Env) {
 
 export async function updateTemplate(req: Request, env: Env, routeId?: string) {
   try {
-    const id = resolveTemplateId(req, routeId);
+    const id = resolveRouteParam(req, 'templates', 1, routeId);
     const body = await req.json() as Partial<PresentationTemplate>;
 
     if (!id) {
@@ -274,7 +233,7 @@ export async function updateTemplate(req: Request, env: Env, routeId?: string) {
 
 export async function setDefaultTemplate(req: Request, env: Env, routeId?: string) {
   try {
-    const id = resolveTemplateId(req, routeId);
+    const id = resolveRouteParam(req, 'templates', 1, routeId);
     if (!id) {
       return json(400, { error: 'Template ID is required' });
     }
@@ -313,7 +272,7 @@ export async function setDefaultTemplate(req: Request, env: Env, routeId?: strin
 
 export async function duplicateTemplate(req: Request, env: Env, routeId?: string) {
   try {
-    const id = resolveTemplateId(req, routeId);
+    const id = resolveRouteParam(req, 'templates', 1, routeId);
     if (!id) {
       return json(400, { error: 'Template ID is required' });
     }
@@ -382,7 +341,7 @@ export async function duplicateTemplate(req: Request, env: Env, routeId?: string
 
 export async function deleteTemplate(req: Request, env: Env, routeId?: string) {
   try {
-    const id = resolveTemplateId(req, routeId);
+    const id = resolveRouteParam(req, 'templates', 1, routeId);
 
     if (!id) {
       return json(400, { error: 'Template ID is required' });

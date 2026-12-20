@@ -1,0 +1,120 @@
+import type { ReactNode } from 'react';
+import { X } from 'lucide-react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { colors } from '../lib/theme';
+
+interface BottomSheetModalProps {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  onBackdropPress?: () => void;
+  closeLabel: string;
+  backdropLabel?: string;
+  headerRight?: ReactNode;
+  children: ReactNode;
+}
+
+export function BottomSheetModal({
+  visible,
+  title,
+  onClose,
+  onBackdropPress,
+  closeLabel,
+  backdropLabel,
+  headerRight,
+  children,
+}: BottomSheetModalProps) {
+  return (
+    <Modal
+      animationType="slide"
+      onRequestClose={onClose}
+      presentationStyle="overFullScreen"
+      transparent
+      visible={visible}
+    >
+      <View style={styles.backdrop}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backdropLabel || closeLabel}
+          onPress={onBackdropPress || onClose}
+          style={styles.scrim}
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          pointerEvents="box-none"
+          style={styles.keyboardAvoiding}
+        >
+          <View style={styles.sheet}>
+            <View style={styles.header}>
+              <Text style={styles.title}>{title}</Text>
+              <View style={styles.headerActions}>
+                {headerRight}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={closeLabel}
+                  onPress={onClose}
+                  style={styles.closeButton}
+                >
+                  <X color={colors.ink} size={19} />
+                </Pressable>
+              </View>
+            </View>
+            {children}
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(16, 29, 23, 0.42)',
+  },
+  scrim: { flex: 1 },
+  keyboardAvoiding: { width: '100%' },
+  sheet: {
+    maxHeight: '86%',
+    backgroundColor: colors.paper,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 24,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: {
+    color: colors.ink,
+    fontFamily: 'Georgia',
+    fontSize: 21,
+    flexShrink: 1,
+  },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

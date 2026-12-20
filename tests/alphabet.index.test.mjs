@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import {
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const helperSource = readFileSync(
+  new URL('../src/node_modules/@saicommons/drawer/src/alphabetIndexHelpers.ts', import.meta.url),
+  'utf8',
+);
+const compiled = ts.transpileModule(helperSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const exports = {};
+vm.runInNewContext(compiled, { exports });
+const {
   buildLetterStartMap,
   compareNames,
   findJumpIndexForLetter,
   INDEX_LETTERS,
   indexLetter,
   pickLetterAtOffset,
-} from '../src/web/lib/alphabetIndex.ts';
+} = exports;
 
 describe('alphabet index helpers', () => {
   it('normalizes accented Latin titles and groups digits/symbols under #', () => {

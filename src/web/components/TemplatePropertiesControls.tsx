@@ -29,6 +29,7 @@ interface PropertySelectProps {
   groups?: SelectOptionGroup[];
   placeholder?: string;
   disabled?: boolean;
+  compact?: boolean;
   title?: string;
   accessibilityLabel?: string;
 }
@@ -101,6 +102,7 @@ export function PropertySelect({
   groups,
   placeholder,
   disabled = false,
+  compact = false,
   title,
   accessibilityLabel,
 }: PropertySelectProps) {
@@ -170,6 +172,7 @@ export function PropertySelect({
         onChange: (event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value),
         style: {
           ...WEB_SELECT_STYLE,
+          ...(compact ? { height: 26, padding: '2px 6px', fontSize: 12 } : {}),
           cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.5 : 1,
         },
@@ -187,7 +190,11 @@ export function PropertySelect({
         accessibilityLabel={accessibilityLabel || title}
         disabled={disabled}
         onPress={() => setOpen(true)}
-        style={[styles.nativeSelectTrigger, disabled && styles.controlDisabled]}
+        style={[
+          styles.nativeSelectTrigger,
+          compact && styles.nativeSelectTriggerCompact,
+          disabled && styles.controlDisabled,
+        ]}
       >
         <Text
           numberOfLines={1}
@@ -490,6 +497,10 @@ const styles = StyleSheet.create({
     borderColor: '#D1D5DB',
     borderRadius: 6,
     backgroundColor: '#FFFFFF',
+  },
+  nativeSelectTriggerCompact: {
+    height: 26,
+    paddingHorizontal: 6,
   },
   nativeSelectText: {
     flex: 1,

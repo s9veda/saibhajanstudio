@@ -116,42 +116,6 @@ describe('Web App to API Integration', () => {
       const endpoint = '/pitches';
       assert.strictEqual(endpoint.startsWith('/'), true, 'Should be absolute path');
     });
-
-    it('should have auth/session endpoint (GET /auth/session)', () => {
-      // Web app calls: request<unknown>('/auth/session')
-      const endpoint = '/auth/session';
-      assert.strictEqual(endpoint.startsWith('/auth/'), true, 'Should be under /auth');
-    });
-
-    it('should have auth/request-otp endpoint (POST /auth/request-otp)', () => {
-      // Web app calls: request('/auth/request-otp', { method: 'POST', ... })
-      const endpoint = '/auth/request-otp';
-      assert.strictEqual(endpoint.startsWith('/auth/'), true, 'Should be under /auth');
-    });
-
-    it('should have auth/verify-otp endpoint (POST /auth/verify-otp)', () => {
-      // Web app calls: request<unknown>('/auth/verify-otp', { method: 'POST', ... })
-      const endpoint = '/auth/verify-otp';
-      assert.strictEqual(endpoint.startsWith('/auth/'), true, 'Should be under /auth');
-    });
-
-    it('should have auth/logout endpoint (POST /auth/logout)', () => {
-      // Web app calls: request('/auth/logout', { method: 'POST' })
-      const endpoint = '/auth/logout';
-      assert.strictEqual(endpoint.startsWith('/auth/'), true, 'Should be under /auth');
-    });
-
-    it('should have feedback endpoint (POST /feedback)', () => {
-      // Web app calls: request('/feedback', { method: 'POST', ... })
-      const endpoint = '/feedback';
-      assert.strictEqual(endpoint.startsWith('/'), true, 'Should be absolute path');
-    });
-
-    it('should have centers endpoint (GET /centers)', () => {
-      // Web app calls: fetchCentersFrom('/centers')
-      const endpoint = '/centers';
-      assert.strictEqual(endpoint.startsWith('/'), true, 'Should be absolute path');
-    });
   });
 
   describe('Web App Field Normalization', () => {

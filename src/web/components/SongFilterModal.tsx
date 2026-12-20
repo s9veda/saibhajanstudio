@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Check, Search, Sparkles, X } from 'lucide-react-native';
+import { BottomSheetModal } from './BottomSheetModal';
 import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 import {
@@ -100,24 +98,17 @@ export function SongFilterModal({
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} presentationStyle="overFullScreen" transparent visible={visible}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('songs.closeFilters')} onPress={onClose} style={styles.scrim} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none" style={styles.keyboardAvoiding}>
-          <View style={styles.sheet}>
-            <View style={styles.header}>
-              <Text style={styles.title}>{t('songs.filterSongsTitle')}</Text>
-              <View style={styles.headerActions}>
-                {activeFilterCount > 0 ? (
-                  <Pressable accessibilityRole="button" onPress={onClearAll} style={styles.clearAllButton}>
-                    <Text style={styles.clearAllText}>{t('songs.clearFilters')}</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable accessibilityRole="button" accessibilityLabel={t('songs.closeFilters')} onPress={onClose} style={styles.closeButton}>
-                  <X color={colors.ink} size={19} />
-                </Pressable>
-              </View>
-            </View>
+    <BottomSheetModal
+      visible={visible}
+      title={t('songs.filterSongsTitle')}
+      onClose={onClose}
+      closeLabel={t('songs.closeFilters')}
+      headerRight={activeFilterCount > 0 ? (
+        <Pressable accessibilityRole="button" onPress={onClearAll} style={styles.clearAllButton}>
+          <Text style={styles.clearAllText}>{t('songs.clearFilters')}</Text>
+        </Pressable>
+      ) : null}
+    >
 
             {categories.length > 0 || hasGoldenVoice ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
@@ -234,32 +225,13 @@ export function SongFilterModal({
                 {t(matchingCount === 1 ? 'songs.showMatchingOne' : 'songs.showMatchingMany', { count: matchingCount })}
               </Text>
             </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(24,37,31,0.45)' },
-  scrim: { ...StyleSheet.absoluteFill },
-  keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
-  sheet: {
-    maxHeight: '88%',
-    backgroundColor: colors.paper,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
-  header: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21, lineHeight: 26 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   clearAllButton: { paddingHorizontal: 8, paddingVertical: 6 },
   clearAllText: { color: colors.rose, fontSize: 12, fontWeight: '700' },
-  closeButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   categoryScroll: { flexGrow: 0, flexShrink: 0, height: 40, marginBottom: 10 },
   categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
   categoryTab: {

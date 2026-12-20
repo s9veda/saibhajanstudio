@@ -1,20 +1,18 @@
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2 } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
   Pressable,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { BottomSheetModal } from '../../components/BottomSheetModal';
 import { SearchBar } from '../../components/SearchBar';
 import { SessionTemplatePicker } from '../../components/SessionTemplatePicker';
 import { useAuth } from '../../contexts/AuthContext';
@@ -39,6 +37,7 @@ import {
   getCachedSingersSync,
   type AccountCenter,
 } from '../../lib/singers';
+import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
@@ -252,9 +251,9 @@ export default function LiveScreen() {
           <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
         </Pressable>
       ) : null}
-      <View style={styles.header}>
-        <Text style={styles.heading}>{t('live.heading')}</Text>
-        <Text style={styles.intro}>
+      <View style={tabScreenStyles.header}>
+        <Text style={tabScreenStyles.heading}>{t('live.heading')}</Text>
+        <Text style={tabScreenStyles.intro}>
           {items.length
             ? t(items.length === 1 ? 'live.introCountOne' : 'live.introCountMany', {
               count: formatCount(visibleItems.length, items.length),
@@ -297,7 +296,7 @@ export default function LiveScreen() {
                   : t('common.saiBhajan')}
               </Text>
             </View>
-            <View style={styles.rowActions}>
+            <View style={tabScreenStyles.rowActions}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('live.moveToTop', { name: item.songName })}
@@ -411,29 +410,13 @@ export default function LiveScreen() {
           </Pressable>
         </View>
       </View>
-      <Modal
-        animationType="slide"
-        onRequestClose={() => setShowSaveModal(false)}
-        presentationStyle="overFullScreen"
-        transparent
+      <BottomSheetModal
         visible={showSaveModal}
+        title={t('live.saveSessionLabel')}
+        onClose={() => setShowSaveModal(false)}
+        closeLabel={t('common.close')}
+        backdropLabel={t('live.closeSaveDialog')}
       >
-        <View style={styles.modalBackdrop}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('live.closeSaveDialog')} onPress={() => setShowSaveModal(false)} style={styles.modalScrim} />
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            keyboardVerticalOffset={0}
-            style={styles.keyboardAvoiding}
-          >
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>{t('live.saveSessionLabel')}</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setShowSaveModal(false)} style={styles.closeButton}>
-                <X color={colors.ink} size={19} />
-              </Pressable>
-            </View>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Pressable
               accessibilityRole="button"
@@ -499,19 +482,13 @@ export default function LiveScreen() {
             )}
             {saveError ? <Text accessibilityRole="alert" style={styles.saveError}>{saveError}</Text> : null}
             </ScrollView>
-          </View>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
+      </BottomSheetModal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
-  header: { backgroundColor: colors.forest, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 23 },
-  heading: { color: '#E6C08B', fontSize: 25, lineHeight: 30, fontWeight: '700', textAlign: 'center', marginTop: -8 },
-  intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
   clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
   shareFab: { right: 64 },
@@ -524,7 +501,6 @@ const styles = StyleSheet.create({
   songCopy: { flex: 1, marginRight: 4 },
   songTitle: { color: colors.ink, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   songSubtitle: { color: colors.muted, fontSize: 9, marginTop: 2 },
-  rowActions: { flexDirection: 'row', alignItems: 'center' },
   iconButton: { width: 30, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
   removeButton: { width: 42, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
   jumpButton: { width: 25, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
@@ -547,13 +523,6 @@ const styles = StyleSheet.create({
   presentButtonDisabled: { opacity: 0.4 },
   presentLabel: { color: colors.white, fontSize: 10, fontWeight: '700' },
   accessHint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 14 },
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
-  keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
-  modalScrim: { ...StyleSheet.absoluteFill },
-  modalSheet: { maxHeight: '90%', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  modalHeader: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  modalTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21 },
-  closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surface },
   saveFileButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, backgroundColor: colors.sage },
   saveFileLabel: { color: colors.forestDeep, fontSize: 13, fontWeight: '700' },
   saveFileHint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 6 },

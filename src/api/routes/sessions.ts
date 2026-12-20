@@ -1,31 +1,7 @@
 import type { Env } from '../env';
 import { query, type SqlParam } from '../turso';
-import { json, resolveRouteParam } from '../http';
+import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { SongSession, SongSessionItem } from '../types';
-
-function normalizeCenterIds(raw: unknown): number[] {
-  let candidates: unknown[] = [];
-  if (Array.isArray(raw)) {
-    candidates = raw;
-  } else if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        candidates = parsed;
-      }
-    } catch {
-      candidates = raw.split(',');
-    }
-  }
-  const unique = new Set<number>();
-  for (const item of candidates) {
-    const parsed = typeof item === 'number' ? item : Number(String(item).trim());
-    if (Number.isInteger(parsed) && parsed > 0) {
-      unique.add(parsed);
-    }
-  }
-  return Array.from(unique);
-}
 
 const SESSION_LAZY_COLUMNS: Record<string, string> = {
   center_ids: "ALTER TABLE song_sessions ADD COLUMN center_ids TEXT DEFAULT '[]'",
@@ -59,22 +35,6 @@ function normalizeTemplateId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return trimmed ? trimmed : null;
-}
-
-function convertSnakeToCamel(obj: any): any {
-  if (Array.isArray(obj)) {
-    return obj.map(convertSnakeToCamel);
-  }
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-
-  const camelCased: any = {};
-  for (const key in obj) {
-    const camelKey = key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-    camelCased[camelKey] = obj[key];
-  }
-  return camelCased;
 }
 
 function serializeSessionRow(session: any): any {

@@ -13,20 +13,6 @@ const ASPECT_DIMENSIONS: Record<AspectRatio, { width: number; height: number }> 
   '4:3': { width: 1600, height: 1200 },
 };
 
-export type TemplateFontCategory =
-  | 'default'
-  | 'sans-serif'
-  | 'serif'
-  | 'display'
-  | 'handwriting'
-  | 'indic';
-
-export interface TemplateFontOption {
-  label: string;
-  value: string;
-  category: TemplateFontCategory;
-}
-
 export interface TemplateFontGroup {
   label: string;
   options: Array<{ label: string; value: string }>;
@@ -573,6 +559,63 @@ export function applyElementAlignment(
   }
 }
 
+export function centerElementsInSlide(
+  slide: PresentationTemplateSlide,
+  refs: CanvasElementRef[],
+  axis: 'horizontal' | 'vertical',
+  aspectRatio: AspectRatio,
+): PresentationTemplateSlide {
+  const entries = refs
+    .filter((ref) => !isElementLocked(slide, ref))
+    .map((ref) => ({ ref, box: getCanvasElementBox(slide, ref, aspectRatio) }))
+    .filter((entry): entry is { ref: CanvasElementRef; box: ElementBox } => entry.box !== null);
+
+  if (entries.length === 0) return slide;
+  if (entries.length === 1) {
+    return applyElementAlignment(
+      slide,
+      entries[0].ref,
+      axis === 'horizontal' ? 'center' : 'middle',
+      aspectRatio,
+    );
+  }
+
+  const { width: slideW, height: slideH } = getSlideDimensions(aspectRatio);
+  let nextSlide = slide;
+
+  if (axis === 'horizontal') {
+    const minX = Math.min(...entries.map((entry) => entry.box.x));
+    const maxX = Math.max(...entries.map((entry) => entry.box.x + entry.box.width));
+    const targetMinX = Math.round((slideW - (maxX - minX)) / 2);
+    const dx = targetMinX - minX;
+    if (dx === 0) return slide;
+    for (const { ref, box } of entries) {
+      nextSlide = updateElementBounds(
+        nextSlide,
+        ref,
+        { x: Math.round(box.x + dx) },
+        aspectRatio,
+      );
+    }
+    return nextSlide;
+  }
+
+  const minY = Math.min(...entries.map((entry) => entry.box.y));
+  const maxY = Math.max(...entries.map((entry) => entry.box.y + entry.box.height));
+  const targetMinY = Math.round((slideH - (maxY - minY)) / 2);
+  const dy = targetMinY - minY;
+  if (dy === 0) return slide;
+  for (const { ref, box } of entries) {
+    nextSlide = updateElementBounds(
+      nextSlide,
+      ref,
+      { y: Math.round(box.y + dy) },
+      aspectRatio,
+    );
+  }
+  return nextSlide;
+}
+
 export function applyGroupAlignment(
   slide: PresentationTemplateSlide,
   refs: CanvasElementRef[],
@@ -1089,8 +1132,8 @@ export function estimateTextOverlaySize(
     }
   }
 
-  const padX = Math.max(12, Math.ceil(fontSize * 0.35));
-  const padY = Math.max(6, Math.ceil(fontSize * 0.15));
+  const padX = Math.max(20, Math.ceil(maxLineWidth * 0.06), Math.ceil(fontSize * 0.6));
+  const padY = Math.max(10, Math.ceil(fontSize * 0.25));
   return {
     width: Math.ceil(maxLineWidth + padX),
     height: Math.ceil(Math.max(1, totalLines) * lineHeight + padY),

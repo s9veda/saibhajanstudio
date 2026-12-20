@@ -6,6 +6,7 @@ import {
   Plus,
   Star,
   Trash2,
+  X,
 } from 'lucide-react-native';
 import {
   Modal,
@@ -227,7 +228,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const [uncontrolledMenuSlideIndex, setUncontrolledMenuSlideIndex] = useState<number | null>(null);
   const [menuCoords, setMenuCoords] = useState<{ x: number; y: number }>({ x: 120, y: 120 });
-  const [menuSize, setMenuSize] = useState<{ width: number; height: number }>({ width: 176, height: 240 });
+  const [menuSize, setMenuSize] = useState<{ width: number; height: number }>({ width: 184, height: 170 });
   const menuSlideIndex = controlledMenuSlideIndex !== undefined
     ? controlledMenuSlideIndex
     : uncontrolledMenuSlideIndex;
@@ -336,7 +337,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
             onPress={onAddSlide}
             style={styles.toolButton}
           >
-            <Plus size={13} color={colors.white} />
+            <Plus size={13} color="#374151" />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -344,7 +345,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
             onPress={onDuplicateSlide}
             style={styles.toolButton}
           >
-            <Copy size={12} color={colors.white} />
+            <Copy size={12} color="#374151" />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -353,7 +354,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
             onPress={() => onMoveSlide(selectedSlideIndex, selectedSlideIndex - 1)}
             style={[styles.toolButton, selectedSlideIndex <= 0 && styles.disabledButton]}
           >
-            <ArrowUp size={12} color={colors.white} />
+            <ArrowUp size={12} color="#374151" />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -365,7 +366,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
               selectedSlideIndex >= slides.length - 1 && styles.disabledButton,
             ]}
           >
-            <ArrowDown size={12} color={colors.white} />
+            <ArrowDown size={12} color="#374151" />
           </Pressable>
           {!isReferenceSelected ? (
             <Pressable
@@ -384,7 +385,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
               onPress={onRemoveSlide}
               style={[styles.toolButton, styles.deleteToolButton]}
             >
-              <Trash2 size={12} color="#FCA5A5" />
+              <Trash2 size={12} color="#B91C1C" />
             </Pressable>
           ) : null}
         </View>
@@ -472,56 +473,74 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
               ]}
             >
               <ScrollView bounces={false}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    const target = menuSlideIndex;
-                    handleCloseContextMenu();
-                    if (onInsertSlideAfter) onInsertSlideAfter(target);
-                    else onAddSlide();
-                  }}
-                  style={styles.menuItem}
-                >
-                  <Text style={styles.menuItemText}>{t('templates.insertSlideAfter')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    const target = menuSlideIndex;
-                    handleCloseContextMenu();
-                    if (onDuplicateSlideAt) onDuplicateSlideAt(target);
-                    else onDuplicateSlide();
-                  }}
-                  style={styles.menuItem}
-                >
-                  <Text style={styles.menuItemText}>{t('templates.duplicateSlide')}</Text>
-                </Pressable>
-                {menuSlideIndex > 0 ? (
+                <View style={styles.menuIconRow}>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel={t('templates.insertSlideAfter')}
+                    onPress={() => {
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      if (onInsertSlideAfter) onInsertSlideAfter(target);
+                      else onAddSlide();
+                    }}
+                    style={({ pressed }) => [
+                      styles.menuIconTile,
+                      pressed && styles.menuIconTilePressed,
+                    ]}
+                  >
+                    <Plus size={15} color="#FFFFFF" />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('templates.duplicateSlide')}
+                    onPress={() => {
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      if (onDuplicateSlideAt) onDuplicateSlideAt(target);
+                      else onDuplicateSlide();
+                    }}
+                    style={({ pressed }) => [
+                      styles.menuIconTile,
+                      pressed && styles.menuIconTilePressed,
+                    ]}
+                  >
+                    <Copy size={14} color="#FFFFFF" />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('templates.moveSlideUp')}
+                    disabled={menuSlideIndex <= 0}
                     onPress={() => {
                       const target = menuSlideIndex;
                       handleCloseContextMenu();
                       onMoveSlide(target, target - 1);
                     }}
-                    style={styles.menuItem}
+                    style={({ pressed }) => [
+                      styles.menuIconTile,
+                      pressed && styles.menuIconTilePressed,
+                      menuSlideIndex <= 0 && styles.disabledButton,
+                    ]}
                   >
-                    <Text style={styles.menuItemText}>{t('templates.moveSlideUp')}</Text>
+                    <ArrowUp size={15} color="#FFFFFF" />
                   </Pressable>
-                ) : null}
-                {menuSlideIndex < slides.length - 1 ? (
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel={t('templates.moveSlideDown')}
+                    disabled={menuSlideIndex >= slides.length - 1}
                     onPress={() => {
                       const target = menuSlideIndex;
                       handleCloseContextMenu();
                       onMoveSlide(target, target + 1);
                     }}
-                    style={styles.menuItem}
+                    style={({ pressed }) => [
+                      styles.menuIconTile,
+                      pressed && styles.menuIconTilePressed,
+                      menuSlideIndex >= slides.length - 1 && styles.disabledButton,
+                    ]}
                   >
-                    <Text style={styles.menuItemText}>{t('templates.moveSlideDown')}</Text>
+                    <ArrowDown size={15} color="#FFFFFF" />
                   </Pressable>
-                ) : null}
+                </View>
                 {menuSlideIndex !== referenceSlideIndex ? (
                   <Pressable
                     accessibilityRole="button"
@@ -533,6 +552,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
                     }}
                     style={styles.menuItem}
                   >
+                    <Star size={14} color="#FBBF24" />
                     <Text style={[styles.menuItemText, styles.menuItemRef]}>{t('templates.setReferenceSlide')}</Text>
                   </Pressable>
                 ) : null}
@@ -547,6 +567,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
                     }}
                     style={styles.menuItem}
                   >
+                    <Trash2 size={14} color="#FCA5A5" />
                     <Text style={[styles.menuItemText, styles.menuItemDanger]}>{t('common.delete')}</Text>
                   </Pressable>
                 ) : null}
@@ -555,6 +576,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
                   onPress={handleCloseContextMenu}
                   style={[styles.menuItem, styles.menuItemLast]}
                 >
+                  <X size={14} color="rgba(255, 255, 255, 0.72)" />
                   <Text style={styles.menuItemMuted}>{t('common.cancel')}</Text>
                 </Pressable>
               </ScrollView>
@@ -568,10 +590,10 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
 
 const styles = StyleSheet.create({
   sidebar: {
-    backgroundColor: '#111827',
+    backgroundColor: 'transparent',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: '#E5E7EB',
     overflow: 'hidden',
   },
   sidebarWide: {
@@ -587,11 +609,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: '#E5E7EB',
     gap: 6,
   },
   countText: {
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -604,12 +626,12 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   deleteToolButton: {
-    backgroundColor: 'rgba(166, 66, 55, 0.35)',
+    backgroundColor: '#FEE2E2',
   },
   disabledButton: {
     opacity: 0.35,
@@ -632,14 +654,14 @@ const styles = StyleSheet.create({
   thumbCard: {
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#111827',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
   thumbCardActive: {
     borderWidth: 3,
-    borderColor: colors.white,
-    backgroundColor: '#1F2937',
+    borderColor: colors.forestDeep,
+    backgroundColor: '#FFFFFF',
   },
   thumbCardDragging: {
     opacity: 0.45,
@@ -704,15 +726,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 4,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopColor: '#E5E7EB',
   },
   thumbLabel: {
-    color: '#D1D5DB',
+    color: '#4B5563',
     fontSize: 10,
     fontWeight: '600',
   },
   thumbLabelActive: {
-    color: colors.white,
+    color: '#111827',
     fontWeight: '700',
   },
   thumbRefLabel: {
@@ -725,7 +747,7 @@ const styles = StyleSheet.create({
   },
   slideContextMenu: {
     position: 'absolute',
-    minWidth: 164,
+    minWidth: 180,
     borderRadius: 10,
     backgroundColor: '#1E293B',
     borderWidth: 1,
@@ -737,9 +759,33 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 16,
   },
-  menuItem: {
+  menuIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  menuIconTile: {
+    flex: 1,
+    minWidth: 32,
+    height: 30,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuIconTilePressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.08)',
   },

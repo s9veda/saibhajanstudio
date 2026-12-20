@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Check, ChevronDown, X } from 'lucide-react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Check, ChevronDown } from 'lucide-react-native';
+import { BottomSheetModal } from './BottomSheetModal';
 import { PITCH_OPTIONS, pitchOptionLabel } from '../lib/pitch';
 import { useTranslation } from '../i18n';
 import type { Song, SongInput } from '../lib/songs';
@@ -114,19 +115,13 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={closeTop} presentationStyle="overFullScreen" transparent visible={visible}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('songs.closeEditor')} onPress={closeTop} style={styles.scrim} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>{pitchPicker ? (pitchPicker === 'gents' ? t('songs.gentsReference') : t('songs.ladiesReference')) : song ? t('songs.editBhajan') : t('songs.addBhajan')}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={pitchPicker ? t('songs.closePitchList') : t('common.close')} onPress={closeTop} style={styles.closeButton}>
-              <X color={colors.ink} size={19} />
-            </Pressable>
-          </View>
+    <BottomSheetModal
+      visible={visible}
+      title={pitchPicker ? (pitchPicker === 'gents' ? t('songs.gentsReference') : t('songs.ladiesReference')) : song ? t('songs.editBhajan') : t('songs.addBhajan')}
+      onClose={closeTop}
+      closeLabel={pitchPicker ? t('songs.closePitchList') : t('common.close')}
+      backdropLabel={t('songs.closeEditor')}
+    >
           {song?.externalSourceUrl ? (
             <Text style={styles.sourceNotice}>{t('songs.externalSourceNotice')}</Text>
           ) : null}
@@ -188,21 +183,11 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
             </Pressable>
           </ScrollView>
           )}
-        </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
-  keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill },
-  sheet: { maxHeight: '94%', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 20 },
-  closeButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: colors.surface },
   sourceNotice: { color: '#765321', fontSize: 11, lineHeight: 16, padding: 9, marginBottom: 6, backgroundColor: '#F5EBD8', borderRadius: 6 },
   field: { flex: 1, marginBottom: 9 },
   fieldLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 0.7, marginBottom: 4 },

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AlertDialogHost } from '../components/AlertDialogHost';
 import { AppHeader } from '../components/AppHeader';
 import { ShareFeedbackHost } from '../components/ShareFeedbackHost';
+import { WebTooltipHost } from '../components/WebTooltipHost';
 import { AuthProvider } from '../contexts/AuthContext';
 import { LiveSessionProvider } from '../contexts/LiveSessionContext';
 import { SongsProvider } from '../contexts/SongsContext';
@@ -24,13 +25,12 @@ export default function RootLayout() {
                 <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
                   <Stack.Screen name="(tabs)" />
                   <Stack.Screen name="song/[id]" />
-                  <Stack.Screen name="singers/[id]" />
                   <Stack.Screen name="presentation/[id]" />
-                  <Stack.Screen name="centers" />
                   <Stack.Screen name="saved" />
                 </Stack>
                 <ShareFeedbackHost />
                 <AlertDialogHost />
+                <WebTooltipHost />
               </View>
             </SongsProvider>
           </LiveSessionProvider>

@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -18,8 +17,9 @@ import { useLiveSession } from '../contexts/LiveSessionContext';
 import { useTranslation, type TranslateFn } from '../i18n';
 import { confirmAction, showAlert } from '../lib/alerts';
 import { appCache, CACHE_KEYS, getActiveCacheScope } from '../lib/cache';
-import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump } from './AlphabetIndex';
+import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump } from '@saicommons/drawer';
 import { AddFab } from './AddFab';
+import { SearchBar } from './SearchBar';
 import { formatCount } from '../lib/count';
 import { formatReferencePitch } from '../lib/pitch';
 import { countAccessiblePitchesBySong } from '../lib/pitchFilters';
@@ -42,6 +42,7 @@ import {
   type Singer,
   type SingerSongPitch,
 } from '../lib/singers';
+import { tabScreenStyles } from '../lib/tabScreenStyles';
 import { colors } from '../lib/theme';
 import { keepProgressVisible } from '../lib/progress';
 import { createSong, deleteSong, fetchSong, updateSong, type Song, type SongInput } from '../lib/songs';
@@ -56,10 +57,6 @@ const EMPTY_SONG_IDS = new Set<string>();
 
 function getSongName(song: Song) {
   return song.name;
-}
-
-function formatLabel(value: string) {
-  return formatTagLabel(value);
 }
 
 const ROW_HEIGHT = 70;
@@ -107,7 +104,7 @@ const SongRow = memo(function SongRow({
   const [isLivePending, setIsLivePending] = useState(false);
   const subtitle = [item.deity, item.language, item.raga, item.tempo]
     .filter(Boolean)
-    .map((value) => formatLabel(value as string))
+    .map((value) => formatTagLabel(value as string))
     .join(' · ');
 
   async function toggleLive() {
@@ -188,7 +185,7 @@ const SongRow = memo(function SongRow({
         style={styles.saveButton}
       >
         <Play color={colors.forest} fill={colors.forest} size={18} strokeWidth={1.8} />
-        <Text style={styles.actionHint}>{t('common.present')}</Text>
+        <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -204,7 +201,7 @@ const SongRow = memo(function SongRow({
           : isInLiveSession
           ? <Check color={colors.white} size={18} strokeWidth={2.2} />
           : <ArrowRight color={colors.forest} size={19} strokeWidth={1.9} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>
+        <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>
           {isInLiveSession ? t('common.live') : t('songs.addToLive')}
         </Text>
       </Pressable>
@@ -217,7 +214,7 @@ const SongRow = memo(function SongRow({
           style={styles.manageButton}
         >
           <Pencil color={colors.forest} size={16} />
-          <Text style={styles.actionHint}>{t('common.edit')}</Text>
+          <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text>
         </Pressable>
       ) : null}
       {canDeleteSong ? (
@@ -231,7 +228,7 @@ const SongRow = memo(function SongRow({
           style={styles.manageButton}
         >
           {isDeleting ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-          <Text style={styles.deleteHint}>{t('common.delete')}</Text>
+          <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -458,9 +455,9 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
     <View style={styles.library}>
       {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
       <View>
-        <View style={styles.masthead}>
-          <Text style={styles.heading}>{savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}</Text>
-          <Text style={styles.intro}>
+        <View style={tabScreenStyles.header}>
+          <Text style={tabScreenStyles.heading}>{savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}</Text>
+          <Text style={tabScreenStyles.intro}>
             {savedOnly
               ? t(savedSongs.length === 1 ? 'songs.favoritesIntroOne' : 'songs.favoritesIntroMany', {
                 count: formatCount(visibleSongs.length, savedSongs.length),
@@ -470,18 +467,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
                 : t('songs.introEmpty')}
           </Text>
       </View>
-        <View style={styles.searchWrap}>
-          <Search color={colors.muted} size={19} strokeWidth={1.8} />
-          <TextInput
-            accessibilityLabel={t('search.bhajansLabel')}
-            placeholder={t('search.bhajansPlaceholder')}
-            placeholderTextColor={colors.muted}
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            style={styles.searchInput}
-          />
-        </View>
+        <SearchBar label={t('search.bhajansPlaceholder')} value={query} onChangeText={setQuery} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {availableCategories.length > 0 || hasGoldenVoice ? (
             <Pressable
@@ -572,7 +558,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
           }
           showsVerticalScrollIndicator={false}
         />
-        {showIndex ? <AlphabetIndex available={availableLetters} onSelect={scrollToLetter} /> : null}
+        {showIndex ? <AlphabetIndex available={availableLetters} onSelect={scrollToLetter} accessibilityLabel={t('app.alphabetIndex')} /> : null}
       </View>
       {canManageSongs && isEditorVisible ? (
         <SongEditorModal
@@ -608,11 +594,6 @@ const styles = StyleSheet.create({
   listArea: { flex: 1 },
   songList: { flex: 1 },
   listContent: { backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 18 },
-  masthead: { backgroundColor: colors.forest, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 23 },
-  heading: { color: '#E6C08B', fontSize: 25, lineHeight: 30, fontWeight: '700', textAlign: 'center', marginTop: -8 },
-  intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
-  searchWrap: { minHeight: 44, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 7, marginHorizontal: 16, marginTop: -10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
-  searchInput: { flex: 1, minHeight: 42, color: colors.ink, fontSize: 13, marginLeft: 8, paddingVertical: 0 },
   filterRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6, alignItems: 'center' },
   filterChip: { minHeight: 34, borderRadius: 16, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center', backgroundColor: colors.surface },
   filterChipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -643,9 +624,7 @@ const styles = StyleSheet.create({
   liveButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
   liveButtonSelected: { backgroundColor: colors.forest },
   manageButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  actionHint: { color: colors.muted, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   selectedActionHint: { color: colors.white },
-  deleteHint: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   rowGap: { height: 1, backgroundColor: colors.line },
   emptyState: { alignItems: 'center', paddingHorizontal: 30, paddingTop: 40, paddingBottom: 56 },
   emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 14 },

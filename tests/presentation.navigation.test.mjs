@@ -7,7 +7,6 @@ import {
   nextSlideIndex,
   previousSlideIndex,
   resolveSwipeDirection,
-  resolveMeaningZoom,
   resolveWebPresentationKeyAction,
   resolveZoomedSlideBoxes,
   shouldCaptureHorizontalSwipe,
@@ -103,7 +102,7 @@ describe('presentation keyboard and swipe navigation', () => {
     assert.equal(adjustLyricsZoom(0.5, -0.1), 0.5);
   });
 
-  it('keeps lyrics top-anchored and translation bottom-anchored while expanding boxes inversely', () => {
+  it('keeps lyrics top-anchored and translation bottom-anchored with independent zooms', () => {
     const base = {
       slideHeight: 1080,
       titleY: 54,
@@ -114,17 +113,12 @@ describe('presentation keyboard and swipe navigation', () => {
       meaningFontSize: 24,
     };
 
-    const neutral = resolveZoomedSlideBoxes({ ...base, zoom: 1, hasMeaning: true });
-    assert.equal(resolveMeaningZoom(1), 1);
+    const neutral = resolveZoomedSlideBoxes({ ...base, lyricsZoom: 1, meaningZoom: 1, hasMeaning: true });
     assert.equal(neutral.lyrics.y, 216);
     assert.equal(neutral.lyrics.height, 500);
     assert.equal(neutral.meaning.y + neutral.meaning.height, 972);
 
-    const zoomedIn = resolveZoomedSlideBoxes({ ...base, zoom: 1.4, hasMeaning: true });
-    assert.equal(resolveMeaningZoom(1.4), 0.6);
-    assert.equal(resolveMeaningZoom(1.5), 0.5);
-    assert.equal(resolveMeaningZoom(0.7), 1.3);
-    assert.equal(resolveMeaningZoom(0.5), 1.5);
+    const zoomedIn = resolveZoomedSlideBoxes({ ...base, lyricsZoom: 1.4, meaningZoom: 0.6, hasMeaning: true });
     assert.equal(zoomedIn.lyrics.y, 216);
     assert.ok(zoomedIn.lyrics.height > 500);
     assert.ok(zoomedIn.meaning.y > 810);
@@ -132,7 +126,7 @@ describe('presentation keyboard and swipe navigation', () => {
     assert.equal(zoomedIn.meaning.y + zoomedIn.meaning.height, 972);
     assert.ok(zoomedIn.lyrics.y + zoomedIn.lyrics.height <= zoomedIn.meaning.y - 12);
 
-    const zoomedOutWithMeaning = resolveZoomedSlideBoxes({ ...base, zoom: 0.7, hasMeaning: true });
+    const zoomedOutWithMeaning = resolveZoomedSlideBoxes({ ...base, lyricsZoom: 0.7, meaningZoom: 1.3, hasMeaning: true });
     assert.equal(zoomedOutWithMeaning.lyrics.y, 216);
     assert.ok(zoomedOutWithMeaning.meaning.height > 200);
     assert.equal(zoomedOutWithMeaning.meaning.y + zoomedOutWithMeaning.meaning.height, 972);
@@ -141,7 +135,7 @@ describe('presentation keyboard and swipe navigation', () => {
       zoomedOutWithMeaning.lyrics.y + zoomedOutWithMeaning.lyrics.height <= zoomedOutWithMeaning.meaning.y - 12,
     );
 
-    const zoomedOutNoMeaning = resolveZoomedSlideBoxes({ ...base, zoom: 0.6, hasMeaning: false });
+    const zoomedOutNoMeaning = resolveZoomedSlideBoxes({ ...base, lyricsZoom: 0.6, meaningZoom: 1, hasMeaning: false });
     assert.equal(zoomedOutNoMeaning.lyrics.y, 216);
     assert.ok(zoomedOutNoMeaning.lyrics.height > zoomedOutWithMeaning.lyrics.height);
     assert.ok(zoomedOutNoMeaning.lyrics.y + zoomedOutNoMeaning.lyrics.height <= 972);

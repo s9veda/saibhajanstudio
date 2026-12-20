@@ -8,7 +8,7 @@ export const unstable_settings = {
   },
 };
 
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Download, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
 import { StatusBar } from 'expo-status-bar';
@@ -63,6 +63,7 @@ import {
 } from '../../lib/presentationNavigation';
 import { formatSongSlidePitchDisplay } from '../../lib/pitch';
 import { resolveTemplateForOffline } from '../../lib/offlinePresentations';
+import { exportPresentationToPptx } from '../../lib/pptxIo';
 import { fetchSong, getCachedSongSync, type Song } from '../../lib/songs';
 import {
   computeSlideCanvasScale,
@@ -205,6 +206,7 @@ export default function SessionPresentationScreen() {
   }, []);
   const [isChromeHidden, setIsChromeHidden] = useState(false);
   const [isWebFullscreen, setIsWebFullscreen] = useState(false);
+  const [isExportingPptx, setIsExportingPptx] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const { width: windowWidth } = useWindowDimensions();
   const isWide = windowWidth >= 720;
@@ -340,7 +342,7 @@ export default function SessionPresentationScreen() {
   );
   // Memoized RenderHtml props to prevent TRenderEngineProvider warnings
   const renderHtmlDefaultTextProps = useMemo(() => ({ selectable: false }), []);
-  const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as const, []);
+  const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as Array<'fontSize'>, []);
   const lyricsBaseStyle = useMemo(
     () => ({ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * SLIDE_LYRICS_LINE_HEIGHT_RATIO }),
     [scaledLyricsTextStyle],
@@ -938,6 +940,30 @@ export default function SessionPresentationScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('presentations.exportPptxNamed', { name: activeSession.name })}
+              disabled={isExportingPptx}
+              onPress={() => {
+                if (isExportingPptx) return;
+                setIsExportingPptx(true);
+                void exportPresentationToPptx(activeSession, {
+                  template: selectedTemplate,
+                  labels: {
+                    currentPrefix: t('presentations.currentPrefix'),
+                    nextPrefix: t('presentations.nextPrefix'),
+                    gentsLabel: t('common.gents'),
+                    ladiesLabel: t('common.ladies'),
+                    dialogTitle: t('presentations.exportPptxNamed', { name: activeSession.name }),
+                  },
+                }).finally(() => setIsExportingPptx(false));
+              }}
+              style={styles.headerIconButton}
+            >
+              {isExportingPptx
+                ? <ActivityIndicator color={colors.ink} size="small" />
+                : <Download color={colors.ink} size={17} strokeWidth={1.8} />}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel={t('presentations.hideChrome')}
               onPress={() => setIsChromeHidden(true)}
               style={styles.headerIconButton}
@@ -965,7 +991,7 @@ export default function SessionPresentationScreen() {
           width: event.nativeEvent.layout.width,
           height: event.nativeEvent.layout.height,
         })}
-        onMouseMove={Platform.OS === 'web' && hasMeaning ? showDividerTemporarily : undefined}
+        {...(Platform.OS === 'web' && hasMeaning ? ({ onMouseMove: showDividerTemporarily } as object) : {})}
         onTouchStart={showSlideNavTemporarily}
       >
         {deckSlide && canvasScale > 0 ? (
@@ -1043,8 +1069,7 @@ export default function SessionPresentationScreen() {
                 {hasMeaning && (
                   <View
                     {...dividerResponder.panHandlers}
-                    onMouseDown={Platform.OS === 'web' ? handleDividerMouseDown : undefined}
-                    onMouseEnter={Platform.OS === 'web' ? showDividerTemporarily : undefined}
+                    {...(Platform.OS === 'web' ? ({ onMouseDown: handleDividerMouseDown, onMouseEnter: showDividerTemporarily } as object) : {})}
                     style={[
                       styles.dividerContainer,
                       {
@@ -1399,8 +1424,7 @@ const styles = StyleSheet.create({
     height: dividerHitHeight,
     justifyContent: 'center',
     alignItems: 'center',
-    touchAction: Platform.OS === 'web' ? 'none' : undefined,
-    userSelect: Platform.OS === 'web' ? 'none' : undefined,
+    ...(Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : {}),
   },
   dividerHandle: {
     height: 6,
@@ -1408,12 +1432,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.5)',
     borderRadius: 3,
-    cursor: Platform.OS === 'web' ? 'ns-resize' : undefined,
+    ...(Platform.OS === 'web' ? ({ cursor: 'ns-resize' } as object) : {}),
   },
   dividerHandleActive: {
     backgroundColor: '#E6C08B',
     height: 7,
-    cursor: Platform.OS === 'web' ? 'ns-resize' : undefined,
+    ...(Platform.OS === 'web' ? ({ cursor: 'ns-resize' } as object) : {}),
   },
   loadingScreen: { flex: 1, backgroundColor: colors.forestDeep, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { color: '#D0DDD3', fontSize: 13, marginTop: 12 },

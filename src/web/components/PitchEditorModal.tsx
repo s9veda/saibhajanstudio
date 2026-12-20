@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Search, X } from 'lucide-react-native';
+import { Check, ChevronDown, Search } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BottomSheetModal } from './BottomSheetModal';
 import { useTranslation } from '../i18n';
 import { PITCH_OPTIONS, pitchOptionLabel } from '../lib/pitch';
 import type { Singer, SingerSongPitch, SingerUser } from '../lib/singers';
@@ -93,25 +91,14 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
           : t('pitches.addPitch');
 
   return (
-    <Modal
-      animationType="slide"
-      onRequestClose={() => pickerMode ? setPickerMode(null) : onClose()}
-      presentationStyle="overFullScreen"
-      transparent
+    <BottomSheetModal
       visible={visible}
+      title={pickerTitle}
+      onClose={() => pickerMode ? setPickerMode(null) : onClose()}
+      onBackdropPress={onClose}
+      closeLabel={pickerMode ? t('pitches.backToForm') : t('common.close')}
+      backdropLabel={t('pitches.closeEditor')}
     >
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('pitches.closeEditor')} onPress={onClose} style={styles.scrim} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoiding}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>{pickerTitle}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={pickerMode ? t('pitches.backToForm') : t('common.close')} onPress={() => pickerMode ? setPickerMode(null) : onClose()} style={styles.closeButton}>
-              <X color={colors.ink} size={19} />
-            </Pressable>
-          </View>
 
           {pickerMode ? (
             <>
@@ -231,21 +218,11 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
               </Pressable>
             </ScrollView>
           )}
-        </View>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(16, 29, 23, 0.48)' },
-  keyboardAvoiding: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill },
-  sheet: { maxHeight: '88%', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 24, backgroundColor: colors.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 21 },
-  closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.surface },
   searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.surface },
   searchInput: { flex: 1, minHeight: 44, color: colors.ink, fontSize: 14 },
   optionsList: { paddingBottom: 12 },

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { sanitizeSlideHtml } from '../src/web/lib/presentationHtml.ts';
+import { nativeHtml, sanitizeSlideHtml } from '../src/web/lib/presentationHtml.ts';
+import {
+  applyColorToSelection,
+  clearFormattingInSelection,
+  normalizeSelectionHex,
+  toggleInlineTagOnSelection,
+} from '../src/web/lib/richTextSelection.ts';
+import { cssColorToHex6, normalizeWysiwygHtml } from '../src/web/lib/wysiwygHtml.ts';
 import {
   canUserEditSession,
   filterSessionsForUser,
@@ -31,6 +38,7 @@ import {
   applyElementAlignment,
   applyGroupAlignment,
   applySameDimension,
+  centerElementsInSlide,
   buildImportedSongOverlays,
   cloneClipboardItems,
   computeResizedBounds,
@@ -1076,5 +1084,134 @@ describe('presentation template layout and draft helpers', () => {
     assert.equal('locked' in unlocked.text[0], false);
     assert.equal('locked' in unlocked.images[0], false);
     assert.equal('locked' in unlocked.songTitleStyle, false);
+  });
+
+  it('centers single elements, song styles, and multi-select groups in the slide while skipping locked elements', () => {
+    const baseSlide = {
+      background: { type: 'color', value: '#152D33', opacity: 1 },
+      text: [
+        { id: 't1', content: 'One', x: '100px', y: '80px', width: '300px', height: '100px', zIndex: 5 },
+        { id: 't2', content: 'Two', x: '500px', y: '260px', width: '200px', height: '120px', zIndex: 6 },
+      ],
+      images: [
+        { id: 'i1', url: 'https://example.com/a.png', x: '40px', y: '50px', width: '400px', height: '200px', zIndex: 4, locked: true },
+      ],
+      songTitleStyle: { x: '60px', y: '40px', width: '1000px', height: '80px' },
+    };
+
+    const t1 = { kind: 'text', id: 't1' };
+    const t2 = { kind: 'text', id: 't2' };
+    const i1 = { kind: 'image', id: 'i1' };
+    const titleRef = { kind: 'songStyle', key: 'songTitleStyle' };
+
+    // Single overlay in 16:9 (1920x1080)
+    const hSingle = centerElementsInSlide(baseSlide, [t1], 'horizontal', '16:9');
+    assert.equal(hSingle.text?.[0].x, '810px'); // (1920 - 300) / 2
+    assert.equal(hSingle.text?.[0].y, '80px');
+    const vSingle = centerElementsInSlide(hSingle, [t1], 'vertical', '16:9');
+    assert.equal(vSingle.text?.[0].x, '810px');
+    assert.equal(vSingle.text?.[0].y, '490px'); // (1080 - 100) / 2
+
+    // Single song-style element in 4:3 (1600x1200) — updated song style coords are numeric
+    const hSong = centerElementsInSlide(baseSlide, [titleRef], 'horizontal', '4:3');
+    assert.equal(hSong.songTitleStyle?.x, 300); // (1600 - 1000) / 2
+    assert.equal(hSong.songTitleStyle?.y, '40px');
+    const vSong = centerElementsInSlide(hSong, [titleRef], 'vertical', '4:3');
+    assert.equal(vSong.songTitleStyle?.x, 300);
+    assert.equal(vSong.songTitleStyle?.y, 560); // (1200 - 80) / 2
+
+    // Multi-select group centers combined bounding box while preserving relative offsets
+    // Group X bounds: [100, 700] (width 600) -> targetMinX = (1920 - 600)/2 = 660 (dx = +560)
+    const hGroup = centerElementsInSlide(baseSlide, [t1, t2], 'horizontal', '16:9');
+    assert.equal(hGroup.text?.[0].x, '660px');
+    assert.equal(hGroup.text?.[1].x, '1060px');
+    assert.equal(hGroup.text?.[0].y, '80px');
+    assert.equal(hGroup.text?.[1].y, '260px');
+
+    // Group Y bounds: [80, 380] (height 300) -> targetMinY = (1080 - 300)/2 = 390 (dy = +310)
+    const vGroup = centerElementsInSlide(hGroup, [t1, t2], 'vertical', '16:9');
+    assert.equal(vGroup.text?.[0].y, '390px');
+    assert.equal(vGroup.text?.[1].y, '570px');
+
+    // Locked element is untouched when selected alone or alongside unlocked elements
+    assert.equal(centerElementsInSlide(baseSlide, [i1], 'horizontal', '16:9'), baseSlide);
+    const mixedGroup = centerElementsInSlide(baseSlide, [i1, t1], 'horizontal', '16:9');
+    assert.equal(mixedGroup.images?.[0].x, '40px');
+    assert.equal(mixedGroup.text?.[0].x, '810px');
+  });
+
+  it('applies, replaces, toggles, and clears inline rich-text formatting on selected ranges', () => {
+    assert.equal(normalizeSelectionHex('#f7a'), 'FF77AA');
+    assert.equal(normalizeSelectionHex('fb7832'), 'FB7832');
+    assert.equal(normalizeSelectionHex('not-a-color'), null);
+
+    // Collapsed/empty selection is a no-op
+    const untouched = applyColorToSelection('Om Sai Ram', { start: 3, end: 3 }, '#FB7832');
+    assert.equal(untouched.content, 'Om Sai Ram');
+
+    // Color a substring ("Sai") and verify inner selection stays on "Sai"
+    const colored = applyColorToSelection('Om Sai Ram', { start: 3, end: 6 }, '#fb7832');
+    assert.equal(colored.content, 'Om <c:FB7832>Sai</c> Ram');
+    assert.deepEqual(colored.selection, { start: 13, end: 16 });
+    assert.equal(
+      colored.content.slice(colored.selection.start, colored.selection.end),
+      'Sai',
+    );
+
+    // Re-coloring the same selection replaces the enclosing tag instead of nesting
+    const recolored = applyColorToSelection(colored.content, colored.selection, '#E6C08B');
+    assert.equal(recolored.content, 'Om <c:E6C08B>Sai</c> Ram');
+    assert.deepEqual(recolored.selection, { start: 13, end: 16 });
+
+    // Formatted markup converts cleanly to HTML spans for rendering
+    assert.equal(nativeHtml(recolored.content), 'Om <span style="color: #E6C08B">Sai</span> Ram');
+    assert.equal(sanitizeSlideHtml(nativeHtml(recolored.content)), 'Om <span style="color: #E6C08B">Sai</span> Ram');
+
+    // Toggle bold and italic on/off cleanly
+    const bolded = toggleInlineTagOnSelection(recolored.content, recolored.selection, 'b');
+    assert.equal(bolded.content, 'Om <c:E6C08B><b>Sai</b></c> Ram');
+    const unbolded = toggleInlineTagOnSelection(bolded.content, bolded.selection, 'b');
+    assert.equal(unbolded.content, 'Om <c:E6C08B>Sai</c> Ram');
+
+    const italicized = toggleInlineTagOnSelection(unbolded.content, unbolded.selection, 'i');
+    assert.equal(italicized.content, 'Om <c:E6C08B><i>Sai</i></c> Ram');
+
+    // Clear formatting strips tags both inside and immediately enclosing selection
+    const cleared = clearFormattingInSelection(italicized.content, italicized.selection);
+    assert.equal(cleared.content, 'Om Sai Ram');
+    assert.deepEqual(cleared.selection, { start: 3, end: 6 });
+
+    const clearedSpan = clearFormattingInSelection(
+      'Om <span style="color: #FB7832"><b>Sai</b></span> Ram',
+      { start: 3, end: 49 },
+    );
+    assert.equal(clearedSpan.content, 'Om Sai Ram');
+  });
+
+  it('normalizes contentEditable WYSIWYG HTML and CSS colors into canonical slide markup', () => {
+    assert.equal(cssColorToHex6('#abc'), 'AABBCC');
+    assert.equal(cssColorToHex6('#fb7832'), 'FB7832');
+    assert.equal(cssColorToHex6('rgb(251, 120, 50)'), 'FB7832');
+    assert.equal(cssColorToHex6('rgba(230, 192, 139, 1)'), 'E6C08B');
+    assert.equal(cssColorToHex6('rgba(0, 0, 0, 0)'), null);
+    assert.equal(cssColorToHex6('transparent'), null);
+
+    // Converts browser font/span colors, strong/em, underline, div blocks, nbsp, and strips scripts
+    const raw =
+      '<div>Om <font color="#fb7832"><strong>Sai</strong></font></div>' +
+      '<div><span style="color: rgb(230, 192, 139)"><em><u>Ram</u></em></span>&nbsp;!</div>' +
+      '<script>alert(1)</script>' +
+      '<div><br></div>';
+    const normalized = normalizeWysiwygHtml(raw);
+    assert.equal(
+      normalized,
+      'Om <c:FB7832><b>Sai</b></c>\n<c:E6C08B><i><u>Ram</u></i></c> !',
+    );
+
+    // Round-trips cleanly through nativeHtml for rendering
+    assert.equal(
+      nativeHtml(normalized),
+      'Om <span style="color: #FB7832"><b>Sai</b></span><br /><span style="color: #E6C08B"><i><u>Ram</u></i></span> !',
+    );
   });
 });

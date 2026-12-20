@@ -13,5 +13,3 @@ export const colors = {
   white: '#FFFFFF',
   error: '#A64237',
 };
-
-export const coverColors = ['#DDE8DA', '#F0E1CC', '#E8D9D2', '#D9E4E8', '#E7E2C8'];

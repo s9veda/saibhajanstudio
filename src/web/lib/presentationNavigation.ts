@@ -44,11 +44,6 @@ export function adjustLyricsZoom(current: number, delta: number): number {
   return Math.min(1.5, Math.max(0.5, next));
 }
 
-export function resolveMeaningZoom(lyricsZoom: number): number {
-  const inverse = Math.round((2 - lyricsZoom) * 10) / 10;
-  return Math.min(1.5, Math.max(0.5, inverse));
-}
-
 export interface ZoomableSlideBox {
   x: number;
   y: number;

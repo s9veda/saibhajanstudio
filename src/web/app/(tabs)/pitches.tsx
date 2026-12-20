@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ArrowRight, AudioLines, Check, Pencil, Play, Search, Trash2, X } from 'lucide-react-native';
-import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '../../components/AlphabetIndex';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ArrowRight, AudioLines, Check, Pencil, Play, Trash2, X } from 'lucide-react-native';
+import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
+import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
 import { formatReferencePitch } from '../../lib/pitch';
@@ -31,6 +32,7 @@ import { AddFab } from '../../components/AddFab';
 import { CenterBadge } from '../../components/CenterBadge';
 import { formatCount } from '../../lib/count';
 import { PitchEditorModal } from '../../components/PitchEditorModal';
+import { SearchBar } from '../../components/SearchBar';
 
 const EMPTY_CENTER_IDS: number[] = [];
 const EMPTY_CENTERS: AccountCenter[] = [];
@@ -194,7 +196,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         style={styles.liveButton}
       >
         <Play color={colors.forest} fill={colors.forest} size={17} />
-        <Text style={styles.actionHint}>{t('common.present')}</Text>
+        <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -209,7 +211,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         {isLivePending
           ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
           : isInLiveSession ? <Check color={colors.white} size={17} /> : <ArrowRight color={colors.forest} size={18} />}
-        <Text style={[styles.actionHint, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
+        <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
       </Pressable>
       {showManagementActions ? (
         <View style={styles.pitchManagementActions}>
@@ -221,7 +223,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
           >
             <Pencil color={colors.forest} size={16} />
-            <Text style={styles.actionHint}>{t('common.edit')}</Text>
+            <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -231,7 +233,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
           >
             {isMutating ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-            <Text style={styles.deleteHint}>{t('common.delete')}</Text>
+            <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -513,7 +515,7 @@ export default function PitchesScreen() {
             style={({ pressed }) => [styles.groupPresentButton, pressed && styles.rowPressed]}
           >
             <Play color={colors.forest} fill={colors.forest} size={17} />
-            <Text style={styles.actionHint}>{t('common.present')}</Text>
+            <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -582,9 +584,9 @@ export default function PitchesScreen() {
     <View style={styles.screen}>
       {pitchScope === 'mine' || canManageAllPitches ? <AddFab label={t('pitches.addPitch')} onPress={openAddPitch} /> : null}
       <View>
-        <View style={styles.header}>
-          <Text style={styles.heading}>{t('pitches.heading')}</Text>
-          <Text style={styles.intro}>
+        <View style={tabScreenStyles.header}>
+          <Text style={tabScreenStyles.heading}>{t('pitches.heading')}</Text>
+          <Text style={tabScreenStyles.intro}>
             {pitchScope === 'mine'
               ? user?.name
                 ? t('pitches.introMineForUser', { count: pitchCountText, name: user.name })
@@ -594,18 +596,7 @@ export default function PitchesScreen() {
                 : t('pitches.introAuthorizedCenters', { count: pitchCountText })}
           </Text>
         </View>
-        <View style={styles.searchWrap}>
-          <Search color={colors.muted} size={18} strokeWidth={1.8} />
-          <TextInput
-            accessibilityLabel={t('search.pitchesLabel')}
-            onChangeText={setQuery}
-            placeholder={t('search.pitchesPlaceholder')}
-            placeholderTextColor={colors.muted}
-            returnKeyType="search"
-            style={styles.searchInput}
-            value={query}
-          />
-        </View>
+        <SearchBar label={t('search.pitchesPlaceholder')} value={query} onChangeText={setQuery} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           <Text style={styles.groupLabel}>{t('pitches.filterGroupLabel')}</Text>
           <SegmentedToggle
@@ -678,7 +669,7 @@ export default function PitchesScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadPitches()} tintColor={colors.forest} />}
         showsVerticalScrollIndicator={false}
       />
-      {showIndex ? <AlphabetIndex available={availableLetters} onSelect={scrollToLetter} /> : null}
+      {showIndex ? <AlphabetIndex available={availableLetters} onSelect={scrollToLetter} accessibilityLabel={t('app.alphabetIndex')} /> : null}
       </View>
       {user && isPitchFormVisible ? (
         <PitchEditorModal
@@ -708,11 +699,6 @@ const styles = StyleSheet.create({
   pitchList: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingLabel: { color: colors.muted, fontSize: 13, marginTop: 12 },
-  header: { backgroundColor: colors.forest, paddingHorizontal: 20, paddingTop: 2, paddingBottom: 23 },
-  heading: { color: '#E6C08B', fontSize: 25, lineHeight: 30, fontWeight: '700', textAlign: 'center', marginTop: -8 },
-  intro: { color: '#C3D2C8', fontSize: 12, lineHeight: 16, marginTop: 3, textAlign: 'center' },
-  searchWrap: { minHeight: 44, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 7, marginHorizontal: 16, marginTop: -10, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center' },
-  searchInput: { flex: 1, minHeight: 42, color: colors.ink, fontSize: 13, marginLeft: 8, paddingVertical: 0 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
   segment: { flexDirection: 'row', backgroundColor: colors.sage, borderRadius: 16, padding: 2 },
   segmentOption: { minHeight: 27, paddingHorizontal: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -745,9 +731,7 @@ const styles = StyleSheet.create({
   liveButtonSelected: { backgroundColor: colors.forest },
   pitchManagementActions: { flexDirection: 'row', alignItems: 'center' },
   managementButton: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  actionHint: { color: colors.muted, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   selectedActionHint: { color: colors.white },
-  deleteHint: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   disabledAction: { opacity: 0.35 },
   rowPressed: { opacity: 0.72 },
   pitchCopy: { flex: 1, paddingVertical: 8 },

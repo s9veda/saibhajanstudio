@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   Image,
   PanResponder,
@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ImageStyle,
   type ViewStyle,
@@ -25,6 +24,8 @@ import {
   nativeHtml,
 } from '../lib/presentationHtml';
 import { SlideHtmlText } from './SlideHtmlText';
+import { InlineWysiwygText } from './templateEditor/InlineWysiwygText';
+import type { WysiwygEditorHandle, WysiwygSelectionState } from '../lib/wysiwygHtml';
 import {
   getSlideDimensions,
   rgbaFromHex,
@@ -61,6 +62,8 @@ interface InteractiveTemplateCanvasProps {
   onStartInlineEdit?: (id: string) => void;
   onChangeInlineText?: (id: string, value: string) => void;
   onEndInlineEdit?: () => void;
+  wysiwygHandleRef?: MutableRefObject<WysiwygEditorHandle | null>;
+  onWysiwygSelectionChange?: (state: WysiwygSelectionState) => void;
   onElementContextMenu?: (ref: CanvasElementRef, canvasX: number, canvasY: number) => void;
   maxWidth?: number;
   maxHeight?: number;
@@ -478,6 +481,8 @@ export const InteractiveTemplateCanvas = memo(function InteractiveTemplateCanvas
   onStartInlineEdit,
   onChangeInlineText,
   onEndInlineEdit,
+  wysiwygHandleRef,
+  onWysiwygSelectionChange,
   onElementContextMenu,
   maxWidth = 720,
   maxHeight = 320,
@@ -803,34 +808,22 @@ export const InteractiveTemplateCanvas = memo(function InteractiveTemplateCanvas
                 }
               >
                 {isInlineEditing ? (
-                  <TextInput
-                    value={layer.element.content}
-                    onChangeText={(value) => onChangeInlineText?.(layer.element.id, value)}
-                    onBlur={() => onEndInlineEdit?.()}
-                    onKeyPress={(event) => {
-                      if ((event.nativeEvent as { key?: string }).key === 'Escape') {
-                        onEndInlineEdit?.();
-                      }
-                    }}
-                    multiline
-                    autoFocus
-                    textAlignVertical={
-                      layer.element.verticalAlign === 'middle'
-                        ? 'center'
-                        : layer.element.verticalAlign === 'bottom'
-                          ? 'bottom'
-                          : 'top'
-                    }
-                    style={[
-                      styles.inlineTextInput,
-                      {
-                        color: textStyle.color,
-                        fontSize: Math.max(10, textStyle.fontSize),
-                        fontWeight: textStyle.fontWeight,
-                        fontStyle: textStyle.fontStyle,
-                        textAlign: textStyle.textAlign,
-                      },
-                    ]}
+                  <InlineWysiwygText
+                    overlayId={layer.element.id}
+                    content={layer.element.content}
+                    color={textStyle.color}
+                    fontSize={textStyle.fontSize}
+                    fontWeight={textStyle.fontWeight}
+                    fontStyle={textStyle.fontStyle}
+                    textAlign={textStyle.textAlign}
+                    verticalAlign={layer.element.verticalAlign}
+                    fontFamily={textStyle.fontFamily}
+                    lineHeight={Math.max(8, textStyle.fontSize * SLIDE_OVERLAY_TEXT_LINE_HEIGHT_RATIO)}
+                    opacity={layer.element.opacity ?? 1}
+                    editorHandleRef={wysiwygHandleRef}
+                    onChangeContent={(value) => onChangeInlineText?.(layer.element.id, value)}
+                    onEndEdit={() => onEndInlineEdit?.()}
+                    onSelectionStateChange={onWysiwygSelectionChange}
                   />
                 ) : layer.element.content?.trim() ? (
                   <View

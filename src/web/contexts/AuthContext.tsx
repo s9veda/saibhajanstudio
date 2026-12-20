@@ -7,8 +7,8 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { loadToken, readSsoPresenceMarker, setToken, subscribeSsoSync } from '@saicommons/drawer';
-import { SaiCommonsApiError, saicommonsApi, setSaiCommonsToken } from '../lib/saicommons';
+import { ApiError, getSession, loadToken, logout, readSsoPresenceMarker, setToken, subscribeSsoSync } from '@saicommons/drawer';
+import '../lib/saicommons';
 import { clearUserCacheScope, setActiveCacheScope } from '../lib/cache';
 import { toSingerUser, type SingerUser } from '../lib/singers';
 
@@ -48,21 +48,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const restoreCurrentSession = useCallback(async (options?: { skipAuth?: boolean }): Promise<SingerUser | null> => {
     const token = options?.skipAuth ? null : await loadToken();
-    setSaiCommonsToken(token);
     const marker = await readSsoPresenceMarker();
     if (!token && !marker) {
       ssoMarkerRef.current = null;
       return null;
     }
     try {
-      const { user: sessionUser } = await saicommonsApi.session({ skipAuth: options?.skipAuth || !token });
+      const { user: sessionUser } = await getSession({ skipAuth: options?.skipAuth || !token });
       ssoMarkerRef.current = await readSsoPresenceMarker();
       const mappedUser = toSingerUser(sessionUser);
       setActiveCacheScope(mappedUser.id);
       return mappedUser;
     } catch (error) {
-      if (error instanceof SaiCommonsApiError && error.status === 401) {
-        setSaiCommonsToken(null);
+      if (error instanceof ApiError && error.status === 401) {
         await setToken(null);
         ssoMarkerRef.current = null;
         return null;
@@ -103,7 +101,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
           if (ssoMarkerRef.current !== null) {
             const previousScope = userRef.current?.id;
             ssoMarkerRef.current = null;
-            setSaiCommonsToken(null);
             await setToken(null);
             await clearUserCacheScope(previousScope);
             setActiveCacheScope(null);
@@ -127,12 +124,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     const previousScope = userRef.current?.id;
     try {
-      await saicommonsApi.logout();
+      await logout();
     } catch {
-      // Clear local session even if the logout request fails.
+      await setToken(null);
     }
-    await setToken(null);
-    setSaiCommonsToken(null);
     ssoMarkerRef.current = null;
     await clearUserCacheScope(previousScope);
     setActiveCacheScope(null);

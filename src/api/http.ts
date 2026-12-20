@@ -8,12 +8,43 @@ export function json(status: number, data: unknown, headers?: Record<string, str
   });
 }
 
-export function createJsonResponse(data: unknown, status: number = 200, headers?: Record<string, string>): Response {
-  return json(status, data, headers);
+export function convertSnakeToCamel<T = any>(obj: T): T {
+  if (Array.isArray(obj)) {
+    return obj.map(convertSnakeToCamel) as T;
+  }
+  if (obj === null || typeof obj !== 'object') {
+    return obj;
+  }
+  const camelCased: Record<string, unknown> = {};
+  for (const key in obj as Record<string, unknown>) {
+    const camelKey = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    camelCased[camelKey] = (obj as Record<string, unknown>)[key];
+  }
+  return camelCased as T;
 }
 
-export function createErrorResponse(error: string, status: number = 400, headers?: Record<string, string>): Response {
-  return json(status, { error }, headers);
+export function normalizeCenterIds(raw: unknown): number[] {
+  let candidates: unknown[] = [];
+  if (Array.isArray(raw)) {
+    candidates = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        candidates = parsed;
+      }
+    } catch {
+      candidates = raw.split(',');
+    }
+  }
+  const unique = new Set<number>();
+  for (const item of candidates) {
+    const parsed = typeof item === 'number' ? item : Number(String(item).trim());
+    if (Number.isInteger(parsed) && parsed > 0) {
+      unique.add(parsed);
+    }
+  }
+  return Array.from(unique);
 }
 
 export function resolveRouteParam(

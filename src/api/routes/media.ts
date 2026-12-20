@@ -197,9 +197,9 @@ export async function uploadMedia(req: Request, env: Env): Promise<Response> {
     return json(503, { error: 'Media storage is not configured.' });
   }
 
-  let formData: FormData;
+  let formData: { get(name: string): unknown };
   try {
-    formData = await req.formData();
+    formData = (await req.formData()) as unknown as { get(name: string): unknown };
   } catch {
     return json(400, { error: 'Expected multipart/form-data upload.' });
   }

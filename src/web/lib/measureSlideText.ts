@@ -93,8 +93,8 @@ export function measureTextOverlayInDom(
       return null;
     }
 
-    const padX = Math.max(12, Math.ceil(textStyle.fontSize * 0.35));
-    const padY = Math.max(6, Math.ceil(textStyle.fontSize * 0.15));
+    const padX = Math.max(20, Math.ceil(tightWidth * 0.06), Math.ceil(textStyle.fontSize * 0.6));
+    const padY = Math.max(10, Math.ceil(textStyle.fontSize * 0.25));
     return {
       width: Math.ceil(tightWidth + padX),
       height: Math.ceil(tightHeight + padY),

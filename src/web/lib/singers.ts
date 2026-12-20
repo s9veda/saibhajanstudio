@@ -1,13 +1,13 @@
-import { getToken, loadToken, setToken } from '@saicommons/drawer';
+import { api as drawerApi, getSession, getToken, loadToken } from '@saicommons/drawer';
 import {
   appCache,
   CACHE_KEYS,
   CACHE_TTLS,
-  clearUserCacheScope,
   fetchConditionalJson,
   getActiveCacheScope,
 } from './cache';
-import { SAICOMMONS_API_KEY, saicommonsApi, setSaiCommonsToken, type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
+import { asRecord, extractHttpErrorMessage } from './httpErrors';
+import { SAICOMMONS_API_KEY, type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
 import { apiBaseUrl } from './songs';
 
 export type SingerRole = 'viewer' | 'editor' | 'admin';
@@ -57,49 +57,6 @@ export interface SingerInput {
   centerIds: number[];
 }
 
-export interface CenterInput {
-  name: string;
-  badgeTextColor: string;
-  editorIds: string[];
-}
-
-interface SessionResponse {
-  authenticated: boolean;
-  user?: SingerUser;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    throw new Error('The service returned an unexpected response.');
-  }
-  return value as Record<string, unknown>;
-}
-
-function normalizeSingerUser(value: unknown, roleOverride?: unknown): SingerUser {
-  const row = asRecord(value);
-  const id = row.id ?? row.ID;
-  const name = row.name ?? row.NAME;
-  const email = row.email ?? row.EMAIL;
-  const role = roleOverride ?? row.role ?? row.ROLE;
-  if (typeof id !== 'string' || typeof name !== 'string' || typeof email !== 'string') {
-    throw new Error('The login service returned an invalid user.');
-  }
-  if (role !== 'viewer' && role !== 'editor' && role !== 'admin') {
-    throw new Error('The login service returned an invalid account role.');
-  }
-  const centerIds = row.centerIds ?? row.center_ids ?? row.CENTER_IDS;
-  const editorFor = row.editorFor ?? row.editor_for ?? row.EDITOR_FOR;
-
-  return {
-    id,
-    name,
-    email,
-    role,
-    centerIds: Array.isArray(centerIds) ? centerIds.filter((centerId): centerId is number => typeof centerId === 'number') : [],
-    editorFor: Array.isArray(editorFor) ? editorFor.filter((centerId): centerId is number => typeof centerId === 'number') : [],
-  };
-}
-
 export function toSingerUser(user: SaiCommonsUser): SingerUser {
   return {
     id: user.id,
@@ -141,13 +98,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const body = typeof payload === 'object' && payload !== null ? payload as Record<string, unknown> : {};
-    const message = typeof body.message === 'string'
-      ? body.message
-      : typeof body.error === 'string'
-        ? body.error
-        : `The service returned ${response.status}.`;
-    throw new Error(message);
+    throw new Error(extractHttpErrorMessage(payload, `The service returned ${response.status}.`));
   }
 
   return payload as T;
@@ -205,64 +156,6 @@ function normalizePitch(value: unknown): SingerSongPitch {
   };
 }
 
-export async function getSingerSession(): Promise<SessionResponse> {
-  const token = getToken() ?? (await loadToken());
-  if (!token) return { authenticated: false };
-  setSaiCommonsToken(token);
-  const { user } = await saicommonsApi.session();
-  return { authenticated: true, user: toSingerUser(user) };
-}
-
-export async function requestSingerLoginCode(email: string): Promise<void> {
-  await request('/auth/request-otp', {
-    method: 'POST',
-    body: JSON.stringify({ email }),
-  });
-}
-
-export async function verifySingerLoginCode(email: string, code: string): Promise<SingerUser> {
-  const value = await request<unknown>('/auth/verify-otp', {
-    method: 'POST',
-    body: JSON.stringify({ email, code }),
-  });
-  const result = asRecord(value);
-  if (!result.user) throw new Error('The login service did not return a user.');
-  return normalizeSingerUser(result.user, result.role);
-}
-
-export async function isReviewLoginAvailable(): Promise<boolean> {
-  const value = await request<unknown>('/auth/review-login/config');
-  return asRecord(value).enabled === true;
-}
-
-export async function verifyReviewLogin(email: string, password: string): Promise<SingerUser> {
-  const value = await request<unknown>('/auth/review-login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  const result = asRecord(value);
-  if (!result.user) throw new Error('The review sign-in service did not return a user.');
-  return normalizeSingerUser(result.user, result.role);
-}
-
-export async function submitFeedback(input: { feedback: string; email?: string; context?: string; category?: 'bug' | 'feature' | 'improvement' | 'question' | 'other' }): Promise<void> {
-  await request('/feedback', {
-    method: 'POST',
-    body: JSON.stringify({
-      feedback: input.context ? `[${input.context}] ${input.feedback}` : input.feedback,
-      category: input.category || 'other',
-      email: input.email || undefined,
-      url: 'app://saibhajanstudio',
-    }),
-  });
-}
-
-export async function logoutSingerSession(): Promise<void> {
-  await clearUserCacheScope();
-  await setToken(null);
-  setSaiCommonsToken(null);
-}
-
 export interface CacheReadOptions {
   forceRefresh?: boolean;
 }
@@ -284,7 +177,7 @@ export async function fetchAccountCenters(options?: CacheReadOptions): Promise<A
   return appCache.fetch<AccountCenter[]>(
     CACHE_KEYS.centersAll(scope),
     async () => {
-      const centers = await saicommonsApi.centers();
+      const centers = await drawerApi.centers();
       return { value: centers.map(toAccountCenter) };
     },
     { ttlMs: CACHE_TTLS.centersMs, forceRefresh: options?.forceRefresh },
@@ -294,34 +187,9 @@ export async function fetchAccountCenters(options?: CacheReadOptions): Promise<A
 export async function fetchEditableCenters(editorFor?: number[], options?: CacheReadOptions): Promise<AccountCenter[]> {
   const [centers, allowedIds] = await Promise.all([
     fetchAccountCenters(options),
-    editorFor ? Promise.resolve(editorFor) : saicommonsApi.session().then((result) => result.user.editor_for),
+    editorFor ? Promise.resolve(editorFor) : getSession().then((result) => result.user.editor_for),
   ]);
   return centers.filter((center) => allowedIds.includes(center.id));
-}
-
-export async function createAccountCenter(input: CenterInput): Promise<AccountCenter> {
-  const center = await saicommonsApi.createCenter({
-    name: input.name,
-    badge_text_color: input.badgeTextColor,
-    editor_ids: input.editorIds,
-  });
-  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
-  return toAccountCenter(center);
-}
-
-export async function updateAccountCenter(centerId: number, input: CenterInput): Promise<AccountCenter> {
-  const center = await saicommonsApi.updateCenter(centerId, {
-    name: input.name,
-    badge_text_color: input.badgeTextColor,
-    editor_ids: input.editorIds,
-  });
-  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
-  return toAccountCenter(center);
-}
-
-export async function deleteAccountCenter(centerId: number): Promise<void> {
-  await saicommonsApi.deleteCenter(centerId);
-  await appCache.invalidate(CACHE_KEYS.centersAll(getActiveCacheScope()));
 }
 
 export async function fetchSingers(options?: CacheReadOptions): Promise<Singer[]> {
@@ -363,6 +231,33 @@ export async function updateSingerProfile(singerId: string, input: SingerInput):
 export async function deleteSingerProfile(singerId: string): Promise<void> {
   await request(`/singers/${encodeURIComponent(singerId)}`, { method: 'DELETE' });
   await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
+}
+
+export interface MergeSingersResult {
+  message: string;
+  targetSingerId: string;
+  mergedCount: number;
+  transferredPitches: number;
+  deletedDuplicatePitches: number;
+  updatedSessionItems: number;
+}
+
+export async function mergeSingers(
+  targetSingerId: string,
+  singerIdsToMerge: string[],
+): Promise<MergeSingersResult> {
+  const result = await request<MergeSingersResult>('/singers/merge', {
+    method: 'POST',
+    body: JSON.stringify({ targetSingerId, singerIdsToMerge }),
+  });
+  const scope = getActiveCacheScope();
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.singersAll(scope)),
+    appCache.invalidate(CACHE_KEYS.pitchesAll(scope)),
+    appCache.invalidate(CACHE_KEYS.sessionsAll),
+    appCache.invalidate(CACHE_KEYS.sessionDetailPrefix, { prefix: true }),
+  ]);
+  return result;
 }
 
 export async function fetchSingerSongPitches(options?: CacheReadOptions): Promise<SingerSongPitch[]> {
