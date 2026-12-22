@@ -77,14 +77,9 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
     }
   }
 
-  function closeTop() {
-    if (pitchPicker) setPitchPicker(null);
-    else onClose();
-  }
-
-  function field(label: string, value: string, setValue: (text: string) => void, options: { required?: boolean; multiline?: boolean; placeholder?: string; hint?: string } = {}) {
+  function field(label: string, value: string, setValue: (text: string) => void, options: { required?: boolean; multiline?: boolean; placeholder?: string; hint?: string; flex?: boolean } = {}) {
     return (
-      <View style={styles.field}>
+      <View style={[styles.field, options.flex && styles.fieldFlex]}>
         <Text style={styles.fieldLabel}>{label}{options.required ? ' *' : ''}</Text>
         <TextInput
           accessibilityLabel={label}
@@ -103,7 +98,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
 
   function pitchField(label: string, value: string, which: 'gents' | 'ladies', hint: string) {
     return (
-      <View style={styles.field}>
+      <View style={[styles.field, styles.fieldFlex]}>
         <Text style={styles.fieldLabel}>{label}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value || t('songs.notSet')}`} onPress={() => setPitchPicker(which)} style={[styles.input, styles.selectInput]}>
           <Text numberOfLines={1} style={[styles.selectText, !value && styles.selectPlaceholder]}>{value ? pitchOptionLabel(value) : t('songs.selectPitch')}</Text>
@@ -115,41 +110,17 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
   }
 
   return (
+    <>
     <BottomSheetModal
       visible={visible}
-      title={pitchPicker ? (pitchPicker === 'gents' ? t('songs.gentsReference') : t('songs.ladiesReference')) : song ? t('songs.editBhajan') : t('songs.addBhajan')}
-      onClose={closeTop}
-      closeLabel={pitchPicker ? t('songs.closePitchList') : t('common.close')}
+      title={song ? t('songs.editBhajan') : t('songs.addBhajan')}
+      onClose={onClose}
+      closeLabel={t('common.close')}
       backdropLabel={t('songs.closeEditor')}
     >
           {song?.externalSourceUrl ? (
             <Text style={styles.sourceNotice}>{t('songs.externalSourceNotice')}</Text>
           ) : null}
-          {pitchPicker ? (
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Pressable accessibilityRole="button" onPress={() => setPitchPicker(null)} style={styles.optionRow}>
-                <Text style={styles.optionMuted}>{t('common.none')}</Text>
-              </Pressable>
-              {PITCH_OPTIONS.map((option) => {
-                const selected = (pitchPicker === 'gents' ? refGents : refLadies) === option;
-                return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    key={option}
-                    onPress={() => {
-                      (pitchPicker === 'gents' ? setRefGents : setRefLadies)(option);
-                      setPitchPicker(null);
-                    }}
-                    style={[styles.optionRow, selected && styles.optionSelected]}
-                  >
-                    <Text style={styles.optionLabel}>{pitchOptionLabel(option)}</Text>
-                    {selected ? <Check color={colors.forest} size={16} /> : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : (
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {field(t('songs.songName'), name, setName, { required: true })}
             {field(t('songs.language'), language, setLanguage, { required: true, placeholder: t('songs.languagePlaceholder'), hint: t('songs.languageHint') })}
@@ -158,12 +129,12 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
             {field(t('songs.meaningTranslation'), meaning, setMeaning, { multiline: true })}
             {field(t('songs.externalSourceUrl'), externalSourceUrl, setExternalSourceUrl, { placeholder: 'https://…' })}
             <View style={styles.twoColumns}>
-              {field(t('songs.tempo'), tempo, setTempo, { placeholder: t('songs.tempoPlaceholder'), hint: t('songs.tempoHint') })}
-              {field(t('songs.beat'), beat, setBeat, { placeholder: t('songs.beatPlaceholder'), hint: t('songs.beatHint') })}
+              {field(t('songs.tempo'), tempo, setTempo, { placeholder: t('songs.tempoPlaceholder'), hint: t('songs.tempoHint'), flex: true })}
+              {field(t('songs.beat'), beat, setBeat, { placeholder: t('songs.beatPlaceholder'), hint: t('songs.beatHint'), flex: true })}
             </View>
             <View style={styles.twoColumns}>
-              {field(t('songs.raga'), raga, setRaga, { placeholder: t('songs.ragaPlaceholder'), hint: t('songs.ragaHint') })}
-              {field(t('songs.level'), level, setLevel, { placeholder: t('songs.levelPlaceholder'), hint: t('songs.levelHint') })}
+              {field(t('songs.raga'), raga, setRaga, { placeholder: t('songs.ragaPlaceholder'), hint: t('songs.ragaHint'), flex: true })}
+              {field(t('songs.level'), level, setLevel, { placeholder: t('songs.levelPlaceholder'), hint: t('songs.levelHint'), flex: true })}
             </View>
             {field(t('songs.songTags'), songTags, setSongTags, { placeholder: t('songs.songTagsPlaceholder') })}
             {field(t('songs.audioUrl'), audioLink, setAudioLink, { placeholder: 'https://…' })}
@@ -182,14 +153,48 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
               <Text style={styles.submitLabel}>{isSaving ? t('common.saving') : song ? t('common.saveChanges') : t('songs.addBhajan')}</Text>
             </Pressable>
           </ScrollView>
-          )}
     </BottomSheetModal>
+    <BottomSheetModal
+      visible={visible && pitchPicker !== null}
+      title={pitchPicker === 'gents' ? t('songs.gentsReference') : t('songs.ladiesReference')}
+      onClose={() => setPitchPicker(null)}
+      closeLabel={t('songs.closePitchList')}
+      backdropLabel={t('songs.closePitchList')}
+      contentMaxWidth={420}
+      maxHeightRatio={0.75}
+    >
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <Pressable accessibilityRole="button" onPress={() => setPitchPicker(null)} style={styles.optionRow}>
+          <Text style={styles.optionMuted}>{t('common.none')}</Text>
+        </Pressable>
+        {PITCH_OPTIONS.map((option) => {
+          const selected = (pitchPicker === 'gents' ? refGents : refLadies) === option;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              key={option}
+              onPress={() => {
+                (pitchPicker === 'gents' ? setRefGents : setRefLadies)(option);
+                setPitchPicker(null);
+              }}
+              style={[styles.optionRow, selected && styles.optionSelected]}
+            >
+              <Text style={styles.optionLabel}>{pitchOptionLabel(option)}</Text>
+              {selected ? <Check color={colors.forest} size={16} /> : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </BottomSheetModal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   sourceNotice: { color: '#765321', fontSize: 11, lineHeight: 16, padding: 9, marginBottom: 6, backgroundColor: '#F5EBD8', borderRadius: 6 },
-  field: { flex: 1, marginBottom: 9 },
+  field: { marginBottom: 9 },
+  fieldFlex: { flex: 1 },
   fieldLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 0.7, marginBottom: 4 },
   input: { minHeight: 40, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line, borderRadius: 6, backgroundColor: colors.surface, color: colors.ink, fontSize: 13 },
   multilineInput: { minHeight: 88, paddingTop: 9 },

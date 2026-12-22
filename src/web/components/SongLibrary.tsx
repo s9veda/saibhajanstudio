@@ -51,6 +51,7 @@ import { categoryLabelKey, SongFilterModal } from './SongFilterModal';
 
 interface SongLibraryProps {
   savedOnly?: boolean;
+  skipExitConfirm?: boolean;
 }
 
 const EMPTY_SONG_IDS = new Set<string>();
@@ -73,6 +74,7 @@ interface SongRowProps {
   showPitchesAction: boolean;
   hasLoadedPitches: boolean;
   pitchCount: number;
+  skipExitConfirm: boolean;
   addSong: (
     song: Pick<Song, 'id' | 'name' | 'language' | 'deity'>,
     details?: { singerId?: string; singerName?: string; pitch?: string },
@@ -94,6 +96,7 @@ const SongRow = memo(function SongRow({
   showPitchesAction,
   hasLoadedPitches,
   pitchCount,
+  skipExitConfirm,
   addSong,
   removeSong,
   isLiveLoading,
@@ -180,7 +183,10 @@ const SongRow = memo(function SongRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('songs.presentNamed', { name: item.name })}
-        onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'song', songId: item.id } })}
+                        onPress={() => router.push({
+                  pathname: '/presentation/[id]',
+                  params: { id: 'song', songId: item.id, ...(skipExitConfirm ? { skipExitConfirm: '1' } : {}) },
+                })}
         hitSlop={10}
         style={styles.saveButton}
       >
@@ -235,7 +241,7 @@ const SongRow = memo(function SongRow({
   );
 });
 
-export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
+export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: SongLibraryProps) {
   const { user } = useAuth();
   const { t } = useTranslation();
   const { songs, savedSongIds, isLoading, error, refreshSongs } = useSongs();
@@ -395,6 +401,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       showPitchesAction={Boolean(user)}
       hasLoadedPitches={hasLoadedPitches}
       pitchCount={pitchCountsBySongId.get(item.id) || 0}
+      skipExitConfirm={skipExitConfirm}
       addSong={addSong}
       removeSong={removeSong}
       isLiveLoading={isLiveLoading}
@@ -402,7 +409,7 @@ export function SongLibrary({ savedOnly = false }: SongLibraryProps) {
       onDeleteSong={confirmDeleteSong}
       t={t}
     />
-  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, hasLoadedPitches, pitchCountsBySongId, addSong, removeSong, openSongEditor, confirmDeleteSong, t]);
+  ), [liveSongIds, isLiveLoading, canManageSongs, user, deletingSongId, hasLoadedPitches, pitchCountsBySongId, skipExitConfirm, addSong, removeSong, openSongEditor, confirmDeleteSong, t]);
 
   function renderEmptyState() {
     if (isLoading) {

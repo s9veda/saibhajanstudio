@@ -21,7 +21,7 @@ import type {
   PresentationTextStyle,
 } from '../../lib/presentation';
 import type { WysiwygEditorHandle, WysiwygSelectionState } from '../../lib/wysiwygHtml';
-import { isOverlayRef, type CanvasElementRef, type SlideAlignment } from '../../lib/templateEditorOps';
+import { isElementLocked, isOverlayRef, type CanvasElementRef, type SlideAlignment } from '../../lib/templateEditorOps';
 import type { AspectRatio } from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
 import { InteractiveTemplateCanvas } from '../InteractiveTemplateCanvas';
@@ -56,6 +56,7 @@ interface TemplateCanvasStageProps {
   onAlignSelection: (alignment: SlideAlignment) => void;
   onToggleLock: () => void;
   onTrimSelectedText: () => void;
+  onTrimAndCenterAllText: () => void;
   canvasMaxWidth: number;
   canvasMaxHeight: number;
   onUndo: () => void;
@@ -112,6 +113,7 @@ export function TemplateCanvasStage({
   onAlignSelection,
   onToggleLock,
   onTrimSelectedText,
+  onTrimAndCenterAllText,
   canvasMaxWidth,
   canvasMaxHeight,
   onUndo,
@@ -278,6 +280,10 @@ export function TemplateCanvasStage({
           onAlignSelection={onAlignSelection}
           onToggleLock={onToggleLock}
           onTrimToText={onTrimSelectedText}
+          onTrimAndCenterAllText={onTrimAndCenterAllText}
+          canTrimAndCenterAllText={currentSlide.text?.some(
+            (item) => !isElementLocked(currentSlide, { kind: 'text', id: item.id }),
+          ) ?? false}
           onToggleInlineEdit={() => {
             if (!selectedTextOverlay) return;
             if (editingTextId === selectedTextOverlay.id) {

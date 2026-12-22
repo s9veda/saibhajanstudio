@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Braces,
   Copy,
   Plus,
   Star,
@@ -42,6 +43,7 @@ interface TemplateSlideSidebarProps {
   onDuplicateSlideAt?: (index: number) => void;
   onSetReferenceSlideAt?: (index: number) => void;
   onRemoveSlideAt?: (index: number) => void;
+  onShowInJsonTreeAt?: (index: number) => void;
   menuSlideIndex?: number | null;
   onMenuSlideIndexChange?: (index: number | null) => void;
 }
@@ -219,6 +221,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
   onDuplicateSlideAt,
   onSetReferenceSlideAt,
   onRemoveSlideAt,
+  onShowInJsonTreeAt,
   menuSlideIndex: controlledMenuSlideIndex,
   onMenuSlideIndexChange,
 }: TemplateSlideSidebarProps) {
@@ -569,6 +572,20 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
                   >
                     <Trash2 size={14} color="#FCA5A5" />
                     <Text style={[styles.menuItemText, styles.menuItemDanger]}>{t('common.delete')}</Text>
+                  </Pressable>
+                ) : null}
+                {onShowInJsonTreeAt ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      const target = menuSlideIndex;
+                      handleCloseContextMenu();
+                      onShowInJsonTreeAt(target);
+                    }}
+                    style={styles.menuItem}
+                  >
+                    <Braces size={14} color="#FFFFFF" />
+                    <Text style={styles.menuItemText}>{t('templates.showInJsonTree')}</Text>
                   </Pressable>
                 ) : null}
                 <Pressable

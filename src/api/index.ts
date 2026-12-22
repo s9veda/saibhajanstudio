@@ -1,6 +1,6 @@
 import type { Env, ExecutionContextLike } from './env';
 import { applyConditionalCacheHeaders, corsHeaders, json } from './http';
-import { getSongs, getSong, createSong, updateSong, deleteSong } from './routes/songs';
+import { getSongs, getSong, createSong, updateSong, deleteSong, mergeSongs, extractPitches } from './routes/songs';
 import { getPitches, getPitch, getSongPitches, createPitch, updatePitch, deletePitch } from './routes/pitches';
 import { getSessions, getSession, createSession, updateSession, deleteSession, updateSessionItems } from './routes/sessions';
 import {
@@ -19,6 +19,8 @@ type Handler = ((req: Request, env?: Env, ...args: any[]) => Response | Promise<
 
 const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/songs': { GET: getSongs, POST: createSong },
+  '/songs/merge': { POST: mergeSongs },
+  '/songs/extract-pitches': { POST: extractPitches },
   '/songs/:id': { GET: getSong, PUT: updateSong, DELETE: deleteSong },
   '/pitches': { GET: getPitches, POST: createPitch },
   '/pitches/:id': { GET: getPitch, PUT: updatePitch, DELETE: deletePitch },
@@ -141,6 +143,9 @@ function resolveReadCacheControl(request: Request): string | null {
   }
   if (resource === 'pitches' || resource === 'sessions' || resource === 'singers') {
     return 'private, no-cache';
+  }
+  if (resource === 'media' && path === '/media') {
+    return 'private, max-age=0, must-revalidate';
   }
   return null;
 }

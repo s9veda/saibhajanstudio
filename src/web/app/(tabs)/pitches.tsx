@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, AudioLines, Check, Pencil, Play, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, Download, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
@@ -11,6 +11,7 @@ import { useTranslation, type TranslateFn } from '../../i18n';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
+import { exportPitchCsvToFile, sharePitchCsv } from '../../lib/pitchExport';
 import { formatReferencePitch } from '../../lib/pitch';
 import { getAccessibleSingerIds, resolveInitialPitchFilters } from '../../lib/pitchFilters';
 import { singerNameColor } from '../../lib/singerColors';
@@ -191,6 +192,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             singerGender: singerGender || '',
             pitch: item.pitch,
             returnTo: '/pitches',
+            skipExitConfirm: '1',
           },
         })}
         style={styles.liveButton}
@@ -272,6 +274,7 @@ export default function PitchesScreen() {
   const [isPitchFormVisible, setIsPitchFormVisible] = useState(false);
   const [editingPitch, setEditingPitch] = useState<SingerSongPitch | null>(null);
   const [mutatingPitchId, setMutatingPitchId] = useState<string | null>(null);
+  const [isExportingPitches, setIsExportingPitches] = useState(false);
 
   function openAddPitch() {
     setEditingPitch(null);
@@ -510,7 +513,7 @@ export default function PitchesScreen() {
             accessibilityLabel={t('songs.presentNamed', { name: group.title })}
             onPress={() => router.push({
               pathname: '/presentation/[id]',
-              params: { id: 'song', songId: group.songId, returnTo: '/pitches' },
+              params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
             })}
             style={({ pressed }) => [styles.groupPresentButton, pressed && styles.rowPressed]}
           >
@@ -580,9 +583,50 @@ export default function PitchesScreen() {
     : '';
   const pitchCountText = formatCount(visiblePitches.length, scopedPitches.length);
 
+  async function handleExportPitches() {
+    if (isExportingPitches || visiblePitches.length === 0) return;
+    setIsExportingPitches(true);
+    try {
+      await exportPitchCsvToFile(visiblePitches, t('pitches.exportPitches'));
+    } catch (cause) {
+      showAlert(t('pitches.unableToExportPitches'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
+    } finally {
+      setIsExportingPitches(false);
+    }
+  }
+
+  async function handleSharePitches() {
+    if (visiblePitches.length === 0) return;
+    try {
+      await sharePitchCsv(visiblePitches, t);
+    } catch (cause) {
+      showAlert(t('pitches.unableToExportPitches'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
+    }
+  }
+
   return (
     <View style={styles.screen}>
       {pitchScope === 'mine' || canManageAllPitches ? <AddFab label={t('pitches.addPitch')} onPress={openAddPitch} /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('pitches.sharePitches')}
+        accessibilityState={{ disabled: visiblePitches.length === 0 }}
+        disabled={visiblePitches.length === 0}
+        onPress={() => void handleSharePitches()}
+        style={({ pressed }) => [styles.fab, styles.shareFab, visiblePitches.length === 0 && styles.disabledAction, pressed && styles.rowPressed]}
+      >
+        <Share2 color="#FFFFFF" size={18} strokeWidth={2} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('pitches.exportPitches')}
+        accessibilityState={{ disabled: isExportingPitches || visiblePitches.length === 0 }}
+        disabled={isExportingPitches || visiblePitches.length === 0}
+        onPress={() => void handleExportPitches()}
+        style={({ pressed }) => [styles.fab, styles.exportFab, (isExportingPitches || visiblePitches.length === 0) && styles.disabledAction, pressed && styles.rowPressed]}
+      >
+        {isExportingPitches ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Download color="#FFFFFF" size={18} strokeWidth={2} />}
+      </Pressable>
       <View>
         <View style={tabScreenStyles.header}>
           <Text style={tabScreenStyles.heading}>{t('pitches.heading')}</Text>
@@ -699,6 +743,9 @@ const styles = StyleSheet.create({
   pitchList: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingLabel: { color: colors.muted, fontSize: 13, marginTop: 12 },
+  fab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
+  shareFab: { right: 64 },
+  exportFab: { right: 110 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
   segment: { flexDirection: 'row', backgroundColor: colors.sage, borderRadius: 16, padding: 2 },
   segmentOption: { minHeight: 27, paddingHorizontal: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

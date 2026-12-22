@@ -5,7 +5,7 @@ import { colors } from '../../lib/theme';
 export default function DiscoverScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.forest }}>
-      <SongLibrary />
+      <SongLibrary skipExitConfirm />
     </View>
   );
 }

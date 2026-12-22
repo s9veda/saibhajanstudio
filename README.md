@@ -1,102 +1,127 @@
 # Sai Bhajan Studio
 
-Native iOS, Android, and Web app for browsing, saving, reading, and listening to Sai bhajans. The app consumes the public songs API from the sibling `saisongs` service.
+Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhajans. The app uses its own Cloudflare Worker API (`src/api`) backed by Turso and Cloudflare R2. Sai Commons provides accounts, centers, singers, and the shared profile drawer (`@saicommons/drawer`).
 
 ## Project Structure
 
-This monorepo contains the following:
-
-- `src/` - Main application source code
-  - `web/` - Web application (Expo web)
-  - `app/` - Shared app configuration and routing
-  - `components/` - React components
-  - `contexts/` - React contexts
-  - `lib/` - Utility functions and helpers
-  - `api/` - API integration code
-  - `ios/` - iOS native build output (Expo-managed)
-  - `android/` - Android native build output (Expo-managed)
-- `database/` - Database configuration and migrations
-- `env/` - Environment variables for different environments
-- `scripts/` - Build and deployment scripts
-- `tests/` - Test files
+- `src/web/` - Shared Expo Router app code for all platforms
+  - `app/` - Screens and `_layout.tsx` files (Expo Router root is `web/app`)
+  - `components/` - Shared UI, editors, dialogs, and template editor
+  - `contexts/` - Auth, songs/favorites, and live session providers
+  - `hooks/` - Presentation audio hook
+  - `i18n/` - Locale provider and 8 translation dictionaries
+  - `lib/` - API clients, cache, presentation, PPTX, media, sharing, and utility code
+- `src/api/` - Cloudflare Worker API: routes, Turso client, R2 media, and types
+- `src/cloudflare/server.mjs` - `expo-server` workerd adapter (not used by the current `src/web/wrangler.jsonc`)
+- `src/public/sw.js` - Web service worker for the app shell and static assets
+- `src/vendor/` - Packed `@saicommons/drawer` tarball
+- `src/ios/`, `src/android/` - Generated native projects (Expo CNG, gitignored; do not edit)
+- `database/` - `schema.sql` for a fresh Turso/SQLite database
+- `env/` - Local env files (gitignored; see `env/.env.vars.example`)
+- `scripts/` - Launch, build, deploy, and maintenance scripts (see `scripts/README.md`)
+- `tests/` - Node.js test suite (`node --test`, see `tests/README.md`)
+- `docs/` - Architecture and requirements
 
 ## Development Setup
 
 1. Install dependencies:
    ```bash
    npm install
+   npm --prefix src install
    ```
+   If you run the API locally with its own dependencies, run `npm --prefix src/api install` too.
 
-2. Create environment file - copy `env/.dev.vars.example` to `env/.dev.vars` and configure:
+2. Create local env files from the example:
    ```bash
-   cp src/.env.example src/.env
+   cp env/.env.vars.example env/.dev.vars
    ```
+   Add optional platform overrides (`env/.dev.vars.web`, `.ios`, `.android`, `.api`) or production files (`env/.prod.vars*`) when needed. See `env/README.md`.
 
-3. Start the development server:
+3. Start the app or API:
    ```bash
-   npm start          # Expo development server
-   npm run ios        # iOS simulator
-   npm run android    # Android emulator
-   npm run web        # Web browser
+   npm run api:dev   # local API on http://localhost:8787 (needs env/.dev.vars)
+   npm start         # Expo dev server
+   npm run ios       # iOS simulator
+   npm run android   # Android emulator
+   npm run web       # Web browser
    ```
 
 ## Available Scripts
 
-### Root Level Commands
+### Root commands (`package.json`)
 
-- `npm start` - Start Expo development server
-- `npm run ios` - Run on iOS simulator
-- `npm run android` - Run on Android emulator
-- `npm run web` - Run web version
-- `npm run lint` - Run ESLint
-- `npm run typecheck` - Run TypeScript type checking
-- `npm run typecheck:app` - Run TypeScript in app folder
-- `npm test` - Run tests
+- `npm start` - Expo dev server with `env/.dev.vars`
+- `npm run ios` / `npm run android` / `npm run web` - Launch a platform with `env/.dev.vars` + platform override
+- `npm run api:dev` - `wrangler dev` for `src/api` using `env/.dev.vars` and optional `env/.dev.vars.api`
+- `npm run api:build` - `wrangler build` for the API
+- `npm run api:deploy` - `wrangler deploy` for the API (`src/api`)
+- `npm run build:web` - Export the web build with `env/.prod.vars` (requires API URL and Sai Commons keys)
+- `npm run deploy:web` - Build web and deploy with `wrangler deploy --config src/web/wrangler.jsonc`
+- `npm run lint` - ESLint for `src` (`expo lint`)
+- `npm test` - Run `tests/*.test.mjs`
+- `npm run typecheck` - Root `tsc --noEmit` (covers `src/**`, `tests/**`, `scripts/**`)
+- `npm run typecheck:app` - `tsc --noEmit` inside `src` (excludes `api`, `dist`, `ios`, `android`)
 
-### Environment-based Development
-
-Use the app-env script to run commands with specific environment variables:
-
-```bash
-node scripts/app-env.mjs .dev.vars npm start
-node scripts/app-env.mjs .prod.vars --platform ios npm run ios
-```
-
-## Building for Production
-
-### iOS
+### Scripts without root npm aliases
 
 ```bash
-npm run ios:build
+node scripts/app-env.mjs .dev.vars --platform web npm --prefix src run web
+bash scripts/launch-api.sh
+bash scripts/deploy-api.sh --dry-run   # prints the wrangler deploy command; env/.prod.vars required
+bash scripts/deploy-api.sh             # deploys with secrets from env/.prod.vars (+ .api override)
+bash scripts/build-web.sh
+bash scripts/deploy-web.sh
+bash scripts/build-ios.sh              # uploads native config to EAS, then EAS build production
+bash scripts/build-android.sh
+bash scripts/deploy-ios.sh             # eas submit production
+bash scripts/deploy-android.sh
+node scripts/upload-native-config.mjs ios|android
+node scripts/convert-r2-wav-to-mp3.mjs [--dry-run] [--delete-originals] [--prefix ...]
 ```
 
-### Android
+`scripts/app-env.mjs` loads an env file (`env/.dev.vars` or `env/.prod.vars`), applies an optional `.<platform>` override, forwards only whitelisted public variables, maps `EXPO_PUBLIC_API_BASE_URL` to `EXPO_PUBLIC_API_URL` when needed, and supports `--require VAR1,VAR2`.
+
+## Shared Profile Drawer (`@saicommons/drawer`)
+
+The drawer source lives in the sibling `saicommons` repo (`saicommons/packages/drawer/src`). Do not edit `node_modules` or the vendored tarball. To pull a new build:
 
 ```bash
-npm run android:build
+# From saicommons
+npm pack --workspace @saicommons/drawer --pack-destination /tmp
+
+# From saibhajanstudio (keep file name while version is 0.1.3)
+cp /tmp/saicommons-drawer-0.1.3.tgz src/vendor/saicommons-drawer-0.1.3.tgz
+rm -rf src/node_modules/@saicommons/drawer
+mkdir -p src/node_modules/@saicommons/drawer
+tar -xzf src/vendor/saicommons-drawer-0.1.3.tgz -C src/node_modules/@saicommons/drawer --strip-components=1
 ```
 
-### Web
+Update the `@saicommons/drawer` `integrity` value in `src/package-lock.json` to the new tarball sha512 (`openssl dgst -sha512 -binary <tgz> | openssl base64 -A`, prefixed with `sha512-`). Then run `npm run typecheck:app`. Do not run `npx expo install` on a tarball path. See `saicommons/packages/drawer/README.md` for the canonical workflow.
 
-```bash
-npm run web:export
-```
+## Hosting & URLs
+
+- Web app: `https://saibhajanstudio.s9veda.org` (Worker `saibhajanstudio-web`, static assets from `src/dist` with SPA fallback)
+- API: `https://saibhajanstudio-api.s9veda.org` (Worker `saibhajanstudio-api`, local default `http://localhost:8787`)
+- Sai Commons API default: `https://saicommons-api.s9veda.org`
+- R2 bucket: `saibhajanstudio-media`, binding `saibhajanstudio_media`
+- Deep links: `https://saibhajanstudio.s9veda.org/song/*`, `/s/*`, `/import-live`; app scheme `saibhajanstudio`
+
+Native release builds use EAS Build. `scripts/build-ios.sh` and `scripts/build-android.sh` upload `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before building, and `src/eas-app-env.cjs` applies them during production builds. Native config plugin changes need a new native build.
 
 ## Quality Checks
 
 ```sh
-npx tsc --noEmit
-npm run lint
+npm run typecheck
+npm run typecheck:app
 npm test
+npm run lint
 ```
 
-## Notes
+`npm run lint` currently reports existing errors from React Compiler/Expo rules across several files; do not add new ones. The i18n parity test in `tests/i18n.localization.test.mjs` checks that all 8 locales have the same keys and placeholders as English.
 
-- For native release builds, use EAS Build. Changes to native config plugins require a new native build.
-- The app is configured with Expo Router for navigation
-- Background audio playback is enabled
-- Deep linking is configured for `saibhajanstudio.s9veda.org`
+## Docs
 
-## For Developers
-
-Refer to [saimantrajapam](../saimantrajapam) for similar project patterns and structure.
+- `AGENTS.md` - Working rules for agents and developers
+- `docs/ARCHITECTURE.md` - App, API, database, caching, and hosting details
+- `docs/REQUIREMENTS.md` - Functional scope
+- `src/api/README.md`, `scripts/README.md`, `env/README.md`, `database/README.md`, `tests/README.md` - Area-specific reference

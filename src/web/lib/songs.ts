@@ -1,4 +1,4 @@
-import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
+import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson, getActiveCacheScope } from './cache';
 import { extractHttpErrorMessage } from './httpErrors';
 
 export interface Song {
@@ -96,7 +96,7 @@ function resolveFetchOptions(options?: AbortSignal | FetchSongsOptions): FetchSo
 
 function normalizeSongsList(songs: unknown): Song[] {
   if (!Array.isArray(songs)) {
-    throw new Error('The song service returned an unexpected response.');
+    throw new Error('The bhajan service returned an unexpected response.');
   }
 
   const validSongs = songs.filter(
@@ -140,7 +140,7 @@ export async function fetchSongs(options?: AbortSignal | FetchSongsOptions): Pro
           ...(signal ? { signal } : {}),
         },
         etag: cached?.etag,
-        fallbackError: 'The song service returned',
+        fallbackError: 'The bhajan service returned',
       });
       if (result.notModified) {
         return result;
@@ -166,18 +166,18 @@ export async function fetchSong(songId: string, options?: AbortSignal | FetchSon
           ...(signal ? { signal } : {}),
         },
         etag: cached?.etag,
-        fallbackError: 'The song service returned',
+        fallbackError: 'The bhajan service returned',
       });
       if (result.notModified) {
         return result;
       }
       const song = result.value;
       if (typeof song !== 'object' || song === null) {
-        throw new Error('The song service returned an unexpected response.');
+        throw new Error('The bhajan service returned an unexpected response.');
       }
       const songRecord = song as Record<string, unknown>;
       if (typeof songRecord.id !== 'string' || typeof songRecord.name !== 'string') {
-        throw new Error('The song service returned an unexpected response.');
+        throw new Error('The bhajan service returned an unexpected response.');
       }
       return {
         value: normalizeSongRecord(songRecord),
@@ -198,7 +198,7 @@ async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(
-      extractHttpErrorMessage(payload, `The song service returned ${response.status}.`),
+      extractHttpErrorMessage(payload, `The bhajan service returned ${response.status}.`),
     );
   }
   return payload;
@@ -231,4 +231,36 @@ export async function deleteSong(songId: string): Promise<void> {
     appCache.invalidate(CACHE_KEYS.songsAll),
     appCache.invalidate(CACHE_KEYS.songDetail(songId)),
   ]);
+}
+
+export interface MergeSongsResult {
+  message: string;
+  targetSongId: string;
+  duplicateSongId: string;
+  transferredPitches: number;
+  deletedDuplicatePitches: number;
+  updatedSessionItems: number;
+}
+
+/** Merges a duplicate song into a target song (pitches and session items move). */
+export async function mergeSongs(targetSongId: string, duplicateSongId: string): Promise<MergeSongsResult> {
+  const result = await mutateSong('/songs/merge', 'POST', { targetSongId, duplicateSongId } as unknown as SongInput) as MergeSongsResult;
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.songsAll),
+    appCache.invalidate(CACHE_KEYS.songDetail(targetSongId)),
+    appCache.invalidate(CACHE_KEYS.songDetail(duplicateSongId)),
+    appCache.invalidate(CACHE_KEYS.pitchesAll(getActiveCacheScope())),
+    appCache.invalidate(CACHE_KEYS.sessionsAll),
+    appCache.invalidate(CACHE_KEYS.sessionDetailPrefix, { prefix: true }),
+  ]);
+  return result;
+}
+
+/** Extracts reference gents/ladies pitch values from an external song page. */
+export async function extractReferencePitches(url: string): Promise<{ refGents: string | null; refLadies: string | null }> {
+  const result = await mutateSong('/songs/extract-pitches', 'POST', { url } as unknown as SongInput) as {
+    refGents?: string | null;
+    refLadies?: string | null;
+  };
+  return { refGents: result.refGents ?? null, refLadies: result.refLadies ?? null };
 }

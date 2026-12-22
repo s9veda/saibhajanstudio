@@ -90,10 +90,29 @@ export async function createPitch(req: Request, env: Env) {
       return json(400, { error: 'Invalid pitch format. Use formats like C, C# major, Bb3, or 1 Madhyam.' });
     }
 
-    const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
 
+    // A singer has one pitch per song. Keep create idempotent and report what changed.
+    const existing = await query(
+      'SELECT * FROM song_singer_pitches WHERE song_id = ? AND singer_id = ? LIMIT 1',
+      [songId, singerId],
+      env,
+    ) as unknown as any[];
+    if (existing.length > 0) {
+      const row = convertSnakeToCamel(existing[0]) as Record<string, unknown>;
+      if (String(existing[0].pitch ?? '').trim() === pitch) {
+        return json(200, { ...row, created: false, updated: false, skipped: true });
+      }
+      await query(
+        'UPDATE song_singer_pitches SET pitch = ?, updated_at = ?, updated_by = ? WHERE id = ?',
+        [pitch, now, createdBy, String(existing[0].id)],
+        env,
+      );
+      return json(200, { ...row, pitch, updatedAt: now, updatedBy: createdBy, created: false, updated: true, skipped: false });
+    }
+
+    const id = crypto.randomUUID();
     await query(
       `INSERT INTO song_singer_pitches (id, song_id, singer_id, pitch, created_at, updated_at, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -110,6 +129,9 @@ export async function createPitch(req: Request, env: Env) {
       updatedAt: now,
       createdBy,
       updatedBy: null,
+      created: true,
+      updated: false,
+      skipped: false,
     });
   } catch (error) {
     console.error('Error creating pitch:', error);

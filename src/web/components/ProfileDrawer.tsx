@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { ArrowRight, Copy, Download, UsersRound } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
 import {
   DrawerLanguageProvider,
   ProfileButton as SharedProfileButton,
   ProfileDrawer as SharedProfileDrawer,
   setToken,
+  type DrawerSection,
   type User as DrawerUser,
 } from '@saicommons/drawer';
 import { useAuth } from '../contexts/AuthContext';
@@ -45,6 +49,62 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
 
   const drawerUser = useMemo(() => toDrawerUser(user), [user]);
 
+  const adminSections: DrawerSection[] = useMemo(() => {
+    if (drawerUser?.role !== 'admin') return [];
+    const items = [
+      {
+        key: 'import-songs',
+        label: t('profile.adminImportSongs'),
+        hint: t('profile.adminImportSongsHint'),
+        path: '/admin-import-songs',
+        icon: <Download color="#2F4F3E" size={17} />,
+      },
+      {
+        key: 'dedupe-songs',
+        label: t('profile.adminDedupeSongs'),
+        hint: t('profile.adminDedupeSongsHint'),
+        path: '/admin-dedupe-songs',
+        icon: <Copy color="#2F4F3E" size={17} />,
+      },
+      {
+        key: 'import-pitches',
+        label: t('profile.adminImportPitches'),
+        hint: t('profile.adminImportPitchesHint'),
+        path: '/admin-import-pitches',
+        icon: <UsersRound color="#2F4F3E" size={17} />,
+      },
+    ];
+    return [
+      {
+        id: 'admin-tools',
+        order: 11,
+        enabled: true,
+        render: (ctx) => (
+          <>
+            {items.map((item) => (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                onPress={() => {
+                  ctx.onClose();
+                  router.push(item.path);
+                }}
+                style={ctx.styles.managementButton}
+              >
+                {item.icon}
+                <View style={{ flex: 1 }}>
+                  <Text style={ctx.styles.sectionTitle}>{item.label}</Text>
+                  <Text style={{ color: ctx.colors.muted, fontSize: 10, marginTop: 4 }}>{item.hint}</Text>
+                </View>
+                <ArrowRight color={ctx.colors.muted} size={16} />
+              </Pressable>
+            ))}
+          </>
+        ),
+      },
+    ];
+  }, [drawerUser?.role, t]);
+
   return (
     <SharedProfileDrawer
       visible={visible}
@@ -77,6 +137,7 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
       onMergeUsers={async (targetUserId, sourceUserIds) => {
         await mergeSingers(targetUserId, sourceUserIds);
       }}
+      sections={adminSections}
     />
   );
 }

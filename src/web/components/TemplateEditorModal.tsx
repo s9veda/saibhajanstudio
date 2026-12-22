@@ -30,9 +30,11 @@ import {
   type WysiwygSelectionState,
 } from '../lib/wysiwygHtml';
 import { buildTemplateMediaFolder, pickAndUploadTemplateMedia, type MediaUploadKind } from '../lib/mediaUpload';
+import { invalidateTemplateFolderMedia } from '../lib/templateFiles';
 import type { AccountCenter } from '../lib/singers';
 import type { Song } from '../lib/songs';
 import {
+  applyElementAlignment,
   applyGroupAlignment,
   buildImportedSongOverlays,
   cloneClipboardItems,
@@ -52,6 +54,7 @@ import {
   updateElementBounds,
   type CanvasElementRef,
   type ClipboardOverlayItem,
+  type SlideAlignment,
   type SongStyleKey,
 } from '../lib/templateEditorOps';
 import {
@@ -68,6 +71,7 @@ import { useWebKeyEvents } from '../lib/webKeyboard';
 import { TemplateSlideSidebar } from './TemplateSlideSidebar';
 import { TemplateSongPickerModal } from './TemplateSongPickerModal';
 import { TemplateCanvasStage } from './templateEditor/TemplateCanvasStage';
+import { TemplateFilesPanel } from './templateEditor/TemplateFilesPanel';
 import { TemplateJsonTree } from './templateEditor/TemplateJsonTree';
 import {
   type TemplateMediaField,
@@ -152,6 +156,12 @@ export function TemplateEditorModal({
   const [debugMode, setDebugMode] = useState(false);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const wysiwygHandleRef = useRef<WysiwygEditorHandle | null>(null);
+  const alignRepeatRef = useRef<{
+    key: string;
+    alignment: SlideAlignment;
+    step: number;
+    at: number;
+  } | null>(null);
   const [wysiwygSelection, setWysiwygSelection] = useState<WysiwygSelectionState>(
     EMPTY_WYSIWYG_SELECTION,
   );
@@ -159,9 +169,9 @@ export function TemplateEditorModal({
   const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
   const [slideMenuIndex, setSlideMenuIndex] = useState<number | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
-  const [editorMode, setEditorMode] = useState<'visual' | 'json'>('visual');
+  const [editorMode, setEditorMode] = useState<'visual' | 'json' | 'files'>('visual');
   const [jsonText, setJsonText] = useState('');
-  const [jsonViewMode, setJsonViewMode] = useState<'text' | 'tree'>('text');
+  const [jsonViewMode, setJsonViewMode] = useState<'text' | 'tree'>('tree');
   const [jsonFocusPath, setJsonFocusPath] = useState<string | null>(null);
   const [showSongPicker, setShowSongPicker] = useState(false);
   const [draftMediaFolderKey, setDraftMediaFolderKey] = useState<string>(newDraftMediaFolderKey);
@@ -213,7 +223,7 @@ export function TemplateEditorModal({
     setShowDiscardConfirm(false);
     setEditorMode('visual');
     setJsonText(serializeTemplateLayout(initialDraft));
-    setJsonViewMode('text');
+    setJsonViewMode('tree');
     setJsonFocusPath(null);
     setShowSongPicker(false);
     setDraftMediaFolderKey(newDraftMediaFolderKey());
@@ -237,6 +247,7 @@ export function TemplateEditorModal({
     try {
       const uploaded = await pickAndUploadTemplateMedia(kind, mediaFolder);
       if (uploaded?.url) {
+        void invalidateTemplateFolderMedia(mediaFolder);
         onUploaded(uploaded.url);
       }
     } catch (cause: unknown) {
@@ -538,6 +549,36 @@ export function TemplateEditorModal({
   const handleDuplicateCurrentSlide = useCallback(() => duplicateSlideAt(currentSlideIndex), [duplicateSlideAt, currentSlideIndex]);
   const handleSetReferenceCurrentSlide = useCallback(() => setReferenceSlideAt(currentSlideIndex), [setReferenceSlideAt, currentSlideIndex]);
   const handleRemoveCurrentSlide = useCallback(() => removeSlideAt(currentSlideIndex), [removeSlideAt, currentSlideIndex]);
+
+  const handleAlignSelection = useCallback(
+    (refs: CanvasElementRef[], alignment: SlideAlignment) => {
+      const isEdge =
+        alignment === 'left' || alignment === 'right' || alignment === 'top' || alignment === 'bottom';
+      const now = Date.now();
+      let inset = 0;
+
+      if (isEdge && refs.length === 1) {
+        const key = `${currentSlideIndex}:${elementRefKey(refs[0])}`;
+        const prev = alignRepeatRef.current;
+        if (prev && prev.key === key && prev.alignment === alignment && now - prev.at <= 2000) {
+          const nextStep = prev.step >= 5 ? 0 : prev.step + 1;
+          alignRepeatRef.current = { key, alignment, step: nextStep, at: now };
+        } else {
+          alignRepeatRef.current = { key, alignment, step: 0, at: now };
+        }
+        const dims = getSlideDimensions(draft.aspectRatio);
+        const span = alignment === 'left' || alignment === 'right' ? dims.width : dims.height;
+        inset = alignRepeatRef.current.step * Math.max(1, Math.round(span / 100));
+      } else {
+        alignRepeatRef.current = null;
+      }
+
+      updateSlideAt(currentSlideIndex, (slide) =>
+        applyGroupAlignment(slide, refs, alignment, draft.aspectRatio, inset),
+      );
+    },
+    [currentSlideIndex, draft.aspectRatio, updateSlideAt],
+  );
 
   const updateTextOverlay = useCallback(
     (id: string, patch: Partial<PresentationTextOverlay>) => {
@@ -854,7 +895,7 @@ export function TemplateEditorModal({
     setShowSongPicker(false);
   }
 
-  function switchEditorMode(mode: 'visual' | 'json') {
+  function switchEditorMode(mode: 'visual' | 'json' | 'files') {
     if (mode === editorMode) return;
     if (mode === 'json') {
       setJsonText(serializeTemplateLayout(draft));
@@ -863,17 +904,39 @@ export function TemplateEditorModal({
       setEditorMode('json');
       return;
     }
-    try {
-      const parsed = parseTemplateLayoutJson(jsonText);
-      commitDraft((current) => ({ ...current, ...parsed }));
-      setSelectedSlideIndex(0);
-      setSelectedElements([]);
-      setEditingTextId(null);
-      setError(null);
-      setEditorMode('visual');
-    } catch {
-      setError(t('templates.invalidJson'));
+    if (editorMode === 'json') {
+      try {
+        const parsed = parseTemplateLayoutJson(jsonText);
+        commitDraft((current) => ({ ...current, ...parsed }));
+        setSelectedSlideIndex(0);
+        setSelectedElements([]);
+        setEditingTextId(null);
+      } catch {
+        setError(t('templates.invalidJson'));
+        return;
+      }
     }
+    setError(null);
+    setEditorMode(mode);
+  }
+
+  const handleOpenSlideFromFiles = useCallback((slideIndex: number) => {
+    setSelectedSlideIndex(slideIndex);
+    setSelectedElements([]);
+    setEditingTextId(null);
+    setElementMenu(null);
+    setError(null);
+    setEditorMode('visual');
+  }, []);
+
+  function handleShowSlideInJsonTree(index: number) {
+    setJsonText(serializeTemplateLayout(draft));
+    setError(null);
+    setEditorMode('json');
+    setJsonViewMode('tree');
+    setJsonFocusPath(`/slides/${index}`);
+    setSlideMenuIndex(null);
+    setElementMenu(null);
   }
 
   function handleShowElementInJsonTree(ref: CanvasElementRef) {
@@ -899,7 +962,7 @@ export function TemplateEditorModal({
   }
 
   function resolvedDraft(): NormalizedTemplateDraft | null {
-    if (editorMode === 'visual') return draft;
+    if (editorMode !== 'json') return draft;
     try {
       return { ...draft, ...parseTemplateLayoutJson(jsonText) };
     } catch {
@@ -1043,11 +1106,7 @@ export function TemplateEditorModal({
           updateTextOverlay(singleTextOverlay.id, { content: stripped });
         }
       }}
-      onAlignSelection={(alignment) => {
-        updateSlideAt(currentSlideIndex, (slide) =>
-          applyGroupAlignment(slide, validatedSelections, alignment, draft.aspectRatio),
-        );
-      }}
+      onAlignSelection={(alignment) => handleAlignSelection(validatedSelections, alignment)}
       onToggleLock={() => {
         if (!hasSelection) return;
         updateSlideAt(currentSlideIndex, (slide) =>
@@ -1064,6 +1123,26 @@ export function TemplateEditorModal({
             measureTextOverlayInDom,
           ),
         );
+      }}
+      onTrimAndCenterAllText={() => {
+        const textRefs = (currentSlide.text || [])
+          .filter((item) => !isElementLocked(currentSlide, { kind: 'text', id: item.id }))
+          .map((item) => ({ kind: 'text' as const, id: item.id }));
+        if (textRefs.length === 0) return;
+        setSelectedElements(textRefs);
+        setEditingTextId(null);
+        updateSlideAt(currentSlideIndex, (slide) => {
+          const trimmed = trimTextOverlaysToContent(
+            slide,
+            textRefs,
+            draft.aspectRatio,
+            measureTextOverlayInDom,
+          );
+          return textRefs.reduce(
+            (acc, ref) => applyElementAlignment(acc, ref, 'center', draft.aspectRatio),
+            trimmed,
+          );
+        });
       }}
       canvasMaxWidth={canvasMaxWidth}
       canvasMaxHeight={canvasMaxHeight}
@@ -1154,6 +1233,15 @@ export function TemplateEditorModal({
                 {t('templates.jsonMode')}
               </Text>
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => switchEditorMode('files')}
+              style={[styles.modeTab, editorMode === 'files' && styles.modeTabActive]}
+            >
+              <Text style={[styles.modeTabText, editorMode === 'files' && styles.modeTabTextActive]}>
+                {t('templates.filesMode')}
+              </Text>
+            </Pressable>
           </View>
 
           {error ? (
@@ -1162,22 +1250,21 @@ export function TemplateEditorModal({
             </View>
           ) : null}
 
-          {editorMode === 'json' ? (
+          {editorMode === 'files' ? (
+            <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+              <TemplateFilesPanel
+                slides={draft.slides}
+                backgroundAudio={draft.backgroundAudio}
+                templateFolder={mediaFolder}
+                onOpenSlide={handleOpenSlideFromFiles}
+              />
+            </ScrollView>
+          ) : editorMode === 'json' ? (
             <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
               {!isWideWorkspace ? metadataCard : null}
               <View style={styles.card}>
                 <Text style={styles.fieldLabel}>{t('templates.layoutJsonLabel')}</Text>
                 <View style={styles.jsonViewToggleRow}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: jsonViewMode === 'text' }}
-                    onPress={() => setJsonViewMode('text')}
-                    style={[styles.jsonViewToggleButton, jsonViewMode === 'text' && styles.jsonViewToggleButtonActive]}
-                  >
-                    <Text style={[styles.jsonViewToggleText, jsonViewMode === 'text' && styles.jsonViewToggleTextActive]}>
-                      {t('templates.jsonTextView')}
-                    </Text>
-                  </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ selected: jsonViewMode === 'tree' }}
@@ -1186,6 +1273,16 @@ export function TemplateEditorModal({
                   >
                     <Text style={[styles.jsonViewToggleText, jsonViewMode === 'tree' && styles.jsonViewToggleTextActive]}>
                       {t('templates.jsonTreeView')}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: jsonViewMode === 'text' }}
+                    onPress={() => setJsonViewMode('text')}
+                    style={[styles.jsonViewToggleButton, jsonViewMode === 'text' && styles.jsonViewToggleButtonActive]}
+                  >
+                    <Text style={[styles.jsonViewToggleText, jsonViewMode === 'text' && styles.jsonViewToggleTextActive]}>
+                      {t('templates.jsonTextView')}
                     </Text>
                   </Pressable>
                 </View>
@@ -1225,6 +1322,7 @@ export function TemplateEditorModal({
                 onDuplicateSlideAt={duplicateSlideAt}
                 onSetReferenceSlideAt={setReferenceSlideAt}
                 onRemoveSlideAt={removeSlideAt}
+                onShowInJsonTreeAt={handleShowSlideInJsonTree}
                 menuSlideIndex={slideMenuIndex}
                 onMenuSlideIndexChange={handleMenuSlideIndexChange}
               />
@@ -1249,7 +1347,7 @@ export function TemplateEditorModal({
               <View style={styles.compactTopSplit}>
                 <TemplateSlideSidebar
                   compact
-                  maxHeight={Math.max(220, Math.round(windowHeight * 0.36))}
+                  maxHeight={Math.max(360, Math.round(windowHeight * 0.6))}
                   slides={draft.slides}
                   aspectRatio={draft.aspectRatio}
                   selectedSlideIndex={currentSlideIndex}
@@ -1264,6 +1362,7 @@ export function TemplateEditorModal({
                   onDuplicateSlideAt={duplicateSlideAt}
                   onSetReferenceSlideAt={setReferenceSlideAt}
                   onRemoveSlideAt={removeSlideAt}
+                  onShowInJsonTreeAt={handleShowSlideInJsonTree}
                 />
                 <View style={styles.compactCanvasCell}>{canvasStage}</View>
               </View>
@@ -1348,6 +1447,7 @@ export function TemplateEditorModal({
         clipboardCount={clipboard.length}
         onClose={() => setElementMenu(null)}
         updateSlideAt={updateSlideAt}
+        onAlignSelection={handleAlignSelection}
         onCopySelection={handleCopySelection}
         onPasteClipboard={handlePasteClipboard}
         onClearSelection={() => setSelectedElements([])}

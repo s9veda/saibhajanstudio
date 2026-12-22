@@ -3,6 +3,13 @@ import { query } from '../turso';
 import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { Song } from '../types';
 
+// Accept both the database field names (raaga, referenceGentsPitch) and app field names (raga, refGents).
+type SongBody = Partial<Song> & {
+  raga?: string;
+  refGents?: string;
+  refLadies?: string;
+};
+
 export async function getSongs(_req: Request, env: Env) {
   try {
     const songs = await query('SELECT * FROM songs ORDER BY name', [], env);
@@ -36,7 +43,7 @@ export async function getSong(req: Request, env: Env, routeId?: string) {
 
 export async function createSong(req: Request, env: Env) {
   try {
-    const body = await req.json() as Partial<Song>;
+    const body = await req.json() as SongBody;
 
     // Enforce required fields to match saisongs contract
     if (!body.name || !body.name.trim()) {
@@ -58,6 +65,9 @@ export async function createSong(req: Request, env: Env) {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
+    const raaga = body.raaga ?? body.raga;
+    const referenceGentsPitch = body.referenceGentsPitch ?? body.refGents;
+    const referenceLadiesPitch = body.referenceLadiesPitch ?? body.refLadies;
 
     await query(
       `INSERT INTO songs (id, name, deity, language, lyrics, created_at, updated_at, created_by, external_source_url, meaning, tempo, beat, raaga, level, song_tags, audio_link, video_link, golden_voice, reference_gents_pitch, reference_ladies_pitch)
@@ -75,14 +85,14 @@ export async function createSong(req: Request, env: Env) {
         body.meaning || null,
         body.tempo || null,
         body.beat || null,
-        body.raaga || null,
+        raaga || null,
         body.level || null,
         body.songTags || null,
         body.audioLink || null,
         body.videoLink || null,
         body.goldenVoice || 0,
-        body.referenceGentsPitch || null,
-        body.referenceLadiesPitch || null,
+        referenceGentsPitch || null,
+        referenceLadiesPitch || null,
       ],
       env
     );
@@ -97,14 +107,14 @@ export async function createSong(req: Request, env: Env) {
       meaning: body.meaning || null,
       tempo: body.tempo || null,
       beat: body.beat || null,
-      raaga: body.raaga || null,
+      raaga: raaga || null,
       level: body.level || null,
       songTags: body.songTags || null,
       audioLink: body.audioLink || null,
       videoLink: body.videoLink || null,
       goldenVoice: body.goldenVoice || 0,
-      referenceGentsPitch: body.referenceGentsPitch || null,
-      referenceLadiesPitch: body.referenceLadiesPitch || null,
+      referenceGentsPitch: referenceGentsPitch || null,
+      referenceLadiesPitch: referenceLadiesPitch || null,
       createdAt: now,
       updatedAt: now,
       createdBy,
@@ -119,7 +129,10 @@ export async function createSong(req: Request, env: Env) {
 export async function updateSong(req: Request, env: Env, routeId?: string) {
   try {
     const id = resolveRouteParam(req, 'songs', 1, routeId);
-    const body = await req.json() as Partial<Song>;
+    const body = await req.json() as SongBody;
+    const raaga = body.raaga ?? body.raga;
+    const referenceGentsPitch = body.referenceGentsPitch ?? body.refGents;
+    const referenceLadiesPitch = body.referenceLadiesPitch ?? body.refLadies;
 
     if (!id) {
       return json(400, { error: 'Song ID is required' });
@@ -167,9 +180,9 @@ export async function updateSong(req: Request, env: Env, routeId?: string) {
       updates.push('beat = ?');
       values.push(body.beat || null);
     }
-    if (body.raaga !== undefined) {
+    if (raaga !== undefined) {
       updates.push('raaga = ?');
-      values.push(body.raaga || null);
+      values.push(raaga || null);
     }
     if (body.level !== undefined) {
       updates.push('level = ?');
@@ -191,13 +204,13 @@ export async function updateSong(req: Request, env: Env, routeId?: string) {
       updates.push('golden_voice = ?');
       values.push(body.goldenVoice);
     }
-    if (body.referenceGentsPitch !== undefined) {
+    if (referenceGentsPitch !== undefined) {
       updates.push('reference_gents_pitch = ?');
-      values.push(body.referenceGentsPitch || null);
+      values.push(referenceGentsPitch || null);
     }
-    if (body.referenceLadiesPitch !== undefined) {
+    if (referenceLadiesPitch !== undefined) {
       updates.push('reference_ladies_pitch = ?');
-      values.push(body.referenceLadiesPitch || null);
+      values.push(referenceLadiesPitch || null);
     }
 
     if (updates.length === 0) {
@@ -222,6 +235,118 @@ export async function updateSong(req: Request, env: Env, routeId?: string) {
   } catch (error) {
     console.error('Error updating song:', error);
     return json(500, { error: 'Failed to update song' });
+  }
+}
+
+/** Merges a duplicate song into a target song (pitches and session items move, conflicts are dropped). */
+export async function mergeSongs(req: Request, env: Env) {
+  try {
+    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return json(400, { error: 'Invalid JSON request body' });
+    }
+    const rawTarget = body.targetSongId ?? body.target_song_id;
+    const rawDuplicate = body.duplicateSongId ?? body.duplicate_song_id;
+    const targetSongId = typeof rawTarget === 'string' ? rawTarget.trim() : '';
+    const duplicateSongId = typeof rawDuplicate === 'string' ? rawDuplicate.trim() : '';
+    if (!targetSongId || !duplicateSongId) {
+      return json(400, { error: 'targetSongId and duplicateSongId are required' });
+    }
+    if (targetSongId === duplicateSongId) {
+      return json(400, { error: 'Target and duplicate must be different songs' });
+    }
+
+    const [targetRows, duplicateRows] = await Promise.all([
+      query('SELECT id, name FROM songs WHERE id = ?', [targetSongId], env),
+      query('SELECT id, name FROM songs WHERE id = ?', [duplicateSongId], env),
+    ]);
+    if (targetRows.length === 0) return json(404, { error: 'Target song not found' });
+    if (duplicateRows.length === 0) return json(404, { error: 'Duplicate song not found' });
+
+    const [targetPitches, duplicatePitches, sessionItemRows] = await Promise.all([
+      query('SELECT id, singer_id FROM song_singer_pitches WHERE song_id = ?', [targetSongId], env),
+      query('SELECT id, singer_id FROM song_singer_pitches WHERE song_id = ?', [duplicateSongId], env),
+      query('SELECT COUNT(*) AS count FROM song_session_items WHERE song_id = ?', [duplicateSongId], env),
+    ]);
+
+    const targetSingerIds = new Set(targetPitches.map((row) => String(row.singer_id)));
+    const statements: Array<{ sql: string; params: Array<string | number | null> }> = [];
+    let transferredPitches = 0;
+    let deletedDuplicatePitches = 0;
+    for (const row of duplicatePitches) {
+      const pitchId = String(row.id);
+      const singerId = String(row.singer_id);
+      if (targetSingerIds.has(singerId)) {
+        statements.push({ sql: 'DELETE FROM song_singer_pitches WHERE id = ?', params: [pitchId] });
+        deletedDuplicatePitches += 1;
+      } else {
+        statements.push({ sql: 'UPDATE song_singer_pitches SET song_id = ? WHERE id = ?', params: [targetSongId, pitchId] });
+        targetSingerIds.add(singerId);
+        transferredPitches += 1;
+      }
+    }
+    const updatedSessionItems = Number(sessionItemRows[0]?.count ?? 0);
+    if (updatedSessionItems > 0) {
+      statements.push({ sql: 'UPDATE song_session_items SET song_id = ? WHERE song_id = ?', params: [targetSongId, duplicateSongId] });
+    }
+    statements.push({ sql: 'DELETE FROM songs WHERE id = ?', params: [duplicateSongId] });
+
+    const { transaction } = await import('../turso');
+    await transaction(statements, env);
+
+    return json(200, {
+      message: 'Songs merged successfully',
+      targetSongId,
+      duplicateSongId,
+      transferredPitches,
+      deletedDuplicatePitches,
+      updatedSessionItems,
+    });
+  } catch (error) {
+    console.error('Error merging songs:', error);
+    return json(500, { error: 'Failed to merge songs' });
+  }
+}
+
+/** Fetches an external song page and extracts reference gents/ladies pitch values. */
+export async function extractPitches(req: Request): Promise<Response> {
+  try {
+    const body = (await req.json().catch(() => null)) as { url?: unknown } | null;
+    const rawUrl = typeof body?.url === 'string' ? body.url.trim() : '';
+    if (!rawUrl) return json(400, { error: 'URL is required' });
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return json(400, { error: 'Invalid URL' });
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return json(400, { error: 'URL must use http or https' });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const page = await fetch(parsed.toString(), { signal: controller.signal });
+      if (!page.ok) return json(200, { refGents: null, refLadies: null });
+      const html = await page.text();
+      const extract = (label: 'Gents' | 'Ladies'): string | null => {
+        const pattern = new RegExp(
+          `Reference ${label} Pitch</div><div[^>]*>\\s*(\\d+(?:\\.\\d+)?)\\s+(Pancham|Madhyam)\\s*/\\s*([A-G][#b]?)`,
+          'i',
+        );
+        const match = html.match(pattern);
+        if (!match) return null;
+        const [, number, type, westernNote] = match;
+        return type.toLowerCase() === 'madhyam' ? `${number} Madhyam` : westernNote;
+      };
+      return json(200, { refGents: extract('Gents'), refLadies: extract('Ladies') });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (error) {
+    console.error('Error extracting reference pitches:', error);
+    return json(500, { error: 'Failed to extract reference pitches' });
   }
 }
 

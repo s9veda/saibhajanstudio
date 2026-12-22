@@ -38,6 +38,7 @@ import {
   computeResizedBounds,
   elementRefKey,
   getCanvasElementBox,
+  getSlideMovableBounds,
   isSameElementRef,
   resolveSongStyleForKey,
   type CanvasElementRef,
@@ -219,10 +220,14 @@ const InteractiveElement = memo(function InteractiveElement({
             return;
           }
           if (current.isLocked) return;
-          const maxX = Math.max(0, current.slideWidth - current.box.width);
-          const maxY = Math.max(0, current.slideHeight - current.box.height);
-          const nextX = clamp(dragStartRef.current.x + dxSlide, 0, maxX);
-          const nextY = clamp(dragStartRef.current.y + dySlide, 0, maxY);
+          const { minX, maxX, minY, maxY } = getSlideMovableBounds(
+            current.slideWidth,
+            current.slideHeight,
+            current.box.width,
+            current.box.height,
+          );
+          const nextX = clamp(dragStartRef.current.x + dxSlide, minX, maxX);
+          const nextY = clamp(dragStartRef.current.y + dySlide, minY, maxY);
           setDragOrigin((prev) => (prev && prev.x === nextX && prev.y === nextY ? prev : { x: nextX, y: nextY }));
         },
         onPanResponderRelease: (_event, gesture) => {
@@ -249,10 +254,14 @@ const InteractiveElement = memo(function InteractiveElement({
             return;
           }
           if (current.isLocked) return;
-          const maxX = Math.max(0, current.slideWidth - current.box.width);
-          const maxY = Math.max(0, current.slideHeight - current.box.height);
-          const nextX = clamp(dragStartRef.current.x + dxSlide, 0, maxX);
-          const nextY = clamp(dragStartRef.current.y + dySlide, 0, maxY);
+          const { minX, maxX, minY, maxY } = getSlideMovableBounds(
+            current.slideWidth,
+            current.slideHeight,
+            current.box.width,
+            current.box.height,
+          );
+          const nextX = clamp(dragStartRef.current.x + dxSlide, minX, maxX);
+          const nextY = clamp(dragStartRef.current.y + dySlide, minY, maxY);
           current.onUpdateBounds(current.elementRef, { x: nextX, y: nextY });
         },
         onPanResponderTerminate: () => {
@@ -330,14 +339,15 @@ const InteractiveElement = memo(function InteractiveElement({
     return map;
   }, []);
 
+  const movable = getSlideMovableBounds(slideWidth, slideHeight, box.width, box.height);
   const baseX = resizeBounds?.x ?? dragOrigin?.x ?? (
     isSelected && !isLocked && groupDragDelta
-      ? clamp(box.x + groupDragDelta.dx, 0, Math.max(0, slideWidth - box.width))
+      ? clamp(box.x + groupDragDelta.dx, movable.minX, movable.maxX)
       : box.x
   );
   const baseY = resizeBounds?.y ?? dragOrigin?.y ?? (
     isSelected && !isLocked && groupDragDelta
-      ? clamp(box.y + groupDragDelta.dy, 0, Math.max(0, slideHeight - box.height))
+      ? clamp(box.y + groupDragDelta.dy, movable.minY, movable.maxY)
       : box.y
   );
   const displayWidth = resizeBounds?.width ?? box.width;

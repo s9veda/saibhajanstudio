@@ -1,31 +1,90 @@
 # Architecture
 
 ```
-Browser / iOS / Android ──► Expo app (src/, screens in src/web/app)
-   web: Cloudflare Worker "saibhajanstudio-web" (src/web/wrangler.jsonc, SSR via expo-server)
-   ├─► Sai Commons API ─► Sai Commons Turso, Brevo (OTP auth, SSO, centers, users/singers)
-   └─► Bhajan Studio API Worker ("saibhajanstudio-api", src/api/wrangler.jsonc)
-          └─► Bhajan Studio Turso (songs, pitches, sessions, templates, analytics, feedback, import mappings)
+Browser / iOS / Android
+  └─► Expo app (src/web, router root web/app)
+        ├─► Cloudflare Worker API "saibhajanstudio-api" (src/api)
+        │     ├─► Turso (songs, song_singer_pitches, song_sessions,
+        │     │           song_session_items, presentation_templates)
+        │     ├─► Cloudflare R2 bucket "saibhajanstudio-media"
+        │     └─► Sai Commons API (/v1/admin/users for singers/centers proxy)
+        └─► Sai Commons API (auth/OTP, SSO, centers, users, shared profile drawer)
 ```
 
-Native projects are generated into `src/ios` and `src/android` via Expo Continuous Native Generation (`npx expo prebuild` from `src/`). Cross-app single sign-on integrates with Sai Commons on web, iOS Keychain (`org.s9veda.shared`), and Android ContentProvider.
+Web is served as static assets from `src/dist` by Worker `saibhajanstudio-web` (`src/web/wrangler.jsonc`) at `saibhajanstudio.s9veda.org/*` with SPA fallback. The API Worker is configured in `src/api/wrangler.jsonc` as `saibhajanstudio-api` with R2 binding `saibhajanstudio_media` (bucket `saibhajanstudio-media`). Native projects are generated into `src/ios` and `src/android` by Expo CNG; there is no hand-written native code.
 
 ## App (`src/web`)
-- `app/` Expo Router: `_layout.tsx` (theme, auth, live session, songs providers, keyboard/alert/share hosts), `(tabs)/` (`index` Songs, `singers`, `pitches`, `live`, `presentation`), `song/[id].tsx`, `singers/[id].tsx`, `presentation/[id].tsx`, `centers.tsx`, `templates.tsx`, `saved.tsx`, and `import-live.tsx`.
-- `contexts/` `AuthContext` (Sai Commons session + SSO sync), `SongsContext`, and `LiveSessionContext`.
-- `components/` shared UI including `ProfileDrawer` (wrapping `@saicommons/drawer`), song/singer/pitch editors, live session controls, and the interactive presentation template editor (`InteractiveTemplateCanvas`, `TemplateEditorModal`, `TemplateSlideSidebar`, `TemplateSlidePreview`, `TemplateSongPickerModal`).
-- `lib/` API clients (`songs.ts`, `singers.ts`, `saicommons.ts`), read-through cache with stale-while-revalidate and ETag/304 conditional requests (`cache.ts`, `cacheCore.ts`), slide/HTML rendering & keyboard/audio helpers (`presentation.ts`, `presentationHtml.ts`, `slideAudio.ts`, `webKeyboard.ts`), pitch formatting, A–Z indexing, and cross-platform sharing.
+
+The app runs on Android, iOS, and Web through React Native Web and Expo Router.
+
+- `app/_layout.tsx` wraps providers in this order: `SafeAreaProvider` → `LocaleProvider` → `AuthProvider` → `LiveSessionProvider` → `SongsProvider`, plus `AppHeader`, `Stack`, `ShareFeedbackHost`, `AlertDialogHost`, and `WebTooltipHost`. It registers the web service worker on web production builds.
+- Routes:
+  - `(tabs)/index` - Songs library (search/filter/sort, A–Z rail, favorites toggle, add/edit/delete for editor/admin)
+  - `(tabs)/singers` - Singers directory (signed-in only; Sai Commons-backed)
+  - `(tabs)/pitches` - Pitch catalog (signed-in only; My/center/all scopes, grouping, presentation launch)
+  - `(tabs)/live` - Current live queue (reorder, remove, share, clear, load/save file, save to presentations, present)
+  - `(tabs)/presentation` - Saved presentation sessions (present, offline download, load to live, share `/s/:id`, PPTX export, edit/delete)
+  - `(tabs)/templates` - Presentation templates (editor/admin only; create/edit/duplicate/default/delete, preview, PPTX import/export)
+  - `song/[id]` - Bhajan detail/lyrics; `presentation/[id]` - slideshow for a saved session, `live`, or shared `/s/:id`; `saved` - favorite bhajans; `import-live` - open shared live queue from query
+  - `admin-import-songs`, `admin-dedupe-songs`, `admin-import-pitches` - admin tools linked from the profile drawer
+  - `+native-intent.ts` maps `https://saibhajanstudio.s9veda.org/s/<id>` to `/presentation/<id>`
+- `contexts/`:
+  - `AuthContext` restores the Sai Commons session (`loadToken`/`getSession`/`logout` from `@saicommons/drawer`), syncs SSO changes, sets the user cache scope, and clears user-scoped cache on sign-out.
+  - `SongsContext` loads the song catalog and saved favorite IDs (persisted at `sai-bhajans:saved-song-ids`).
+  - `LiveSessionContext` stores the live queue (persisted at `sai-bhajans:live-session`), with add/remove/move/replace/clear actions and dedupe by `songId|singerId`.
+- `components/`: header, profile drawer wrapper, dialogs (`BottomSheetModal`, `AlertDialogHost`, `ShareFeedbackHost`, `WebTooltipHost`), song/singer/pitch/filter editors and comparison views, center badges, progress bar, slider/audio/video players, `SongLibrary`, and the template editor (`InteractiveTemplateCanvas`, `TemplateEditorModal`, `TemplateSlideSidebar`, `TemplateSlidePreview`, `TemplatePreviewModal`, `TemplateSongPickerModal`, `TemplateCenterPicker`, `TemplatePropertiesControls`, and `components/templateEditor/*`).
+- `lib/`:
+  - API/data: `songs.ts`, `singers.ts`, `presentation.ts`, `saicommons.ts`, `httpErrors.ts`, `concurrency.ts`.
+  - Cache/storage: `cache.ts`, `cacheCore.ts`, `kvStorage.ts`, `webServiceWorker.ts`.
+  - Media/offline: `mediaUpload.ts`, `templateFiles.ts`, `offlineMediaStore.ts`, `offlineMediaUtils.ts`, `offlinePresentations.ts`.
+  - Presentation: `presentation.ts`, `presentationHtml.ts`, `presentationNavigation.ts`, `templateLayout.ts`, `templateEditorOps.ts`, `pptxCodec.ts`, `pptxIo.ts`, `slideAudio.ts`, `slideVideo.ts`, `usePresentationAudio.ts`, `webKeyboard.ts`, `measureSlideText.ts`, `richTextSelection.ts`, `wysiwygHtml.ts`.
+  - Live/sharing: `liveSessionFile.ts`, `liveSessionIo.ts`, `liveShare.ts`, `shareSong.ts`, `webShare.ts`.
+  - Logic/i18n/UI: `pitch.ts`, `pitchExport.ts`, `pitchFilters.ts`, `pitchNormalization.ts`, `songFilters.ts`, `songMatcher.ts`, `singerMerge.ts`, `singerColors.ts`, `alphabet` helpers in components/tests, `alerts.ts`, `alertDialogQueue.ts`, `theme.ts`, `count.ts`, `navigation.ts`, `progress.ts`, `sessionAccess.ts`, `i18n/index.tsx`, `i18n/translations.ts`.
+- Localization: 8 locales (`en, es, hi, fr, it, ru, te, ta`) under `i18n/translations/<locale>/app.ts`; preference key `@saibhajanstudio_locale`. Tests require key and placeholder parity with `en`.
+- Web service worker (`src/public/sw.js`): caches app shell for navigations and same-origin static assets; leaves API calls and range requests to the app cache/browser.
+
+## Caching
+
+- `DataCache` (`cacheCore.ts`) is an in-memory + persistent read-through cache with stale-while-revalidate, request deduplication, invalidation guards, and conditional `If-None-Match`/304 support.
+- `kvStorage.ts` uses IndexedDB (`saibhajanstudio-kv`/`kv`) on web with lazy migration from legacy localStorage, and AsyncStorage on native. If IndexedDB fails, it falls back to AsyncStorage.
+- Keys and TTLs live in `CACHE_KEYS` / `CACHE_TTLS` (`cache.ts`): songs 5 min, song detail 5 min, templates 5 min, sessions 1 min, singers 2 min, pitches 2 min, centers 5 min, template media 2 min. User-scoped keys are prefixed `user:<userId>:`.
 
 ## API (`src/api`)
-Cloudflare Worker (`src/api/index.ts`) backed by Turso (`turso.ts`) and conditional ETag/304 cache headers (`http.ts`):
-- `routes/songs.ts`: `/songs`, `/songs/:id`
-- `routes/singers.ts`: `/singers`, `/singers/:id` (proxied adapter over Sai Commons `/v1/admin/users` mapping `associated_centers` to `centerIds`)
-- `routes/pitches.ts`: `/pitches`, `/pitches/:id`, `/pitches/song/:songId`
-- `routes/sessions.ts`: `/sessions`, `/sessions/:id` (batched session item queries)
-- `routes/templates.ts`: `/templates`, `/templates/:id`, `/templates/:id/set-default`, `/templates/:id/duplicate`
-- `routes/importMappings.ts`, `routes/feedback.ts`, `routes/analytics.ts`
-- Database schema in `database/schema.sql`: `songs`, `song_singer_pitches`, `song_sessions`, `song_session_items`, `presentation_templates`, `visitor_analytics`, `feedback`, `csv_song_mappings`, `csv_pitch_mappings`, `deleted_entities`.
 
-## Web on Cloudflare
-`expo export -p web --clear` from `src/` → `src/dist/client` (static assets) + `src/dist/server` (SSR render, routes manifest).
-`src/cloudflare/server.mjs` wires `createRequestHandler({ build: './server' })`; `src/web/wrangler.jsonc` deploys to `saibhajanstudio.s9veda.org/*`.
+- Entry: `src/api/index.ts` dispatches by pathname with optional `/api` prefix and trailing slash removal. It applies CORS to every response, wraps handlers in error handling, and applies conditional cache headers to eligible GET responses.
+- `http.ts`: JSON helpers, snake_case→camelCase conversion, center ID normalization, route param resolution, CORS, SHA-1 strong ETags, `If-None-Match` matching, and 304 responses.
+- `turso.ts`: parameterized SQL over Turso Hrana v2 HTTP `/v2/pipeline` (`query`) and atomic batch transactions (`transaction`, BEGIN/COMMIT/ROLLBACK). No `@libsql/client` queries.
+- Route table:
+  - Songs (`routes/songs.ts`): `GET/POST /songs`, `GET/PUT/DELETE /songs/:id`, `POST /songs/merge`, `POST /songs/extract-pitches`
+  - Pitches (`routes/pitches.ts`): `GET/POST /pitches`, `GET/PUT/DELETE /pitches/:id`, `GET /pitches/song/:songId`
+  - Sessions (`routes/sessions.ts`): `GET/POST /sessions`, `GET/PUT/DELETE /sessions/:id`, `PUT /sessions/:id/items`
+  - Templates (`routes/templates.ts`): `GET/POST /templates`, `GET/PUT/DELETE /templates/:id`, `POST /templates/:id/set-default`, `POST /templates/:id/duplicate`
+  - Singers (`routes/singers.ts`): `GET/POST /singers`, `GET/PUT/DELETE /singers/:id`, `POST /singers/merge` — proxies Sai Commons `/v1/admin/users` (and `/merge`), maps `associated_centers` ↔ `centerIds`; delete is blocked while pitches reference the singer
+  - Media (`routes/media.ts`): `POST /upload-media`, `GET /media` (list with prefix/cursor/limit), `GET/HEAD/DELETE /media/:key`, `GET/HEAD /pptx-media/:key`, `GET /offline/proxy-media?url=`
+- API read caching (`resolveReadCacheControl`):
+  - `/songs*`, `/templates*`: `public, max-age=0, must-revalidate` + ETag
+  - `/pitches*`, `/sessions*`, `/singers*`: `private, no-cache` + ETag
+  - `/media` list: `private, max-age=0, must-revalidate` + ETag
+- CORS reflects the request `Origin` (with credentials) or `*` if absent, allows default headers plus requested headers, and exposes `ETag`, `Content-Range`, `Accept-Ranges`, `Content-Length`, `Content-Type`.
+- Media (`routes/media.ts`): uploads are multipart with `file` and optional `folder`/`destinationPath`, max 50 MB, image/audio/video types or known extensions, cached immutably in R2. Media serving supports range requests, ETag/304, edge cache, and HEAD. `pptx-media/:key` serves the legacy `pptx-media/` prefix. `/offline/proxy-media` blocks private/loopback hosts and non-media types. Deleting a template removes R2 objects under `templates/<id>/` and layout references not used by other templates.
+- Validation: songs require name, language, deity, lyrics; sessions require name; templates require name and layout; pitches require songId, singerId, and valid pitch notation (`C`, `C# major`, `Bb3`, `1 Madhyam`, etc.); session item updates require an `items` array.
+- Auth: singer routes forward incoming `Authorization`/`x-api-key` to Sai Commons or use admin/API keys from env. Other routes do not verify auth in the Worker; role and center checks happen in the app.
+
+## Database (`database/schema.sql`)
+
+Tables: `songs`, `song_singer_pitches`, `song_sessions`, `song_session_items`, `presentation_templates`. Users, centers, and OTP auth belong to Sai Commons; `created_by`, `updated_by`, and `singer_id` store Sai Commons user IDs. `song_sessions.center_ids` and `presentation_templates.center_ids` are JSON arrays (`[]` means all centers). `presentation_templates.template_json` holds layout JSON, exposed to clients as `layout`. SQLite triggers update `updated_at` on updates. `routes/sessions.ts` and `routes/templates.ts` lazily `ALTER TABLE` to add `center_ids` / `template_id` when an older database is missing them.
+
+## Hosting & deployment
+
+- Web build: `npm run build:web` runs `node scripts/app-env.mjs .prod.vars --platform web --require EXPO_PUBLIC_API_URL,EXPO_PUBLIC_SAICOMMONS_API_URL,EXPO_PUBLIC_SAICOMMONS_API_KEY npm --prefix src run export:web` (`expo export -p web --clear`), producing `src/dist`. `npm run deploy:web` deploys with `wrangler deploy --config src/web/wrangler.jsonc` to `saibhajanstudio.s9veda.org/*`.
+- API deploy: `bash scripts/deploy-api.sh` merges `env/.prod.vars` and optional `env/.prod.vars.api` into `--secrets-file` for `wrangler deploy --config src/api/wrangler.jsonc` (requires `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`). Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `SAICOMMONS_ADMIN_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`.
+- Native: EAS production builds use `src/eas.json` and `src/eas-app-env.cjs`; `scripts/upload-native-config.mjs` stores `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before `build-ios.sh` / `build-android.sh`. `deploy-ios.sh` / `deploy-android.sh` submit production builds.
+- `src/cloudflare/server.mjs` is an `expo-server` workerd request handler; the current Wrangler config serves static assets and does not reference it.
+
+## Follow-up checklist
+
+- Add an API route: handler in `routes/`, register in `index.ts`, add cache-control classification if GET, update `src/api/README.md` and `docs/ARCHITECTURE.md`, add contract test in `tests/api.route-contracts.test.mjs`.
+- Change schema: edit `database/schema.sql`; add lazy-column compatibility if existing DBs must keep working; update docs/types.
+- Add env var: whitelist in `scripts/app-env.mjs` if public; add to `upload-native-config.mjs` and `eas-app-env.cjs` if needed on EAS production builds; add to `deploy-api.sh` if the Worker needs it; update `env/.env.vars.example` and `env/README.md`.
+- Change UI text: update all 8 locale files with matching placeholders; run `tests/i18n.localization.test.mjs`.
+- Change drawer: fix in `saicommons`, repack, sync tarball + lockfile integrity, verify app typecheck.

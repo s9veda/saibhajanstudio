@@ -68,7 +68,7 @@ export function SessionTemplatePicker({
       </Pressable>
 
       <Modal
-        animationType={Platform.OS === 'web' ? 'fade' : 'slide'}
+        animationType="fade"
         onRequestClose={() => setOpen(false)}
         transparent
         visible={open}
@@ -174,8 +174,6 @@ export function SessionTemplatePicker({
   );
 }
 
-const isWeb = Platform.OS === 'web';
-
 const styles = StyleSheet.create({
   trigger: {
     flexDirection: 'row',
@@ -206,21 +204,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(16,29,23,0.48)',
     alignItems: 'center',
-    justifyContent: isWeb ? 'center' : 'flex-end',
-    padding: isWeb ? 16 : 0,
+    justifyContent: 'center',
+    padding: 24,
   },
   dialog: {
     backgroundColor: colors.paper,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: isWeb ? 16 : 0,
-    borderBottomRightRadius: isWeb ? 16 : 0,
+    borderRadius: 16,
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: isWeb ? 20 : 26,
+    paddingBottom: 20,
     width: '100%',
-    maxWidth: 520,
-    maxHeight: '85%',
+    maxWidth: 420,
+    maxHeight: '75%',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.16,

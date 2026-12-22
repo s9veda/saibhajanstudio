@@ -16,7 +16,7 @@ export function buildLiveShareMessage(items: LiveSessionItem[], t?: TranslateFn)
   });
   const header = t
     ? t(items.length === 1 ? 'live.shareHeaderOne' : 'live.shareHeaderMany', { count: items.length })
-    : `Live session (${items.length} ${items.length === 1 ? 'song' : 'songs'})`;
+    : `Live session (${items.length} ${items.length === 1 ? 'bhajan' : 'bhajans'})`;
   const openLine = t ? t('common.openInApp', { link }) : `Open in Sai Bhajan Studio: ${link}`;
   return [
     header,

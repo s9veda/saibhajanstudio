@@ -26,12 +26,12 @@ import { measureTextOverlayInDom } from '../../lib/measureSlideText';
 import type { PresentationTemplateSlide } from '../../lib/presentation';
 import {
   adjustElementZIndex,
-  applyGroupAlignment,
   isElementLocked,
   isOverlayRef,
   setElementsLocked,
   trimTextOverlaysToContent,
   type CanvasElementRef,
+  type SlideAlignment,
 } from '../../lib/templateEditorOps';
 import type { AspectRatio } from '../../lib/templateLayout';
 import { templateEditorStyles as styles } from './templateEditorStyles';
@@ -57,6 +57,7 @@ interface TemplateElementContextMenuProps {
   onPasteClipboard: () => void;
   onClearSelection: () => void;
   onDeleteSelected: () => void;
+  onAlignSelection: (refs: CanvasElementRef[], alignment: SlideAlignment) => void;
   onShowInJsonTree: (ref: CanvasElementRef) => void;
 }
 
@@ -78,6 +79,7 @@ export function TemplateElementContextMenu({
   onPasteClipboard,
   onClearSelection,
   onDeleteSelected,
+  onAlignSelection,
   onShowInJsonTree,
 }: TemplateElementContextMenuProps) {
   const { t } = useTranslation();
@@ -277,9 +279,7 @@ export function TemplateElementContextMenu({
                   accessibilityLabel={label}
                   disabled={!hasUnlockedAlignTarget}
                   onPress={() => {
-                    updateSlideAt(currentSlideIndex, (slide) =>
-                      applyGroupAlignment(slide, alignMenuTargets, alignment, aspectRatio),
-                    );
+                    onAlignSelection(alignMenuTargets, alignment);
                     onClose();
                   }}
                   style={({ pressed }) => [
@@ -308,9 +308,7 @@ export function TemplateElementContextMenu({
                   accessibilityLabel={label}
                   disabled={!hasUnlockedAlignTarget}
                   onPress={() => {
-                    updateSlideAt(currentSlideIndex, (slide) =>
-                      applyGroupAlignment(slide, alignMenuTargets, alignment, aspectRatio),
-                    );
+                    onAlignSelection(alignMenuTargets, alignment);
                     onClose();
                   }}
                   style={({ pressed }) => [

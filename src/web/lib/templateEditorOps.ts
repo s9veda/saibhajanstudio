@@ -511,6 +511,29 @@ export function updateElementBounds(
   };
 }
 
+/** Smallest part of an element, as a fraction of its size, that stays on the slide when moved. */
+export const MIN_ON_SLIDE_FRACTION = 0.2;
+
+/**
+ * Returns the allowed top-left range for an element, allowing it to move partly
+ * off the slide as long as at least MIN_ON_SLIDE_FRACTION of it stays visible.
+ */
+export function getSlideMovableBounds(
+  slideWidth: number,
+  slideHeight: number,
+  width: number,
+  height: number,
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  const keepX = width > 0 ? Math.min(width, Math.max(1, Math.round(width * MIN_ON_SLIDE_FRACTION))) : 0;
+  const keepY = height > 0 ? Math.min(height, Math.max(1, Math.round(height * MIN_ON_SLIDE_FRACTION))) : 0;
+  return {
+    minX: keepX - width,
+    maxX: slideWidth - keepX,
+    minY: keepY - height,
+    maxY: slideHeight - keepY,
+  };
+}
+
 export function moveElementsByDelta(
   slide: PresentationTemplateSlide,
   refs: CanvasElementRef[],
@@ -525,8 +548,9 @@ export function moveElementsByDelta(
     if (isElementLocked(nextSlide, ref)) continue;
     const box = getCanvasElementBox(nextSlide, ref, aspectRatio);
     if (!box) continue;
-    const nextX = Math.max(0, Math.min(Math.max(0, slideW - box.width), Math.round(box.x + dx)));
-    const nextY = Math.max(0, Math.min(Math.max(0, slideH - box.height), Math.round(box.y + dy)));
+    const { minX, maxX, minY, maxY } = getSlideMovableBounds(slideW, slideH, box.width, box.height);
+    const nextX = Math.max(minX, Math.min(maxX, Math.round(box.x + dx)));
+    const nextY = Math.max(minY, Math.min(maxY, Math.round(box.y + dy)));
     nextSlide = updateElementBounds(nextSlide, ref, { x: nextX, y: nextY }, aspectRatio);
   }
   return nextSlide;
@@ -537,25 +561,27 @@ export function applyElementAlignment(
   ref: CanvasElementRef,
   alignment: SlideAlignment,
   aspectRatio: AspectRatio,
+  edgeInset = 0,
 ): PresentationTemplateSlide {
   if (isElementLocked(slide, ref)) return slide;
   const box = getCanvasElementBox(slide, ref, aspectRatio);
   if (!box) return slide;
   const { width: slideW, height: slideH } = getSlideDimensions(aspectRatio);
+  const inset = Math.max(0, Math.round(edgeInset));
 
   switch (alignment) {
     case 'left':
-      return updateElementBounds(slide, ref, { x: 0 }, aspectRatio);
+      return updateElementBounds(slide, ref, { x: inset }, aspectRatio);
     case 'center':
       return updateElementBounds(slide, ref, { x: Math.round((slideW - box.width) / 2) }, aspectRatio);
     case 'right':
-      return updateElementBounds(slide, ref, { x: Math.round(slideW - box.width) }, aspectRatio);
+      return updateElementBounds(slide, ref, { x: Math.round(slideW - box.width) - inset }, aspectRatio);
     case 'top':
-      return updateElementBounds(slide, ref, { y: 0 }, aspectRatio);
+      return updateElementBounds(slide, ref, { y: inset }, aspectRatio);
     case 'middle':
       return updateElementBounds(slide, ref, { y: Math.round((slideH - box.height) / 2) }, aspectRatio);
     case 'bottom':
-      return updateElementBounds(slide, ref, { y: Math.round(slideH - box.height) }, aspectRatio);
+      return updateElementBounds(slide, ref, { y: Math.round(slideH - box.height) - inset }, aspectRatio);
   }
 }
 
@@ -621,10 +647,11 @@ export function applyGroupAlignment(
   refs: CanvasElementRef[],
   alignment: SlideAlignment,
   aspectRatio: AspectRatio,
+  edgeInset = 0,
 ): PresentationTemplateSlide {
   if (refs.length === 0) return slide;
   if (refs.length === 1) {
-    return applyElementAlignment(slide, refs[0], alignment, aspectRatio);
+    return applyElementAlignment(slide, refs[0], alignment, aspectRatio, edgeInset);
   }
   const boxes = refs
     .map((ref) => ({ ref, box: getCanvasElementBox(slide, ref, aspectRatio) }))

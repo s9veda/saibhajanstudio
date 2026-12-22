@@ -190,7 +190,7 @@ function normalizeItem(value: unknown, index: number): PresentationItem {
   const sequenceOrder = row.sequenceOrder ?? row.sequence_order ?? row.SEQUENCE_ORDER;
 
   if (typeof songId !== 'string') {
-    throw new Error('A session item is missing its song.');
+    throw new Error('A session item is missing its bhajan.');
   }
 
   return {

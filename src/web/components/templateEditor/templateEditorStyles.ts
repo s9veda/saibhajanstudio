@@ -763,4 +763,190 @@ export const templateEditorStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  filesTable: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    minWidth: 860,
+  },
+  filesTableCompact: {
+    minWidth: 720,
+  },
+  filesSlideGroup: {
+    marginBottom: 14,
+  },
+  filesSlideGroupButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+    marginBottom: 6,
+  },
+  filesSlideGroupButtonPressed: {
+    backgroundColor: '#DBEAFE',
+  },
+  filesSlideGroupTitle: {
+    color: '#1D4ED8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  filesSlideEmptyText: {
+    color: '#6B7280',
+    fontSize: 12,
+    paddingVertical: 4,
+  },
+  filesHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    backgroundColor: '#F9FAFB',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  filesHeaderText: {
+    color: '#6B7280',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  filesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  filesElementCell: {
+    width: 150,
+    paddingRight: 6,
+  },
+  filesNameCell: {
+    width: 160,
+    paddingRight: 6,
+  },
+  filesNameText: {
+    color: '#111827',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  filesTypeCell: {
+    width: 46,
+    paddingRight: 4,
+  },
+  filesLocationCell: {
+    width: 60,
+    paddingRight: 4,
+  },
+  filesMetaText: {
+    color: '#4B5563',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  filesStatusCell: {
+    width: 62,
+    paddingRight: 4,
+  },
+  filesStatusPill: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  filesStatusPillUsed: {
+    backgroundColor: '#DCFCE7',
+  },
+  filesStatusPillUnused: {
+    backgroundColor: '#FEE2E2',
+  },
+  filesStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  filesStatusTextUsed: {
+    color: '#166534',
+  },
+  filesStatusTextUnused: {
+    color: '#B91C1C',
+  },
+  filesUrlCell: {
+    width: 210,
+    paddingRight: 6,
+  },
+  filesUrlText: {
+    color: '#2563EB',
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  filesSlidesCell: {
+    width: 100,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  filesSlideChip: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filesSlideChipPressed: {
+    backgroundColor: '#DBEAFE',
+  },
+  filesSlideChipText: {
+    color: '#1D4ED8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  filesDashText: {
+    color: '#9CA3AF',
+    fontSize: 12,
+  },
+  filesActionCell: {
+    width: 26,
+    alignItems: 'flex-end',
+  },
+  filesDeleteButton: {
+    padding: 4,
+    borderRadius: 6,
+  },
+  filesDeleteButtonPressed: {
+    backgroundColor: '#FEE2E2',
+  },
+  filesEmptyText: {
+    color: '#6B7280',
+    fontSize: 12,
+    textAlign: 'center',
+    paddingVertical: 14,
+  },
+  filesErrorText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  filesLoadingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+  },
+  filesLoadingText: {
+    color: '#6B7280',
+    fontSize: 12,
+  },
 });

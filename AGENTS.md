@@ -39,3 +39,84 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Project map (saibhajanstudio)
+
+- `src/web/` is the shared Expo Router app for web, iOS, and Android. The router root is `web/app` (set in `src/app.json`), so screens live in `src/web/app/`.
+- Keep non-route code outside `src/web/app/`: `components/`, `contexts/`, `hooks/`, `i18n/`, `lib/`.
+- `src/api/` is a Cloudflare Worker API (routes in `routes/`, dispatch in `index.ts`, Turso client in `turso.ts`, HTTP/cache/CORS in `http.ts`, R2 media in `routes/media.ts`).
+- `src/web/wrangler.jsonc` serves the static web export from `src/dist` on `saibhajanstudio.s9veda.org/*` with SPA fallback. `src/cloudflare/server.mjs` is an `expo-server` adapter not referenced by the current config.
+- `database/schema.sql` defines a fresh database. There is no migrations folder; some routes add newer columns lazily on first use.
+- Root `package.json` wraps scripts in `scripts/` with `scripts/app-env.mjs`. `src/package.json` has app scripts; `src/api/package.json` has API scripts.
+- Generated `src/ios` and `src/android` are gitignored. Do not edit them.
+
+Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIREMENTS.md`; keep those docs, this file, and area READMEs accurate with each change.
+
+## Environment rules
+
+- Copy `env/.env.vars.example` to `env/.dev.vars` for local development. Never commit real env files (only `env/.env.vars.example` is tracked).
+- `scripts/app-env.mjs` loads `env/.dev.vars` or `env/.prod.vars`, then an optional `.<platform>` override (`.web`, `.ios`, `.android`). It forwards only whitelisted public variables and maps `EXPO_PUBLIC_API_BASE_URL` to `EXPO_PUBLIC_API_URL` when needed.
+- Public app variables: `EXPO_PUBLIC_API_URL` (canonical), `EXPO_PUBLIC_API_BASE_URL` (legacy alias), `EXPO_PUBLIC_MEDIA_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`, `EXPO_PUBLIC_ENABLE_REVIEW_LOGIN`, `EXPO_PUBLIC_ANDROID_SSO_SHA256`, and `EXPO_PUBLIC_EXTERNAL_SOURCE_URL` (admin song import).
+- API Worker secrets/vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MEDIA_PUBLIC_BASE_URL`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `SAICOMMONS_ADMIN_KEY`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `scripts/deploy-api.sh` also forwards `ALLOWED_ORIGINS`.
+- Local API: `npm run api:dev` starts `wrangler dev` on `http://localhost:8787` with `env/.dev.vars` and optional `env/.dev.vars.api`.
+- Deploy API: `bash scripts/deploy-api.sh` requires `env/.prod.vars` (+ optional `env/.prod.vars.api`) with non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, and uploads the listed vars as secrets. `npm run api:deploy` deploys without secret injection.
+- EAS production builds read `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` through `src/eas-app-env.cjs`. `scripts/upload-native-config.mjs` sets these from `env/.prod.vars` during `build-ios.sh` / `build-android.sh`. Dev/preview profiles set `EXPO_NO_DOTENV=1`; EAS builds do not read local env files.
+
+## Shared drawer (`@saicommons/drawer`)
+
+- Canonical source: sibling repo `saicommons/packages/drawer/src`. Fix drawer defects there, not in `node_modules` or `src/vendor`.
+- Host dependency: `src/package.json` uses `file:vendor/saicommons-drawer-0.1.3.tgz`; `src/package-lock.json` records the tarball integrity.
+- Sync steps: pack from `saicommons` (`npm pack --workspace @saicommons/drawer --pack-destination /tmp`), overwrite `src/vendor/saicommons-drawer-0.1.3.tgz` while the version stays 0.1.3, delete and re-extract `src/node_modules/@saicommons/drawer`, then update the `integrity` value in `src/package-lock.json` to the new tarball sha512. Update the filename and `src/package.json` path only if the package version changes.
+- Never run `npx expo install` on the tarball path; it can write an `undefined` dependency.
+- The drawer drives account sign-in, language selection, centers, user management, and admin sections. Keep `ProfileDrawer.tsx` wiring (`authConfig`, `sections`, `onManagementChanged`, `onMergeUsers`) in sync.
+- See `saicommons/packages/drawer/README.md` and `saicommons/docs/ARCHITECTURE.md`.
+
+## API conventions (`src/api`)
+
+- Route table and param matching are in `src/api/index.ts`. Add a handler in `src/api/routes/`, register the path/method in `routes`, add param handling when needed, and add a contract test in `tests/api.route-contracts.test.mjs`.
+- The API strips an optional `/api` prefix and trailing slashes. Responses are JSON with camelCase keys (`convertSnakeToCamel` in `http.ts`). Clients accept both snake_case and camelCase where noted.
+- Turso queries use `query(sql, params, env)` and `transaction(statements, env)` over Hrana v2 HTTP in `turso.ts`. Do not add `@libsql/client` query calls.
+- Read caching: `resolveReadCacheControl` in `index.ts` sets public `must-revalidate` for `songs`/`templates`, private `no-cache` for `pitches`/`sessions`/`singers`, and strong SHA-1 ETags/304 via `applyConditionalCacheHeaders` in `http.ts`. Keep the ETag/cache-contract tests passing when changing GET responses.
+- CORS reflects the request `Origin` (with credentials), allows the default and requested headers, and exposes range/ETag headers. `ALLOWED_ORIGINS` is forwarded by `deploy-api.sh` but not currently enforced in `http.ts`.
+- Media: uploads accept image/audio/video up to 50 MB into R2 under `folder/<timestamp>-<id>-<name>`; `/media` lists, `/media/:key` serves with Range/HEAD/ETag/edge cache/delete, `/pptx-media/:key` serves legacy `pptx-media/` keys, `/offline/proxy-media?url=` proxies allowed external media with SSRF guards. Deleting a template removes unreferenced template media.
+- Singers (`/singers*`) are a proxy over Sai Commons `/v1/admin/users` (list, get, create, update, delete, merge). It forwards incoming `Authorization` (and API key) or uses `SAICOMMONS_ADMIN_KEY`/`SAICOMMONS_API_KEY`. Delete is blocked while pitches exist; merge moves pitches/session singer IDs atomically after Sai Commons merges users.
+- Other API routes do not enforce auth server-side; the app enforces roles (`viewer`, `editor`, `admin`) and center access from the Sai Commons session. Do not assume the Worker blocks unauthorized writes if you expose new routes.
+- Song routes accept both DB names (`raaga`, `referenceGentsPitch`, `refGents`) and app names; required fields on create are name, language, deity, lyrics. Pitch format validation lives in `routes/pitches.ts` (`isValidPitch`).
+- Schema changes: update `database/schema.sql`. If existing databases need an additive column, follow the lazy-column pattern (see `routes/sessions.ts` and `routes/templates.ts`) or document a manual migration.
+- R2 binding is `saibhajanstudio_media` (`src/api/wrangler.jsonc`, bucket `saibhajanstudio-media`). R2 CORS rules are in `src/api/r2-cors.json`.
+
+## App conventions (`src/web`)
+
+- Screens: `(tabs)/` has Songs (`index`), Singers, Pitches, Live, Presentations, Templates; plus `song/[id]`, `presentation/[id]` (handles `live` and `/s/:id`), `saved`, `import-live`, and admin screens `admin-import-songs`, `admin-dedupe-songs`, `admin-import-pitches`. Singers and Pitches tabs are hidden when signed out; Templates requires editor/admin.
+- `+native-intent.ts` maps shared `https://saibhajanstudio.s9veda.org/s/<sessionId>` links to `/presentation/<sessionId>`.
+- Contexts: `AuthContext` (Sai Commons session + SSO sync + cache scope), `SongsContext` (catalog + saved favorites key `sai-bhajans:saved-song-ids`), `LiveSessionContext` (current live queue persisted at `sai-bhajans:live-session`).
+- Data cache: `lib/cache.ts` (`appCache`, `CACHE_KEYS`, `CACHE_TTLS`, user-scoped keys), `lib/cacheCore.ts` (SWR, dedupe, ETag/304, invalidation safety), `lib/kvStorage.ts` (IndexedDB on web with legacy localStorage migration; AsyncStorage on native). Invalidate affected keys after mutations (`songs.ts`, `presentation.ts`, etc.).
+- API base URL resolves `EXPO_PUBLIC_API_URL` then `EXPO_PUBLIC_API_BASE_URL`, otherwise localhost in dev/local web and `https://saibhajanstudio-api.s9veda.org` in production. Sai Commons base/key are configured in `lib/saicommons.ts` and passed to `@saicommons/drawer`.
+- Sharing: use `lib/shareSong.ts` / `lib/webShare.ts` (Web Share API with clipboard fallback) and `lib/liveShare.ts` for live session links (`/import-live?q=...`). Base share URL is `https://saibhajanstudio.s9veda.org`.
+- Presentation/template code is split across `lib/presentation.ts`, `presentationHtml.ts`, `templateLayout.ts`, `templateEditorOps.ts`, `templateFiles.ts`, `pptxCodec.ts`, `pptxIo.ts`, `offlinePresentations.ts`, `offlineMediaStore.ts`, `slideAudio.ts`, `slideVideo.ts`, and controls in `components/` + `components/templateEditor/`. Keep the interactive canvas, preview, and PPTX export/import behavior aligned when changing layout JSON.
+- Localization: 8 locales (`en, es, hi, fr, it, ru, te, ta`) in `i18n/translations/<locale>/app.ts`. Locale preference is stored under `@saibhajanstudio_locale`; `Document` lang/title update on web. Add keys to all 8 locales with matching `{placeholders}` or `tests/i18n.localization.test.mjs` fails. `@saicommons/drawer` has its own locale support wired through `DrawerLanguageProvider`.
+- Dialogs: center standard dialogs and nested dialogs on all platforms, except positioned pop-up menus. Keep nested dialogs smaller than their parent. Escape must close only the topmost dialog/popup (see `webKeyboard.ts`, `ColorPicker` guard, `BottomSheetModal`, `PitchEditorModal`). Alerts and confirmations go through `lib/alerts.ts` (`AlertDialogHost`).
+- UI text uses "bhajans", not "songs", in user-facing copy. Header title is "Sri Sathya Sai Bhajan Studio". Do not change generated `src/ios`/`src/android`; change `app.json` or config plugins.
+- Admin tools are registered in `ProfileDrawer.tsx` for admins only: JSON bhajan import with diff preview/dedupe, song merge/dedupe, CSV singers-and-pitches import. Use `lib/pitchNormalization.ts` and `lib/songMatcher.ts` for matching/normalization changes.
+
+## Checks and tests
+
+- `npm test` - All Node tests (`tests/*.test.mjs`), covering API route contracts, cache contracts, Turso client, web API integration, i18n, cache/kv storage, live session files, pitch filters, presentation lyrics/navigation/PPTX/templates, singer merge, song filters, alerts, sharing.
+- `npm run typecheck` - Root typecheck (includes tests and scripts).
+- `npm run typecheck:app` - App typecheck from `src` (excludes API).
+- `npm run lint` - Expo lint in `src`; currently fails on existing rule errors across several files. Do not add new errors; fix touched files where practical.
+- `node --test tests/<file>.test.mjs` - Run one test file.
+- Contract tests import real route handlers with a fake `query`/`env`; update them when route contracts, validation, or cache headers change.
+- Tests must not need live Turso, R2, Sai Commons, or network access.
+
+## Deployment
+
+- Web: `npm run build:web` (requires `env/.prod.vars` with `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`) then `npm run deploy:web`. Build output is `src/dist`; `src/web/wrangler.jsonc` serves it as SPA assets.
+- API: `bash scripts/deploy-api.sh` (injects secrets from `env/.prod.vars` + `.api`) or `npm run api:deploy`. Worker `saibhajanstudio-api` binds R2 bucket `saibhajanstudio-media`.
+- Native: `bash scripts/build-ios.sh` / `bash scripts/build-android.sh` upload EAS production config and build; `bash scripts/deploy-ios.sh` / `bash scripts/deploy-android.sh` submit. Build profiles are in `src/eas.json`; project owner `s9veda`.
+- Maintenance: `node scripts/convert-r2-wav-to-mp3.mjs` converts `.wav` objects in R2 to MP3, updates template JSON references in the production Turso DB, and backs up templates to a temp folder (use `--dry-run` first).
+
+## Docs upkeep
+
+- When routes, env vars, scripts, schema, locales, EAS config, or drawer workflow change, update the matching doc: `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/REQUIREMENTS.md`, `src/api/README.md`, `scripts/README.md`, `env/README.md`, `database/README.md`, or `tests/README.md`.
+- Keep this file concise and factual. Do not document commands or files that do not exist.

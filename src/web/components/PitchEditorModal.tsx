@@ -84,23 +84,9 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
     ? t('pitches.selectSongTitle')
     : pickerMode === 'singer'
       ? t('pitches.selectSingerTitle')
-      : pickerMode === 'pitch'
-        ? t('pitches.selectPitchTitle')
-        : isEditing
-          ? t('pitches.updatePitch')
-          : t('pitches.addPitch');
-
-  return (
-    <BottomSheetModal
-      visible={visible}
-      title={pickerTitle}
-      onClose={() => pickerMode ? setPickerMode(null) : onClose()}
-      onBackdropPress={onClose}
-      closeLabel={pickerMode ? t('pitches.backToForm') : t('common.close')}
-      backdropLabel={t('pitches.closeEditor')}
-    >
-
-          {pickerMode ? (
+      : t('pitches.selectPitchTitle');
+  const mainTitle = isEditing ? t('pitches.updatePitch') : t('pitches.addPitch');
+  const pickerContent = pickerMode ? (
             <>
               {pickerMode !== 'pitch' ? (
                 <View style={styles.searchBox}>
@@ -117,6 +103,7 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                 </View>
               ) : null}
               <FlatList<Song | Singer | string>
+                style={styles.optionsListScroll}
                 keyboardShouldPersistTaps="handled"
                 data={pickerMode === 'song' ? filteredSongs : pickerMode === 'singer' ? filteredSingers : PITCH_OPTIONS}
                 keyExtractor={(item) => typeof item === 'string' ? item : item.id}
@@ -154,7 +141,17 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                 }}
               />
             </>
-          ) : (
+          ) : null;
+
+  return (
+    <>
+    <BottomSheetModal
+      visible={visible}
+      title={mainTitle}
+      onClose={onClose}
+      closeLabel={t('common.close')}
+      backdropLabel={t('pitches.closeEditor')}
+    >
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <Text style={styles.fieldLabel}>{t('pitches.songLabel')}</Text>
               <Pressable
@@ -217,14 +214,26 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                 <Text style={styles.submitLabel}>{isSubmitting ? t('common.saving') : isEditing ? t('pitches.updatePitch') : t('pitches.addPitch')}</Text>
               </Pressable>
             </ScrollView>
-          )}
     </BottomSheetModal>
+    <BottomSheetModal
+      visible={visible && pickerMode !== null}
+      title={pickerTitle}
+      onClose={() => setPickerMode(null)}
+      closeLabel={t('pitches.backToForm')}
+      backdropLabel={t('pitches.closeEditor')}
+      contentMaxWidth={420}
+      maxHeightRatio={0.75}
+    >
+      {pickerContent}
+    </BottomSheetModal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.surface },
   searchInput: { flex: 1, minHeight: 44, color: colors.ink, fontSize: 14 },
+  optionsListScroll: { flexShrink: 1, minHeight: 0 },
   optionsList: { paddingBottom: 12 },
   separator: { height: 1, backgroundColor: colors.line },
   optionRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 10 },

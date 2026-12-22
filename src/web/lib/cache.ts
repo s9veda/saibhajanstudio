@@ -17,6 +17,7 @@ export const CACHE_KEYS = {
   singersAll: (scope: string) => `user:${scope}:singers:all`,
   pitchesAll: (scope: string) => `user:${scope}:pitches:all`,
   centersAll: (scope: string) => `user:${scope}:centers:all`,
+  templateMedia: (folder: string) => `templateFiles:${folder}`,
 };
 
 export const CACHE_TTLS = {
@@ -27,6 +28,7 @@ export const CACHE_TTLS = {
   singersMs: 2 * 60_000,
   pitchesMs: 2 * 60_000,
   centersMs: 5 * 60_000,
+  templateMediaMs: 2 * 60_000,
 };
 
 let activeCacheScope = 'public';

@@ -25,6 +25,7 @@ import {
   Minus,
   Plus,
   RemoveFormatting,
+  Sparkles,
   TextAlignCenter,
   TextAlignEnd,
   TextAlignStart,
@@ -61,6 +62,8 @@ interface TemplateWysiwygToolbarProps {
   onAlignSelection: (alignment: SlideAlignment) => void;
   onToggleLock: () => void;
   onTrimToText: () => void;
+  onTrimAndCenterAllText: () => void;
+  canTrimAndCenterAllText: boolean;
   onToggleInlineEdit: () => void;
 }
 
@@ -98,6 +101,8 @@ export function TemplateWysiwygToolbar({
   onAlignSelection,
   onToggleLock,
   onTrimToText,
+  onTrimAndCenterAllText,
+  canTrimAndCenterAllText,
   onToggleInlineEdit,
 }: TemplateWysiwygToolbarProps) {
   const { t } = useTranslation();
@@ -507,6 +512,19 @@ export function TemplateWysiwygToolbar({
           style={[styles.wysiwygIconBtn, !canTrim && styles.disabledButton]}
         >
           <Crop size={13} color="#374151" />
+        </Pressable>
+
+        {/* Trim & Center All Text */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('templates.trimAndCenterAllText')}
+          accessibilityState={{ disabled: !canTrimAndCenterAllText }}
+          disabled={!canTrimAndCenterAllText}
+          onPress={onTrimAndCenterAllText}
+          {...preserveSelectionProps}
+          style={[styles.wysiwygIconBtn, !canTrimAndCenterAllText && styles.disabledButton]}
+        >
+          <Sparkles size={13} color="#B45309" />
         </Pressable>
 
         {/* Edit on Slide / Done */}

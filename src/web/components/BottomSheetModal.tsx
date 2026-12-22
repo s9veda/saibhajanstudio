@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { colors } from '../lib/theme';
@@ -19,6 +20,8 @@ interface BottomSheetModalProps {
   closeLabel: string;
   backdropLabel?: string;
   headerRight?: ReactNode;
+  contentMaxWidth?: number;
+  maxHeightRatio?: number;
   children: ReactNode;
 }
 
@@ -30,11 +33,14 @@ export function BottomSheetModal({
   closeLabel,
   backdropLabel,
   headerRight,
+  contentMaxWidth = 560,
+  maxHeightRatio = 0.86,
   children,
 }: BottomSheetModalProps) {
+  const { height } = useWindowDimensions();
   return (
     <Modal
-      animationType="slide"
+      animationType="fade"
       onRequestClose={onClose}
       presentationStyle="overFullScreen"
       transparent
@@ -52,7 +58,12 @@ export function BottomSheetModal({
           pointerEvents="box-none"
           style={styles.keyboardAvoiding}
         >
-          <View style={styles.sheet}>
+          <View
+            style={[
+              styles.sheet,
+              { maxWidth: contentMaxWidth, maxHeight: Math.round(height * maxHeightRatio) },
+            ]}
+          >
             <View style={styles.header}>
               <Text style={styles.title}>{title}</Text>
               <View style={styles.headerActions}>
@@ -78,16 +89,19 @@ export function BottomSheetModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
     backgroundColor: 'rgba(16, 29, 23, 0.42)',
   },
-  scrim: { flex: 1 },
-  keyboardAvoiding: { width: '100%' },
+  scrim: { ...StyleSheet.absoluteFill },
+  keyboardAvoiding: { width: '100%', maxWidth: 560, alignItems: 'center' },
   sheet: {
-    maxHeight: '86%',
+    width: '100%',
+    maxWidth: 560,
+    overflow: 'hidden',
     backgroundColor: colors.paper,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderRadius: 16,
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 24,

@@ -44,6 +44,7 @@ import {
   type PresentationTemplateSlide,
   type PresentationTextStyle,
 } from '../../lib/presentation';
+import { confirmAction } from '../../lib/alerts';
 import { navigateBackOrReplace } from '../../lib/navigation';
 import {
   buildSlideLyricsHtml,
@@ -130,13 +131,14 @@ function dullContrastingColor(bgColor: string): string {
 }
 
 export default function SessionPresentationScreen() {
-  const { id, songId, singerName, singerGender, pitch, returnTo } = useLocalSearchParams<{
+  const { id, songId, singerName, singerGender, pitch, returnTo, skipExitConfirm } = useLocalSearchParams<{
     id: string;
     songId?: string;
     singerName?: string;
     singerGender?: string;
     pitch?: string;
     returnTo?: string;
+    skipExitConfirm?: string;
   }>();
   const isSingleSong = id === 'song';
   const insets = useSafeAreaInsets();
@@ -604,6 +606,16 @@ export default function SessionPresentationScreen() {
     navigateBackOrReplace(id === 'live' ? '/live' : isSingleSong ? singleSongFallback : '/presentation');
   }, [id, isSingleSong, returnTo]);
 
+  const requestExitPresentation = useCallback(() => {
+    confirmAction({
+      title: tRef.current('presentations.confirmExitTitle'),
+      message: tRef.current('presentations.confirmExitMessage'),
+      confirmLabel: tRef.current('common.close'),
+      cancelLabel: tRef.current('presentations.confirmExitStay'),
+      onConfirm: exitPresentation,
+    });
+  }, [exitPresentation]);
+
   useWebKeyEvents((event) => {
     if (!showTemplatePickerRef.current && hasOpenModalDialog()) return false;
     const isShift = event.shiftKey === true;
@@ -628,7 +640,11 @@ export default function SessionPresentationScreen() {
         setShowTemplatePicker(false);
         break;
       case 'exitPresentation':
-        exitPresentation();
+        if (skipExitConfirm === '1') {
+          exitPresentation();
+        } else {
+          requestExitPresentation();
+        }
         break;
       case 'next':
         setIndex((current) => nextSlideIndex(current, deckLength.current));

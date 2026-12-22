@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { compareNames } from '@saicommons/drawer';
 import {
   Copy,
   Download,
@@ -184,10 +185,12 @@ export default function TemplatesScreen() {
 
   const visibleTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return accessibleTemplates;
-    return accessibleTemplates.filter((item) => (
-      `${item.name} ${item.description || ''}`.toLowerCase().includes(needle)
-    ));
+    const matching = needle
+      ? accessibleTemplates.filter((item) => (
+          `${item.name} ${item.description || ''}`.toLowerCase().includes(needle)
+        ))
+      : accessibleTemplates;
+    return [...matching].sort((first, second) => compareNames(first.name, second.name));
   }, [accessibleTemplates, query]);
 
   function openCreate() {

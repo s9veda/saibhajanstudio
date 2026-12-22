@@ -31,6 +31,7 @@ globalThis.__mockQuery = async (sql, params = [], env) => {
       created_by: 'admin', updated_by: 'editor',
     }];
   }
+  if (sql.includes('FROM song_singer_pitches') && sql.includes('WHERE song_id = ? AND singer_id = ?')) return [];
   if (sql.includes('FROM song_singer_pitches')) return [{
     id: 'pitch-1', song_id: 'song-1', singer_id: 'singer-1', song_name: 'Hari Song', pitch: 'C4',
     created_at: '2024-01-01T00:00:00Z', updated_at: '2024-01-02T00:00:00Z',
