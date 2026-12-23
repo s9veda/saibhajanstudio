@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { ArrowRight, Copy, Download, UsersRound } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   DrawerLanguageProvider,
   ProfileButton as SharedProfileButton,
@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
 import '../lib/saicommons';
 import { mergeSingers } from '../lib/singers';
+import { Text } from './AppText';
 
 function toDrawerUser(user: ReturnType<typeof useAuth>['user']): DrawerUser | null {
   if (!user) return null;

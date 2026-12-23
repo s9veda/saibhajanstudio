@@ -1,11 +1,12 @@
 import { X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from '../i18n';
 import { subscribeDialogs, type DialogRequest } from '../lib/alertDialogQueue';
 import { isEscapeKey } from '../lib/presentationNavigation';
 import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
+import { Text } from './AppText';
 
 export function AlertDialogHost() {
   const { t } = useTranslation();

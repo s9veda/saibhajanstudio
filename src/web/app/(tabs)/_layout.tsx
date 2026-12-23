@@ -15,7 +15,7 @@ export default function TabLayout() {
 
   const screenOptions = useMemo(() => ({
     headerShown: false,
-    sceneStyle: { backgroundColor: colors.paper },
+    sceneStyle: { backgroundColor: colors.white },
     tabBarActiveTintColor: colors.forest,
     tabBarInactiveTintColor: colors.muted,
     tabBarStyle: {
@@ -23,7 +23,7 @@ export default function TabLayout() {
       paddingTop: 6,
       paddingBottom: bottomPadding,
       borderTopColor: colors.line,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.white,
     },
     tabBarLabelStyle: { fontSize: 10, fontWeight: '600' as const, marginTop: 1 },
   }), [bottomPadding]);

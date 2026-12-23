@@ -7,12 +7,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { useTranslation } from '../i18n';
 import type { PresentationTemplate } from '../lib/presentation';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 export interface SessionTemplatePickerProps {
   templates: PresentationTemplate[];
@@ -232,7 +232,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
     fontSize: 20,
-    fontFamily: Platform.OS === 'android' ? 'serif' : 'Georgia',
     color: colors.ink,
   },
   closeButton: {

@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
@@ -15,6 +14,7 @@ import {
 import { resolveMediaUrl } from '../lib/mediaUpload';
 import { buildYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../lib/slideVideo';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 export interface SlideVideoPlayerProps {
   url: string;

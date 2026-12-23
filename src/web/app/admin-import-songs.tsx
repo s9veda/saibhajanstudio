@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -15,6 +14,7 @@ import { SongComparison, normalizeComparable } from '../components/SongCompariso
 import { navigateBackOrReplace } from '../lib/navigation';
 import { extractReferencePitches, fetchSongs, createSong, updateSong, type Song, type SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from '../components/AppText';
 
 interface ImportProgress {
   total: number;
@@ -591,7 +591,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
   },
   backButton: { padding: 4 },
-  headerTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19, flex: 1 },
+  headerTitle: { color: colors.ink, fontSize: 19, flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 14 },
   intro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   infoBox: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 12, gap: 6 },

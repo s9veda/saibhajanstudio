@@ -9,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -35,6 +34,7 @@ import {
 import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../lib/presentationHtml';
 import { colors } from '../../lib/theme';
 import { useWebEscape } from '../../lib/webKeyboard';
+import { Text } from '../../components/AppText';
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
   detailScroll: { flex: 1 },
   loadingScreen: { flex: 1, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
   loadingText: { color: colors.muted, marginTop: 12, fontSize: 13 },
-  notFoundTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 23 },
+  notFoundTitle: { color: colors.ink, fontSize: 23 },
   backTextButton: { marginTop: 16, padding: 10 },
   backText: { color: colors.forest, fontSize: 14, fontWeight: '600' },
   topBar: { height: 54, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   detailContent: { paddingHorizontal: 24, paddingBottom: 42 },
   songIntro: { alignItems: 'center', paddingTop: 16, paddingBottom: 27 },
   songEyebrow: { color: colors.saffron, fontSize: 10, fontWeight: '700', letterSpacing: 1.8 },
-  songTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 29, lineHeight: 36, textAlign: 'center', marginTop: 8 },
+  songTitle: { color: colors.ink, fontSize: 29, lineHeight: 36, textAlign: 'center', marginTop: 8 },
   deityName: { color: colors.muted, fontSize: 13, marginTop: 6 },
   metadataRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
   pitchLine: { color: colors.ink, fontSize: 12, textAlign: 'center', marginTop: 12 },
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
   lyricsLabel: { color: colors.saffron, fontSize: 10, fontWeight: '700', letterSpacing: 1.6 },
   lyricsRule: { flex: 1, height: 1, backgroundColor: colors.line },
   lyricsCard: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 8, paddingHorizontal: 19, paddingVertical: 22 },
-  lyricsText: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19, lineHeight: 34, textAlign: 'center' },
+  lyricsText: { color: colors.ink, fontSize: 19, lineHeight: 34, textAlign: 'center' },
   noLyrics: { color: colors.muted, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 8, fontSize: 14, textAlign: 'center', paddingHorizontal: 20, paddingVertical: 28 },
   meaningBlock: { marginTop: 34, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
   meaningBody: { marginTop: 12 },

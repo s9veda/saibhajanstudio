@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { liveSessionItemKey, useLiveSession } from '../contexts/LiveSessionContext';
 import { useTranslation } from '../i18n';
 import { showAlert } from '../lib/alerts';
 import { parseLiveShare } from '../lib/liveShare';
 import { colors } from '../lib/theme';
+import { Text } from '../components/AppText';
 
 export default function ImportLiveScreen() {
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -70,7 +71,7 @@ export default function ImportLiveScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper, padding: 20 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 22 },
+  title: { color: colors.ink, fontSize: 22 },
   body: { color: colors.muted, fontSize: 13, marginTop: 6, marginBottom: 12 },
   list: { flex: 1, marginBottom: 12 },
   row: { color: colors.ink, fontSize: 13, lineHeight: 20 },

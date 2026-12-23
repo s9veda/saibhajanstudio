@@ -1,4 +1,4 @@
-import { Text, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import type { AccountCenter } from '../../lib/singers';
 import type { AspectRatio, NormalizedTemplateDraft } from '../../lib/templateLayout';
@@ -8,6 +8,7 @@ import { PropertyCheckbox, PropertySelect } from '../TemplatePropertiesControls'
 import { ASPECT_RATIO_OPTIONS } from './TemplateEditorControls';
 import { CollapsiblePanel } from './CollapsiblePanel';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateMetadataCardProps {
   draft: NormalizedTemplateDraft;

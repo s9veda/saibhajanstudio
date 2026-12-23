@@ -17,7 +17,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -33,6 +32,7 @@ import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
 import { SlideAudioPlayerBar } from './SlideAudioPlayerBar';
 import { TemplateSlidePreview } from './TemplateSlidePreview';
+import { Text } from './AppText';
 
 interface TemplatePreviewModalProps {
   visible: boolean;

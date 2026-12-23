@@ -7,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { useTranslation } from '../i18n';
@@ -16,6 +15,7 @@ import { analyzeSingerMerge, isSelfAdminDeleted } from '../lib/singerMerge';
 import type { AccountCenter, Singer, SingerSongPitch, SingerUser } from '../lib/singers';
 import { colors } from '../lib/theme';
 import { CenterBadge } from './CenterBadge';
+import { Text } from './AppText';
 
 interface SingerMergeModalProps {
   selectedSingers: Singer[];
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19, fontWeight: '700' },
+  title: { color: colors.ink, fontSize: 19, fontWeight: '700' },
   closeButton: {
     width: 34,
     height: 34,

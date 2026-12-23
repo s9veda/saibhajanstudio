@@ -1,5 +1,5 @@
 import { X } from 'lucide-react-native';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import type { MediaUploadKind } from '../../lib/mediaUpload';
 import type {
@@ -31,6 +31,7 @@ import {
 } from './TemplateEditorControls';
 import { CollapsiblePanel } from './CollapsiblePanel';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 type ElementBox = {
   x: number;

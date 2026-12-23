@@ -17,13 +17,14 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { AddFab } from '../../components/AddFab';
 import { SearchBar } from '../../components/SearchBar';
 import { TemplateCenterPicker } from '../../components/TemplateCenterPicker';
+import { CenterBadge } from '../../components/CenterBadge';
 import { TemplateEditorModal } from '../../components/TemplateEditorModal';
 import { TemplatePreviewModal } from '../../components/TemplatePreviewModal';
 import { useAuth } from '../../contexts/AuthContext';
@@ -56,10 +57,13 @@ import {
 import { exportTemplateToPptx, pickAndImportPptxTemplate } from '../../lib/pptxIo';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
+import { Text } from '../../components/AppText';
 
 export default function TemplatesScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -439,13 +443,9 @@ export default function TemplatesScreen() {
           const refSlideNumber = (item.referenceSlideIndex ?? 0) + 1;
           const canEdit = canUserEditTemplate(item, user);
           const itemCenterIds = item.centerIds || [];
-          const centersLabel = itemCenterIds.length === 0
-            ? t('templates.allCentersBadge')
-            : itemCenterIds
-                .map((centerId) => centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId }))
-                .join(', ');
           return (
-            <View style={styles.row}>
+            <View style={[styles.row, isWideLayout && styles.rowWide]}>
+              <View style={styles.rowCopy}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('templates.previewNamed', { name: item.name })}
@@ -454,20 +454,47 @@ export default function TemplatesScreen() {
                   draft: draftFromTemplate(item),
                   slideIndex: 0,
                 })}
-                style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.rowTitleWrap, pressed && styles.pressed]}
               >
                 <View style={styles.rowHeader}>
-                  <Text numberOfLines={1} style={styles.rowTitle}>{item.name}</Text>
+                  <Text style={styles.rowTitle}>{item.name}</Text>
                   {item.isDefault ? <Text style={styles.defaultBadge}>{t('presentations.defaultBadge')}</Text> : null}
                 </View>
-                {item.description ? (
-                  <Text numberOfLines={2} style={styles.rowDescription}>{item.description}</Text>
-                ) : null}
-                <Text numberOfLines={2} style={styles.rowMeta}>
-                  {item.aspectRatio || '16:9'} · {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })} · {t('templates.referenceNumber', { number: refSlideNumber })} · {centersLabel}
-                </Text>
               </Pressable>
-              <View style={tabScreenStyles.rowActions}>
+              <Pressable
+                accessible={false}
+                onPress={() => setPreviewState({
+                  name: item.name,
+                  draft: draftFromTemplate(item),
+                  slideIndex: 0,
+                })}
+                style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
+              >
+                {item.description ? (
+                  <Text numberOfLines={1} style={styles.rowDescription}>{item.description}</Text>
+                ) : null}
+                <View style={styles.rowMetaRow}>
+                  <Text style={[styles.aspectPill, (item.aspectRatio || '16:9') === '4:3' ? styles.aspectPillBlue : styles.aspectPillRed]}>
+                    {item.aspectRatio || '16:9'}
+                  </Text>
+                  <Text style={styles.rowMeta}>
+                    {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })} · {t('templates.referenceNumber', { number: refSlideNumber })}
+                  </Text>
+                  {itemCenterIds.length === 0 ? (
+                    <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
+                  ) : (
+                    itemCenterIds.map((centerId) => (
+                      <CenterBadge
+                        key={centerId}
+                        name={centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId })}
+                        color={centerById.get(centerId)?.badgeTextColor}
+                      />
+                    ))
+                  )}
+                </View>
+              </Pressable>
+              </View>
+              <View style={[styles.rowActions, isWideLayout ? styles.rowActionsRight : styles.rowActionsBelow]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('templates.previewNamed', { name: item.name })}
@@ -476,30 +503,30 @@ export default function TemplatesScreen() {
                     draft: draftFromTemplate(item),
                     slideIndex: 0,
                   })}
-                  style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
                 >
-                  <Eye color={colors.forest} size={17} strokeWidth={1.8} />
-                  <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.preview')}</Text>
+                  <Eye color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                  {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.preview')}</Text> : null}
                 </Pressable>
                 {canEdit ? (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('songs.editNamed', { name: item.name })}
                     onPress={() => openEdit(item)}
-                    style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+                    style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
                   >
-                    <Pencil color={colors.forest} size={17} strokeWidth={1.8} />
-                    <Text numberOfLines={1} style={styles.actionLabel}>{t('common.edit')}</Text>
+                    <Pencil color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                    {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('common.edit')}</Text> : null}
                   </Pressable>
                 ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('templates.duplicateNamed', { name: item.name })}
                   onPress={() => openDuplicate(item)}
-                  style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
                 >
-                  <Copy color={colors.forest} size={17} strokeWidth={1.8} />
-                  <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.duplicate')}</Text>
+                  <Copy color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                  {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.duplicate')}</Text> : null}
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -508,25 +535,28 @@ export default function TemplatesScreen() {
                   onPress={() => void handleExportPptx(item)}
                   style={({ pressed }) => [
                     styles.actionButton,
+                    !isWideLayout && styles.actionButtonMobile,
                     exportingTemplateId !== null && exportingTemplateId !== item.id && styles.disabled,
                     pressed && styles.pressed,
                   ]}
                 >
                   {exportingTemplateId === item.id
-                    ? <ActivityIndicator color={colors.forest} size="small" />
-                    : <Download color={colors.forest} size={17} strokeWidth={1.8} />}
-                  <Text numberOfLines={1} style={styles.actionLabel}>
-                    {exportingTemplateId === item.id ? t('templates.exportingPptx') : t('templates.exportPptx')}
-                  </Text>
+                    ? <ActivityIndicator color={isWideLayout ? colors.forest : colors.muted} size="small" />
+                    : <Download color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                  {isWideLayout ? (
+                    <Text numberOfLines={1} style={styles.actionLabel}>
+                      {exportingTemplateId === item.id ? t('templates.exportingPptx') : t('templates.exportPptx')}
+                    </Text>
+                  ) : null}
                 </Pressable>
                 {item.isDefault ? (
                   <View
                     accessibilityLabel={t('presentations.defaultTemplate')}
                     accessibilityState={{ selected: true }}
-                    style={styles.actionButton}
+                    style={[styles.actionButton, !isWideLayout && styles.actionButtonMobile]}
                   >
-                    <Star color={colors.saffron} fill={colors.saffron} size={17} strokeWidth={1.8} />
-                    <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text>
+                    <Star color={colors.saffron} fill={colors.saffron} size={17} strokeWidth={1.3} />
+                    {isWideLayout ? <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text> : null}
                   </View>
                 ) : (
                   <Pressable
@@ -536,14 +566,15 @@ export default function TemplatesScreen() {
                     onPress={() => void handleSetDefault(item)}
                     style={({ pressed }) => [
                       styles.actionButton,
+                      !isWideLayout && styles.actionButtonMobile,
                       settingDefaultId === item.id && styles.disabled,
                       pressed && styles.pressed,
                     ]}
                   >
                     {settingDefaultId === item.id
                       ? <ActivityIndicator color={colors.saffron} size="small" />
-                      : <Star color={colors.saffron} size={17} strokeWidth={1.8} />}
-                    <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text>
+                      : <Star color={colors.saffron} size={17} strokeWidth={1.3} />}
+                    {isWideLayout ? <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text> : null}
                   </Pressable>
                 )}
                 {canEdit ? (
@@ -554,14 +585,15 @@ export default function TemplatesScreen() {
                     onPress={() => setDeletingTarget(item)}
                     style={({ pressed }) => [
                       styles.actionButton,
+                      !isWideLayout && styles.actionButtonMobile,
                       deletingId === item.id && styles.disabled,
                       pressed && styles.pressed,
                     ]}
                   >
                     {deletingId === item.id
                       ? <ActivityIndicator color={colors.rose} size="small" />
-                      : <Trash2 color={colors.rose} size={17} strokeWidth={1.8} />}
-                    <Text numberOfLines={1} style={styles.deleteLabel}>{t('common.delete')}</Text>
+                      : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                    {isWideLayout ? <Text numberOfLines={1} style={styles.deleteLabel}>{t('common.delete')}</Text> : null}
                   </Pressable>
                 ) : null}
               </View>
@@ -698,8 +730,8 @@ export default function TemplatesScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
+  screen: { flex: 1, backgroundColor: colors.white },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   importFab: {
     position: 'absolute',
     top: 4,
@@ -728,16 +760,27 @@ const styles = StyleSheet.create({
   statusText: { color: colors.forestDeep, fontSize: 12, fontWeight: '600' },
   error: { color: colors.rose, fontSize: 12, lineHeight: 18, marginHorizontal: 18, marginTop: 8 },
   listContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24 },
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
-  rowMain: { flex: 1, marginRight: 6, paddingVertical: 8, gap: 2 },
+  row: { paddingHorizontal: 2, paddingVertical: 6 },
+  rowWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  rowCopy: { flex: 1, minWidth: 0 },
+  rowTitleWrap: {},
+  rowActions: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  rowActionsRight: { flexShrink: 0, marginLeft: 8 },
+  rowActionsBelow: { marginTop: 2, gap: 0 },
+  actionButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
+  rowMain: { gap: 2 },
   pressed: { opacity: 0.72 },
   rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowTitle: { color: colors.ink, fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  rowTitle: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   defaultBadge: { color: colors.forestDeep, backgroundColor: colors.sage, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1, fontSize: 9, fontWeight: '700' },
   rowDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  rowMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  aspectPill: { color: colors.white, fontSize: 9, lineHeight: 12, fontWeight: '400', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 999, overflow: 'hidden' },
+  aspectPillBlue: { backgroundColor: '#7EA6E0' },
+  aspectPillRed: { backgroundColor: '#E58A8A' },
   rowMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   duplicateCentersWrap: { marginTop: 12 },
-  actionButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  actionButton: { width: 40, height: 42, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   defaultActionLabel: { color: colors.saffron, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   deleteLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
@@ -747,7 +790,7 @@ const styles = StyleSheet.create({
   modalScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   dialogCard: { backgroundColor: colors.paper, borderRadius: 14, padding: 18, borderWidth: 1, borderColor: colors.line },
   dialogHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 },
-  dialogTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19 },
+  dialogTitle: { color: colors.ink, fontSize: 19 },
   dialogBody: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
   dialogClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   fieldLabel: { color: colors.muted, fontSize: 10, fontWeight: '700', marginBottom: 5 },

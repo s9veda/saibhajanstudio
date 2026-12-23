@@ -1,6 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { Song, SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface SongComparisonProps {
   before: Song;

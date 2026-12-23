@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
@@ -81,6 +80,7 @@ import { TemplateMetadataCard } from './templateEditor/TemplateMetadataCard';
 import { TemplatePropertiesPanel } from './templateEditor/TemplatePropertiesPanel';
 import { TemplateSlidePanel } from './templateEditor/TemplateSlidePanel';
 import { templateEditorStyles as styles } from './templateEditor/templateEditorStyles';
+import { Text } from './AppText';
 
 interface TemplateEditorModalProps {
   visible: boolean;

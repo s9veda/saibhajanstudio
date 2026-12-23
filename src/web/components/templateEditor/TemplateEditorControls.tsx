@@ -1,9 +1,10 @@
 import { Upload } from 'lucide-react-native';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import type { MediaUploadKind } from '../../lib/mediaUpload';
 import type { AspectRatio } from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 export const BG_SWATCHES = ['#152D33', '#1A1A2E', '#008080', '#21483B', '#4A2C2A', '#1E293B'];
 export const TEXT_SWATCHES = ['#ffffff', '#F7F4EC', '#FB7832', '#E6C08B', '#97A338', '#CCCCCC'];

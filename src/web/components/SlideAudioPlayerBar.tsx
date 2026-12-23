@@ -5,13 +5,13 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import type { ActiveAudioPlaybackState } from '../hooks/usePresentationAudio';
 import { useTranslation } from '../i18n';
 import { clampSeekTime, formatAudioTime } from '../lib/slideAudio';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 export interface SlideAudioPlayerBarProps {
   track: ActiveAudioPlaybackState;

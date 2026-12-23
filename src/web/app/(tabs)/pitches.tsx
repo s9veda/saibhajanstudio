@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ArrowRight, AudioLines, Check, Download, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
@@ -34,6 +34,7 @@ import { CenterBadge } from '../../components/CenterBadge';
 import { formatCount } from '../../lib/count';
 import { PitchEditorModal } from '../../components/PitchEditorModal';
 import { SearchBar } from '../../components/SearchBar';
+import { Text } from '../../components/AppText';
 
 const EMPTY_CENTER_IDS: number[] = [];
 const EMPTY_CENTERS: AccountCenter[] = [];
@@ -118,6 +119,8 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
   onDelete,
   t,
 }: PitchAssignmentRowProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const [isLivePending, setIsLivePending] = useState(false);
 
   async function toggleLive() {
@@ -135,51 +138,60 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
 
   const songLabel = item.songName || t('singers.songFallback');
   const singerLabel = item.singerName || t('singers.singerFallback');
+  const openRow = () => router.push(groupKind === 'song'
+    ? { pathname: '/(tabs)/pitches', params: { singerId: item.singerId } }
+    : { pathname: '/song/[id]', params: { id: item.songId } });
 
   return (
-    <View style={[styles.pitchRow, showDivider && styles.pitchRowDivider]}>
+    <View style={[styles.pitchRow, showDivider && styles.pitchRowDivider, isWideLayout && styles.pitchRowWide]}>
+      <View style={[styles.pitchCopyCol, isWideLayout && styles.pitchCopyColWide]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('pitches.openRowLabel', { song: songLabel, singer: singerLabel, pitch: item.pitch })}
-        onPress={() => router.push(groupKind === 'song'
-          ? { pathname: '/(tabs)/pitches', params: { singerId: item.singerId } }
-          : { pathname: '/song/[id]', params: { id: item.songId } })}
-        style={({ pressed }) => [styles.pitchMain, pressed && styles.rowPressed]}
+        onPress={openRow}
+        style={({ pressed }) => [styles.pitchTitleWrap, pressed && styles.rowPressed]}
       >
-        <View style={styles.pitchCopy}>
-          {groupKind === 'song' ? (
-            <View style={styles.singerTitleRow}>
-              <Text numberOfLines={1} style={[styles.subRowTitle, { color: singerNameColor(singerGender) }]}>
-                {item.singerName || t('singers.singerFallback')}
-              </Text>
-              {singerCenters.map((center) => (
-                <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
-              ))}
-            </View>
-          ) : (
-            <>
-              <Text numberOfLines={1} style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
-              <View style={styles.refPitchRow}>
-                <Text numberOfLines={1} style={styles.refLine}>
-                  <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
-                  {formatReferencePitch(refGents) || t('common.missing')}
-                  {'  •  '}
-                  <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
-                  {formatReferencePitch(refLadies) || t('common.missing')}
-                </Text>
-                <View style={styles.pitchBadgeInline}>
-                  <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
-                </View>
-              </View>
-            </>
-          )}
-        </View>
         {groupKind === 'song' ? (
-          <View style={styles.pitchBadge}>
-            <Text style={styles.pitchBadgeText}>{item.pitch}</Text>
+          <View style={styles.subRowTitleRow}>
+            <Text style={[styles.subRowTitle, { color: singerNameColor(singerGender) }]}>
+              {item.singerName || t('singers.singerFallback')}
+            </Text>
+            {singerCenters.map((center) => (
+              <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+            ))}
+            <View style={styles.pitchBadgeInline}>
+              <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
+            </View>
           </View>
-        ) : null}
+        ) : (
+          <Text style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
+        )}
       </Pressable>
+      {groupKind === 'song' ? null : (
+        <View style={styles.pitchBody}>
+          <Pressable
+            accessible={false}
+            onPress={openRow}
+            style={({ pressed }) => [styles.pitchCopy, pressed && styles.rowPressed]}
+          >
+            <View style={styles.refPitchRow}>
+              <Text style={styles.refLine}>
+                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                {formatReferencePitch(refGents) || t('common.missing')}
+                {' · '}
+                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                {formatReferencePitch(refLadies) || t('common.missing')}
+              </Text>
+              <Text style={styles.refLine}>·</Text>
+              <View style={styles.pitchBadgeInline}>
+                <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
+              </View>
+            </View>
+          </Pressable>
+        </View>
+      )}
+      </View>
+      <View style={[styles.pitchActions, isWideLayout ? styles.pitchActionsRight : styles.pitchActionsBelow]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('songs.presentNamed', { name: songLabel })}
@@ -195,10 +207,10 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             skipExitConfirm: '1',
           },
         })}
-        style={styles.liveButton}
+        style={[styles.liveButton, !isWideLayout && styles.iconButtonMobile]}
       >
-        <Play color={colors.forest} fill={colors.forest} size={17} />
-        <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text>
+        <Play color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.2} />
+        {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text> : null}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -208,37 +220,40 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         accessibilityState={{ selected: isInLiveSession, disabled: isLivePending || isLiveLoading }}
         disabled={isLivePending || isLiveLoading}
         onPress={() => void toggleLive()}
-        style={[styles.liveButton, isInLiveSession && styles.liveButtonSelected]}
+        style={[styles.liveButton, !isWideLayout && styles.iconButtonMobile, isInLiveSession && styles.liveButtonSelected]}
       >
         {isLivePending
           ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
-          : isInLiveSession ? <Check color={colors.white} size={17} /> : <ArrowRight color={colors.forest} size={18} />}
-        <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
+          : isInLiveSession ? <Check color={colors.white} size={17} strokeWidth={1.6} /> : <ArrowRight color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+        {isWideLayout ? (
+          <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
+        ) : null}
       </Pressable>
       {showManagementActions ? (
-        <View style={styles.pitchManagementActions}>
+        <>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('pitches.editPitchFor', { song: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onEdit(item)}
-            style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
+            style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
           >
-            <Pencil color={colors.forest} size={16} />
-            <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text>
+            <Pencil color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
+            {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text> : null}
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('pitches.deletePitchFor', { song: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onDelete(item)}
-            style={[styles.managementButton, (!item.id || isMutating) && styles.disabledAction]}
+            style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
           >
-            {isMutating ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-            <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text>
+            {isMutating ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+            {isWideLayout ? <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text> : null}
           </Pressable>
-        </View>
+        </>
       ) : null}
+      </View>
     </View>
   );
 });
@@ -251,6 +266,8 @@ export default function PitchesScreen() {
   );
   const { user, isLoading: isAuthLoading } = useAuth();
   const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const tRef = useRef(t);
   tRef.current = t;
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
@@ -493,33 +510,29 @@ export default function PitchesScreen() {
   const renderGroup = useCallback(({ item: group }: { item: PitchGroup }) => (
     <View style={styles.groupCard}>
       {group.kind === 'song' ? (
-        <View style={styles.groupHeaderRow}>
+        <View style={[styles.groupHeaderWide, isWideLayout && styles.groupHeaderRowWide]}>
+          <View style={[styles.groupHeaderCol, isWideLayout && styles.groupHeaderColWide]}>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/song/[id]', params: { id: group.songId } })}
-            style={({ pressed }) => [styles.groupHeaderMain, pressed && styles.rowPressed]}
+            style={({ pressed }) => [styles.groupTitleWrap, pressed && styles.rowPressed]}
           >
-            <Text numberOfLines={2} style={styles.groupSongTitle}>{group.title}</Text>
-            <Text numberOfLines={1} style={styles.groupMeta}>
-              <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
-              {formatReferencePitch(group.refGents) || t('common.missing')}
-              {'  •  '}
-              <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
-              {formatReferencePitch(group.refLadies) || t('common.missing')}
-            </Text>
+            <Text style={styles.groupSongTitle}>{group.title}</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('songs.presentNamed', { name: group.title })}
-            onPress={() => router.push({
-              pathname: '/presentation/[id]',
-              params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
-            })}
-            style={({ pressed }) => [styles.groupPresentButton, pressed && styles.rowPressed]}
-          >
-            <Play color={colors.forest} fill={colors.forest} size={17} />
-            <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text>
-          </Pressable>
+            <Pressable
+              accessible={false}
+              onPress={() => router.push({ pathname: '/song/[id]', params: { id: group.songId } })}
+              style={({ pressed }) => [styles.groupHeaderMain, pressed && styles.rowPressed]}
+            >
+              <Text style={styles.groupMeta}>
+                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                {formatReferencePitch(group.refGents) || t('common.missing')}
+                {'  •  '}
+                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                {formatReferencePitch(group.refLadies) || t('common.missing')}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <Pressable
@@ -527,14 +540,16 @@ export default function PitchesScreen() {
           onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { singerId: group.singerId } })}
           style={({ pressed }) => [styles.groupHeader, pressed && styles.rowPressed]}
         >
-          <Text numberOfLines={1} style={[styles.groupSingerTitle, { color: singerNameColor(group.gender) }]}>{group.title}</Text>
+          <View style={styles.subRowTitleRow}>
+            <Text style={[styles.groupSingerTitle, { color: singerNameColor(group.gender) }]}>{group.title}</Text>
+            {group.centers.map((center) => (
+              <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+            ))}
+          </View>
           <View style={styles.groupMetaRow}>
             <Text numberOfLines={1} style={styles.groupMetaInline}>
               {t(group.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: group.items.length })}
             </Text>
-            {group.centers.map((center) => (
-              <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
-            ))}
           </View>
         </Pressable>
       )}
@@ -560,7 +575,7 @@ export default function PitchesScreen() {
         />
       ))}
     </View>
-  ), [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById, resolveSingerCenters, t]);
+  ), [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById, resolveSingerCenters, isWideLayout, t]);
 
   if (isAuthLoading || (user && loadedForUser !== user.id)) {
     return (
@@ -658,7 +673,7 @@ export default function PitchesScreen() {
         {selectedSongId || selectedSingerId ? (
           <View style={styles.songFilterBar}>
             <View style={styles.songFilterPill}>
-              <AudioLines color={colors.forestDeep} size={13} strokeWidth={2} />
+              <AudioLines color={colors.muted} size={13} strokeWidth={2} />
               <Text numberOfLines={1} style={styles.songFilterText}>
                 {selectedSongId
                   ? t('pitches.filteredBySong', { name: selectedSongName })
@@ -671,7 +686,7 @@ export default function PitchesScreen() {
                 onPress={clearEntityFilter}
                 style={({ pressed }) => [styles.clearFilterButton, pressed && styles.rowPressed]}
               >
-                <X color={colors.forestDeep} size={14} strokeWidth={2.2} />
+                <X color={colors.muted} size={14} strokeWidth={2.2} />
               </Pressable>
             </View>
           </View>
@@ -739,7 +754,7 @@ function getGroupName(group: PitchGroup) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
+  screen: { flex: 1, backgroundColor: colors.white },
   pitchList: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingLabel: { color: colors.muted, fontSize: 13, marginTop: 12 },
@@ -747,49 +762,59 @@ const styles = StyleSheet.create({
   shareFab: { right: 64 },
   exportFab: { right: 110 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
-  segment: { flexDirection: 'row', backgroundColor: colors.sage, borderRadius: 16, padding: 2 },
+  segment: { flexDirection: 'row', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 2 },
   segmentOption: { minHeight: 27, paddingHorizontal: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  segmentOptionSelected: { backgroundColor: colors.saffronLight },
-  groupLabel: { color: colors.ink, fontSize: 12, fontWeight: '700' },
+  segmentOptionSelected: { backgroundColor: '#ECECEC' },
+  groupLabel: { color: colors.muted, fontSize: 12, fontWeight: '400' },
   groupLabelSpaced: { marginLeft: 8 },
-  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  filterLabelSelected: { color: colors.forestDeep },
+  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '400' },
+  filterLabelSelected: { color: colors.ink },
   songFilterBar: { paddingHorizontal: 16, paddingBottom: 10, alignItems: 'center' },
-  songFilterPill: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.saffronLight, borderRadius: 14, paddingLeft: 10, paddingRight: 6, paddingVertical: 5 },
-  songFilterText: { flexShrink: 1, color: colors.forestDeep, fontSize: 12, fontWeight: '600' },
+  songFilterPill: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingLeft: 10, paddingRight: 6, paddingVertical: 5 },
+  songFilterText: { flexShrink: 1, color: colors.muted, fontSize: 12, fontWeight: '400' },
   clearFilterButton: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  listContent: { backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
+  listContent: { backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },
-  groupCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 8, overflow: 'hidden' },
-  groupHeader: { paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#F7F4EC', borderBottomWidth: 1, borderBottomColor: colors.line },
-  groupHeaderRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F7F4EC', borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 4 },
-  groupHeaderMain: { flex: 1, paddingHorizontal: 12, paddingVertical: 10 },
-  groupPresentButton: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  groupSongTitle: { color: colors.ink, fontSize: 13, fontWeight: '700', lineHeight: 18 },
-  groupSingerTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
-  groupMeta: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 2 },
-  groupMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 3 },
+  groupCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 8, overflow: 'hidden' },
+  groupHeader: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line },
+  groupTitleWrap: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 0, backgroundColor: '#F4F5F5' },
+  groupHeaderWide: { backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 12 },
+  groupHeaderRowWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  groupHeaderCol: {},
+  groupHeaderColWide: { flex: 1, minWidth: 0 },
+  groupHeaderMain: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingTop: 0, paddingBottom: 8 },
+  groupSongTitle: { color: colors.ink, fontSize: 13, fontWeight: '700', lineHeight: 17 },
+  groupSingerTitle: { fontSize: 14, fontWeight: '700', lineHeight: 18 },
+  groupMeta: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 0 },
+  groupMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 0 },
   groupMetaInline: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   groupGap: { height: 10 },
-  pitchRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4 },
+  pitchRow: { paddingLeft: 12, paddingRight: 4, paddingVertical: 6 },
   pitchRowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
-  pitchMain: { flex: 1, minHeight: 52, paddingRight: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  liveButton: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  pitchRowWide: { flexDirection: 'row', alignItems: 'center' },
+  pitchCopyCol: { justifyContent: 'center' },
+  pitchCopyColWide: { flex: 1, minWidth: 0 },
+  pitchTitleWrap: { paddingRight: 8, paddingBottom: 0 },
+  pitchBody: { flexDirection: 'row', alignItems: 'center' },
+  pitchActions: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  pitchActionsRight: { flexShrink: 0, marginLeft: 8 },
+  pitchActionsBelow: { marginTop: 2, gap: 0 },
+  iconButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
+  liveButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   liveButtonSelected: { backgroundColor: colors.forest },
-  pitchManagementActions: { flexDirection: 'row', alignItems: 'center' },
-  managementButton: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  managementButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   selectedActionHint: { color: colors.white },
   disabledAction: { opacity: 0.35 },
   rowPressed: { opacity: 0.72 },
-  pitchCopy: { flex: 1, paddingVertical: 8 },
-  singerTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  subRowTitle: { color: colors.ink, fontSize: 12, fontWeight: '600', lineHeight: 16 },
-  refPitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  pitchCopy: { flex: 1, minWidth: 0, paddingRight: 6 },
+  subRowTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  subRowTitle: { color: colors.ink, fontSize: 12, fontWeight: '400', lineHeight: 16 },
+  refPitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 0 },
   refLine: { color: colors.muted, fontSize: 10, lineHeight: 14, flexShrink: 1 },
   pitchBadge: { minWidth: 36, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
-  pitchBadgeText: { color: colors.forestDeep, fontSize: 12, fontWeight: '700' },
+  pitchBadgeText: { color: colors.forestDeep, fontSize: 12, fontWeight: '400' },
   pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
-  pitchBadgeInlineText: { color: colors.forestDeep, fontSize: 10, fontWeight: '700', lineHeight: 14 },
+  pitchBadgeInlineText: { color: colors.forestDeep, fontSize: 10, fontWeight: '400', lineHeight: 14 },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   loadingMore: { paddingVertical: 14 },

@@ -1,10 +1,11 @@
 import { router, usePathname } from 'expo-router';
 import { ArrowLeft, Heart } from 'lucide-react-native';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileButton } from './ProfileDrawer';
 import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 export function AppHeader() {
   const pathname = usePathname();

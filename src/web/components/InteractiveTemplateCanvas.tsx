@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type ImageStyle,
   type ViewStyle,
@@ -47,6 +46,7 @@ import {
   type SongStyleKey,
 } from '../lib/templateEditorOps';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface InteractiveTemplateCanvasProps {
   slide: PresentationTemplateSlide;

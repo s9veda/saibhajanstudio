@@ -20,7 +20,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type ViewStyle,
@@ -82,6 +81,7 @@ import {
 import { colors } from '../../lib/theme';
 import { singerNameColor } from '../../lib/singerColors';
 import { hasOpenModalDialog, useWebKeyEvents } from '../../lib/webKeyboard';
+import { Text } from '../../components/AppText';
 
 type PresentationDeckSlide =
   | { kind: 'song'; songIndex: number }
@@ -1457,7 +1457,7 @@ const styles = StyleSheet.create({
   },
   loadingScreen: { flex: 1, backgroundColor: colors.forestDeep, alignItems: 'center', justifyContent: 'center', padding: 28 },
   loadingText: { color: '#D0DDD3', fontSize: 13, marginTop: 12 },
-  errorTitle: { color: colors.white, fontFamily: 'Georgia', fontSize: 22, textAlign: 'center' },
+  errorTitle: { color: colors.white, fontSize: 22, textAlign: 'center' },
   errorText: { color: '#F0C4B8', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 10 },
   exitLoading: { padding: 14, marginTop: 16 },
   exitLoadingLabel: { color: colors.saffronLight, fontSize: 14, fontWeight: '600' },
@@ -1498,7 +1498,7 @@ const styles = StyleSheet.create({
   zoomHintText: { color: colors.muted, fontSize: 11 },
   closeFooterButton: { minHeight: 34, paddingHorizontal: 16, borderRadius: 7, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center' },
   closeFooterButtonText: { color: colors.white, fontSize: 13, fontWeight: '600' },
-  songTitle: { color: colors.white, fontFamily: 'Georgia', fontSize: 28, lineHeight: 35, textAlign: 'center' },
+  songTitle: { color: colors.white, fontSize: 28, lineHeight: 35, textAlign: 'center' },
   slideError: { color: '#F0C4B8', fontSize: 14, lineHeight: 21, textAlign: 'center' },
   controls: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#426756' },
   controlButton: { flexShrink: 1, minHeight: 48, minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 4 },
@@ -1522,7 +1522,7 @@ const styles = StyleSheet.create({
   pickerScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   pickerSheet: { maxHeight: '78%', backgroundColor: colors.paper, borderTopLeftRadius: 18, borderTopRightRadius: 18, overflow: 'hidden' },
   pickerHeader: { minHeight: 82, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line },
-  pickerTitle: { color: colors.ink, fontSize: 21, fontFamily: 'Georgia' },
+  pickerTitle: { color: colors.ink, fontSize: 21 },
   pickerClose: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   templateList: { paddingHorizontal: 16, paddingVertical: 12 },
   templateLoader: { paddingVertical: 24 },

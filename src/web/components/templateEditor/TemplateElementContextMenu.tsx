@@ -20,7 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react-native';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import { measureTextOverlayInDom } from '../../lib/measureSlideText';
 import type { PresentationTemplateSlide } from '../../lib/presentation';
@@ -35,6 +35,7 @@ import {
 } from '../../lib/templateEditorOps';
 import type { AspectRatio } from '../../lib/templateLayout';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateElementContextMenuProps {
   elementMenu: { ref: CanvasElementRef; x: number; y: number } | null;

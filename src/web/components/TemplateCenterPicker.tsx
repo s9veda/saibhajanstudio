@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTranslation } from '../i18n';
 import type { AccountCenter } from '../lib/singers';
 import { colors } from '../lib/theme';
 import { CenterBadge } from './CenterBadge';
+import { Text } from './AppText';
 
 interface TemplateCenterPickerProps {
   centers: AccountCenter[];

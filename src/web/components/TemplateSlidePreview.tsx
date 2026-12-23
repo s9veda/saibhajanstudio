@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { PresentationTemplateSlide } from '../lib/presentation';
 import {
   buildSlideLyricsHtml,
@@ -23,6 +23,7 @@ import {
 import { colors } from '../lib/theme';
 import { SlideHtmlText } from './SlideHtmlText';
 import { SlideTemplateLayers } from './SlideTemplateLayers';
+import { Text } from './AppText';
 
 interface TemplateSlidePreviewProps {
   slide: PresentationTemplateSlide;

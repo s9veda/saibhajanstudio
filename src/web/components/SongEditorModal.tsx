@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { BottomSheetModal } from './BottomSheetModal';
 import { PITCH_OPTIONS, pitchOptionLabel } from '../lib/pitch';
 import { useTranslation } from '../i18n';
 import type { Song, SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface SongEditorModalProps {
   visible: boolean;

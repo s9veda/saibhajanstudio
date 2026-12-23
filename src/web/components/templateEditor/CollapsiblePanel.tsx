@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface CollapsiblePanelProps {
   title: string;

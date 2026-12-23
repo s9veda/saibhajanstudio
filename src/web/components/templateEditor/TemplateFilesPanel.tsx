@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
 import { Trash2 } from 'lucide-react-native';
 import { useTranslation } from '../../i18n';
 import type { PresentationAudioOverlay, PresentationTemplateSlide } from '../../lib/presentation';
@@ -16,6 +16,7 @@ import {
 } from '../../lib/templateFiles';
 import { colors } from '../../lib/theme';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateFilesPanelProps {
   slides: PresentationTemplateSlide[];

@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -17,6 +16,7 @@ import type { Singer, SingerSongPitch, SingerUser } from '../lib/singers';
 import type { Song } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { singerNameColor } from '../lib/singerColors';
+import { Text } from './AppText';
 
 interface PitchEditorModalProps {
   visible: boolean;

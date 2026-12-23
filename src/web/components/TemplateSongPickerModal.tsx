@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -14,6 +13,7 @@ import { useSongs } from '../contexts/SongsContext';
 import { useTranslation } from '../i18n';
 import { fetchSong, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface TemplateSongPickerModalProps {
   visible: boolean;

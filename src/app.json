@@ -97,7 +97,8 @@
       "expo-status-bar",
       "expo-font",
       "@saicommons/drawer",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-splash-screen"
     ],
     "extra": {
       "router": {

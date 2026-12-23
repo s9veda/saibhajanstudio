@@ -13,7 +13,7 @@ import {
   Undo2,
   Volume2,
 } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import type {
   PresentationTemplateSlide,
@@ -27,6 +27,7 @@ import { colors } from '../../lib/theme';
 import { InteractiveTemplateCanvas } from '../InteractiveTemplateCanvas';
 import { TemplateWysiwygToolbar } from './TemplateWysiwygToolbar';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateCanvasStageProps {
   isWideWorkspace: boolean;

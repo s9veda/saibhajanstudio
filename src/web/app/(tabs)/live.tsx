@@ -8,8 +8,8 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { BottomSheetModal } from '../../components/BottomSheetModal';
@@ -43,10 +43,13 @@ import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
 import { formatCount } from '../../lib/count';
 import { singerNameColor } from '../../lib/singerColors';
+import { Text } from '../../components/AppText';
 
 export default function LiveScreen() {
   const { user } = useAuth();
   const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const { items, isLoading, moveSong, moveSongTo, removeItem, replaceItems, clearSession } = useLiveSession();
   const { songs } = useSongCatalog();
   const [showSaveModal, setShowSaveModal] = useState(false);
@@ -282,10 +285,14 @@ export default function LiveScreen() {
             item.language ? { value: item.language } : null,
           ].filter((part): part is { value: string; color?: string } => part !== null);
           return (
-            <View style={styles.songRow}>
-            <Text style={styles.position}>{String(index + 1).padStart(2, '0')}</Text>
+            <View style={[styles.songRow, isWideLayout && styles.songRowWide]}>
+            <View style={styles.songContent}>
+            <View style={styles.songTitleRow}>
+              <Text style={styles.position}>{String(index + 1).padStart(2, '0')}</Text>
+              <Text style={styles.songTitle}>{item.songName}</Text>
+            </View>
+            <View style={styles.songBody}>
             <View style={styles.songCopy}>
-              <Text numberOfLines={2} style={styles.songTitle}>{item.songName}</Text>
               <Text numberOfLines={1} style={styles.songSubtitle}>
                 {subtitleParts.length
                   ? subtitleParts.map((part, partIndex) => (
@@ -296,17 +303,19 @@ export default function LiveScreen() {
                   : t('common.saiBhajan')}
               </Text>
             </View>
-            <View style={tabScreenStyles.rowActions}>
+            </View>
+            </View>
+            <View style={[tabScreenStyles.rowActions, styles.songActions, isWideLayout ? styles.songActionsRight : styles.songActionsBelow]}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('live.moveToTop', { name: item.songName })}
                 accessibilityState={{ disabled: index === 0 || pendingItemAction !== null }}
                 disabled={index === 0 || pendingItemAction !== null}
                 onPress={() => void runItemAction(topKey, () => moveSongTo(itemKey, 'top'))}
-                style={[styles.jumpButton, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
+                style={[styles.jumpButton, !isWideLayout && styles.iconButtonMobile, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={colors.ink} size={17} />}
-                <Text style={styles.jumpActionLabel}>{t('live.top')}</Text>
+                {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {isWideLayout ? <Text style={styles.jumpActionLabel}>{t('live.top')}</Text> : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -314,10 +323,10 @@ export default function LiveScreen() {
                 accessibilityState={{ disabled: index === 0 || pendingItemAction !== null }}
                 disabled={index === 0 || pendingItemAction !== null}
                 onPress={() => void runItemAction(upKey, () => moveSong(itemKey, -1))}
-                style={[styles.iconButton, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
+                style={[styles.iconButton, !isWideLayout && styles.iconButtonMobile, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={colors.ink} size={17} />}
-                <Text style={styles.rowActionLabel}>{t('live.up')}</Text>
+                {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {isWideLayout ? <Text style={styles.rowActionLabel}>{t('live.up')}</Text> : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -325,10 +334,10 @@ export default function LiveScreen() {
                 accessibilityState={{ disabled: index === items.length - 1 || pendingItemAction !== null }}
                 disabled={index === items.length - 1 || pendingItemAction !== null}
                 onPress={() => void runItemAction(downKey, () => moveSong(itemKey, 1))}
-                style={[styles.iconButton, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
+                style={[styles.iconButton, !isWideLayout && styles.iconButtonMobile, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={colors.ink} size={17} />}
-                <Text style={styles.rowActionLabel}>{t('live.down')}</Text>
+                {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {isWideLayout ? <Text style={styles.rowActionLabel}>{t('live.down')}</Text> : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -336,10 +345,10 @@ export default function LiveScreen() {
                 accessibilityState={{ disabled: index === items.length - 1 || pendingItemAction !== null }}
                 disabled={index === items.length - 1 || pendingItemAction !== null}
                 onPress={() => void runItemAction(bottomKey, () => moveSongTo(itemKey, 'bottom'))}
-                style={[styles.jumpButton, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
+                style={[styles.jumpButton, !isWideLayout && styles.iconButtonMobile, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={colors.ink} size={17} />}
-                <Text style={styles.jumpActionLabel}>{t('live.bottom')}</Text>
+                {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {isWideLayout ? <Text style={styles.jumpActionLabel}>{t('live.bottom')}</Text> : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -356,10 +365,10 @@ export default function LiveScreen() {
                   destructive: true,
                   onConfirm: () => runItemAction(removeKey, () => removeItem(itemKey)),
                 })}
-                style={styles.removeButton}
+                style={[styles.removeButton, !isWideLayout && styles.iconButtonMobile]}
               >
-                {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-                <Text numberOfLines={1} style={styles.deleteActionLabel}>{t('common.remove')}</Text>
+                {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                {isWideLayout ? <Text numberOfLines={1} style={styles.deleteActionLabel}>{t('common.remove')}</Text> : null}
               </Pressable>
             </View>
             </View>
@@ -488,7 +497,7 @@ export default function LiveScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
+  screen: { flex: 1, backgroundColor: colors.white },
   clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
   shareFab: { right: 64 },
@@ -496,20 +505,28 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: 14, paddingBottom: 16 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },
   rowGap: { height: 1, backgroundColor: colors.line },
-  songRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
-  position: { width: 28, color: colors.saffron, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  songCopy: { flex: 1, marginRight: 4 },
-  songTitle: { color: colors.ink, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  songRow: { paddingHorizontal: 4, paddingVertical: 6 },
+  songRowWide: { flexDirection: 'row', alignItems: 'center' },
+  songContent: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  songTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  songBody: { flexDirection: 'row', alignItems: 'center', paddingLeft: 28 },
+  songActions: { flexDirection: 'row', alignItems: 'flex-start' },
+  songActionsRight: { flexShrink: 0, marginLeft: 8, gap: 6 },
+  songActionsBelow: { marginTop: 2, gap: 0, paddingLeft: 28 },
+  iconButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
+  position: { width: 28, color: colors.saffron, fontSize: 11, lineHeight: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  songCopy: { flex: 1, minWidth: 0, marginRight: 4 },
+  songTitle: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600' },
   songSubtitle: { color: colors.muted, fontSize: 9, marginTop: 2 },
-  iconButton: { width: 30, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  removeButton: { width: 42, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  jumpButton: { width: 25, height: 50, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  iconButton: { width: 30, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  removeButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  jumpButton: { width: 25, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   rowActionLabel: { color: colors.muted, fontSize: 7, lineHeight: 9, fontWeight: '600' },
   jumpActionLabel: { color: colors.muted, fontSize: 6, lineHeight: 8, fontWeight: '600' },
   deleteActionLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   disabledButton: { opacity: 0.32 },
   emptyState: { alignItems: 'center', padding: 28 },
-  emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center' },
+  emptyTitle: { color: colors.ink, fontSize: 18, textAlign: 'center' },
   emptyBody: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7, maxWidth: 270 },
   browseButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 18, marginTop: 16, backgroundColor: colors.sage, borderRadius: 7 },
   browseLabel: { color: colors.forestDeep, fontSize: 13, fontWeight: '600' },

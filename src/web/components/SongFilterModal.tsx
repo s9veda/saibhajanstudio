@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -20,6 +19,7 @@ import {
   type SongFilterCategory,
   type SongFilters,
 } from '../lib/songFilters';
+import { Text } from './AppText';
 
 interface SongFilterModalProps {
   visible: boolean;
@@ -231,7 +231,7 @@ export function SongFilterModal({
 
 const styles = StyleSheet.create({
   clearAllButton: { paddingHorizontal: 8, paddingVertical: 6 },
-  clearAllText: { color: colors.rose, fontSize: 12, fontWeight: '700' },
+  clearAllText: { color: colors.rose, fontSize: 12, fontWeight: '400' },
   categoryScroll: { flexGrow: 0, flexShrink: 0, height: 40, marginBottom: 10 },
   categoryRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
   categoryTab: {
@@ -246,15 +246,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   categoryTabRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  categoryTabHasSelection: { backgroundColor: colors.saffronLight, borderColor: colors.saffronLight },
-  categoryTabActive: { backgroundColor: colors.forest, borderColor: colors.forest },
-  categoryTabGoldenActive: { backgroundColor: colors.saffronLight, borderColor: colors.saffronLight },
-  categoryTabLabel: { color: colors.muted, fontSize: 12, lineHeight: 14, fontWeight: '600' },
-  categoryTabLabelSelected: { color: colors.forestDeep },
-  categoryTabLabelActive: { color: colors.white },
-  categoryTabValue: { color: colors.forestDeep, fontSize: 9, lineHeight: 11, fontWeight: '500', marginTop: 1 },
-  categoryTabValueActive: { color: colors.sage },
-  categoryTabGoldenLabel: { color: colors.forestDeep },
+  categoryTabHasSelection: { backgroundColor: '#ECECEC', borderColor: '#ECECEC' },
+  categoryTabActive: { backgroundColor: '#DCDCDC', borderColor: '#DCDCDC' },
+  categoryTabGoldenActive: { backgroundColor: '#ECECEC', borderColor: '#ECECEC' },
+  categoryTabLabel: { color: colors.muted, fontSize: 12, lineHeight: 14, fontWeight: '400' },
+  categoryTabLabelSelected: { color: colors.ink },
+  categoryTabLabelActive: { color: colors.ink },
+  categoryTabValue: { color: colors.muted, fontSize: 9, lineHeight: 11, fontWeight: '400', marginTop: 1 },
+  categoryTabValueActive: { color: colors.muted },
+  categoryTabGoldenLabel: { color: colors.ink },
   searchRow: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   searchBox: {
     flex: 1,
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, minHeight: 38, color: colors.ink, fontSize: 13, paddingVertical: 0 },
   clearCategoryButton: { paddingHorizontal: 8, paddingVertical: 8 },
-  clearCategoryText: { color: colors.rose, fontSize: 12, fontWeight: '600' },
+  clearCategoryText: { color: colors.rose, fontSize: 12, fontWeight: '400' },
   optionsScroll: { flexShrink: 1, maxHeight: 280, minHeight: 120, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 8 },
   optionsList: { paddingHorizontal: 12, paddingVertical: 4 },
   optionRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, gap: 10 },
@@ -288,12 +288,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxSelected: { backgroundColor: colors.forest, borderColor: colors.forest },
-  optionLabel: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '500' },
-  optionLabelSelected: { color: colors.forestDeep, fontWeight: '700' },
+  optionLabel: { flex: 1, color: colors.ink, fontSize: 13, fontWeight: '400' },
+  optionLabelSelected: { color: colors.ink, fontWeight: '400' },
   countPill: { backgroundColor: colors.paper, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  countPillSelected: { backgroundColor: colors.sage },
-  countText: { color: colors.muted, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  countTextSelected: { color: colors.forestDeep },
+  countPillSelected: { backgroundColor: '#ECECEC' },
+  countText: { color: colors.muted, fontSize: 11, fontWeight: '400', fontVariant: ['tabular-nums'] },
+  countTextSelected: { color: colors.ink },
   separator: { height: 1, backgroundColor: colors.line },
   emptyResults: { color: colors.muted, fontSize: 13, textAlign: 'center', paddingVertical: 22 },
   applyButton: {

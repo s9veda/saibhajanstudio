@@ -31,7 +31,7 @@ import {
   TextAlignStart,
   Underline,
 } from 'lucide-react-native';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import type { PresentationTextOverlay, PresentationTextStyle } from '../../lib/presentation';
 import {
@@ -47,6 +47,7 @@ import {
 import { PropertySelect } from '../TemplatePropertiesControls';
 import { TEXT_SWATCHES } from './TemplateEditorControls';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateWysiwygToolbarProps {
   activeTextStyle: PresentationTextStyle | null;

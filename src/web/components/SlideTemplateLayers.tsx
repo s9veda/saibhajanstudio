@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Image, StyleSheet, Text, View, type ImageStyle } from 'react-native';
+import { Image, StyleSheet, View, type ImageStyle } from 'react-native';
 import { resolveMediaUrl } from '../lib/mediaUpload';
 import type {
   PresentationAudioOverlay,
@@ -19,6 +19,7 @@ import {
 import { colors } from '../lib/theme';
 import { SlideHtmlText } from './SlideHtmlText';
 import { SlideVideoPlayer } from './SlideVideoPlayer';
+import { Text } from './AppText';
 
 export interface SlideTemplateLayersProps {
   background?: PresentationBackground;

@@ -114,6 +114,7 @@ Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIRE
 - Web: `npm run build:web` (requires `env/.prod.vars` with `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`) then `npm run deploy:web`. Build output is `src/dist`; `src/web/wrangler.jsonc` serves it as SPA assets.
 - API: `bash scripts/deploy-api.sh` (injects secrets from `env/.prod.vars` + `.api`) or `npm run api:deploy`. Worker `saibhajanstudio-api` binds R2 bucket `saibhajanstudio-media`.
 - Native: `bash scripts/build-ios.sh` / `bash scripts/build-android.sh` upload EAS production config and build; `bash scripts/deploy-ios.sh` / `bash scripts/deploy-android.sh` submit. Build profiles are in `src/eas.json`; project owner `s9veda`.
+- Local iOS build (no EAS build quota): `bash scripts/build-ios-local.sh`. It loads `env/.prod.vars` + `.prod.vars.ios` and runs `eas build --platform ios --profile production --local`. EAS secret env vars are not injected into local builds, so the script supplies public vars from the env files; `src/eas-app-env.cjs` reads them because `EAS_BUILD_RUNNER=local-build-plugin`. Upload the IPA manually with Transporter, or run `bash scripts/deploy-ios.sh --path <ipa>`.
 - Maintenance: `node scripts/convert-r2-wav-to-mp3.mjs` converts `.wav` objects in R2 to MP3, updates template JSON references in the production Turso DB, and backs up templates to a temp folder (use `--dry-run` first).
 
 ## Docs upkeep

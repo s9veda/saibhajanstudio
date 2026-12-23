@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -14,6 +13,7 @@ import { useTranslation } from '../i18n';
 import type { Singer, SingerUser, AccountCenter, SingerInput } from '../lib/singers';
 import { colors } from '../lib/theme';
 import { CenterBadge } from './CenterBadge';
+import { Text } from './AppText';
 
 interface SingerEditorModalProps {
   singer: Singer | null;

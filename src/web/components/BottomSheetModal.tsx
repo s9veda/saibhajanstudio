@@ -6,11 +6,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface BottomSheetModalProps {
   visible: boolean;
@@ -119,7 +119,6 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.ink,
-    fontFamily: 'Georgia',
     fontSize: 21,
     flexShrink: 1,
   },

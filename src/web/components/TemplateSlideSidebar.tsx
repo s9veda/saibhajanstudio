@@ -15,7 +15,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type ScrollViewInstance,
@@ -25,6 +24,7 @@ import type { PresentationTemplateSlide } from '../lib/presentation';
 import type { AspectRatio } from '../lib/templateLayout';
 import { colors } from '../lib/theme';
 import { TemplateSlidePreview } from './TemplateSlidePreview';
+import { Text } from './AppText';
 
 interface TemplateSlideSidebarProps {
   slides: PresentationTemplateSlide[];

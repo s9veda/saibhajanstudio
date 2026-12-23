@@ -1,26 +1,30 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { colors } from '../lib/theme';
+import { Text } from './AppText';
 
 interface CenterBadgeProps {
   name: string;
   color?: string | null;
 }
 
-export function centerBadgeTint(color: string): string {
-  return /^#[0-9a-fA-F]{6}$/.test(color) ? `${color}18` : 'transparent';
+function lightenHex(hex: string, amount = 0.3): string {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return hex;
+  const channels = [1, 3, 5].map((offset) => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16);
+    return Math.round(value + (255 - value) * amount).toString(16).padStart(2, '0');
+  });
+  return `#${channels.join('')}`;
 }
 
 export function CenterBadge({ name, color }: CenterBadgeProps) {
-  const badgeColor = color || colors.forest;
+  const badgeColor = lightenHex(color || colors.forest);
   return (
     <Text
-      numberOfLines={1}
       style={[
         styles.badge,
         {
-          color: badgeColor,
-          borderColor: badgeColor,
-          backgroundColor: centerBadgeTint(badgeColor),
+          color: colors.white,
+          backgroundColor: badgeColor,
         },
       ]}
     >
@@ -31,12 +35,12 @@ export function CenterBadge({ name, color }: CenterBadgeProps) {
 
 const styles = StyleSheet.create({
   badge: {
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: '400',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
     borderRadius: 999,
-    borderWidth: 1,
     overflow: 'hidden',
     flexShrink: 1,
   },

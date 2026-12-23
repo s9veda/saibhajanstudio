@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Redirect, router } from 'expo-router';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { CheckSquare, GitMerge, MailX, Pencil, Square, Trash2, UsersRound } from 'lucide-react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { CheckSquare, GitMerge, Pencil, Square, Trash2, UsersRound } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
@@ -33,8 +33,11 @@ import { CenterBadge } from '../../components/CenterBadge';
 import { SingerEditorModal } from '../../components/SingerEditorModal';
 import { SingerMergeModal } from '../../components/SingerMergeModal';
 import { SearchBar } from '../../components/SearchBar';
+import { Text } from '../../components/AppText';
 
 export default function SingersScreen() {
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const { user, isLoading: isAuthLoading } = useAuth();
   const { t } = useTranslation();
   const tRef = useRef(t);
@@ -296,7 +299,6 @@ export default function SingersScreen() {
           keyExtractor={(singer) => singer.id}
           renderItem={({ item }) => {
             const songCount = pitchCounts.get(item.id) || 0;
-            const hasEmail = Boolean(item.email?.trim());
             const singerCenters = item.centerIds
               .map((centerId) => managementCenters.find((center) => center.id === centerId))
               .filter((center): center is AccountCenter => Boolean(center));
@@ -305,63 +307,76 @@ export default function SingersScreen() {
             const isSelected = selectedSingerIds.has(item.id);
             const genderKey = item.gender ? `gender.${item.gender}` : '';
             const localizedGender = item.gender ? (t(genderKey) !== genderKey ? t(genderKey) : item.gender) : null;
+            const handlePressSinger = () => {
+              if (mergeMode) {
+                toggleSingerSelection(item.id);
+              } else {
+                router.push({ pathname: '/(tabs)/pitches', params: { singerId: item.id } });
+              }
+            };
             return (
               <View style={[styles.singerRow, mergeMode && isSelected && styles.singerRowSelected]}>
-                <Pressable
-                  accessibilityRole={mergeMode ? 'checkbox' : 'button'}
-                  accessibilityState={mergeMode ? { checked: isSelected, disabled: !canSelectForMerge } : undefined}
-                  accessibilityLabel={mergeMode ? item.name : t('singers.viewSongsFor', { name: item.name })}
-                  disabled={mergeMode && !canSelectForMerge}
-                  onPress={() => {
-                    if (mergeMode) {
-                      toggleSingerSelection(item.id);
-                    } else {
-                      router.push({ pathname: '/(tabs)/pitches', params: { singerId: item.id } });
-                    }
-                  }}
-                  style={({ pressed }) => [
-                    styles.singerMain,
-                    mergeMode && !canSelectForMerge && styles.mergeDisabled,
-                    pressed && styles.rowPressed,
-                  ]}
-                >
-                  {mergeMode ? (
-                    <View style={styles.mergeCheck}>
-                      {isSelected
-                        ? <CheckSquare color={colors.forest} size={20} strokeWidth={2} />
-                        : <Square color={colors.muted} size={20} strokeWidth={1.8} />}
-                    </View>
-                  ) : null}
-                  <View style={styles.singerCopy}>
-                    <Text numberOfLines={1} style={[styles.singerName, { color: singerNameColor(item.gender) }]}>{item.name}</Text>
-                    <View style={styles.singerMetaRow}>
-                      <Text numberOfLines={1} style={styles.singerMeta}>
-                        {[t(songCount === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: songCount }), localizedGender].filter(Boolean).join('  ·  ')}
-                      </Text>
-                      {!hasEmail ? (
-                        <View style={styles.noEmailBadge}>
-                          <MailX color={colors.error} size={11} strokeWidth={2} />
-                          <Text numberOfLines={1} style={styles.noEmailText}>{t('singers.noEmail')}</Text>
-                        </View>
-                      ) : null}
-                      {singerCenters.map((center) => (
-                        <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
-                      ))}
-                    </View>
-                  </View>
-                </Pressable>
-                {!mergeMode && canManageSinger ? (
-                  <View style={tabScreenStyles.rowActions}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editNamed', { name: item.name })} onPress={() => openEditSinger(item)} style={styles.rowAction}>
-                      <Pencil color={colors.forest} size={16} />
-                      <Text style={tabScreenStyles.actionHint}>{t('common.edit')}</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={t('songs.deleteNamed', { name: item.name })} onPress={() => confirmDeleteSinger(item)} disabled={mutatingSingerId === item.id} style={styles.rowAction}>
-                      {mutatingSingerId === item.id ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} />}
-                      <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text>
-                    </Pressable>
+                {mergeMode ? (
+                  <View style={styles.mergeCheck}>
+                    {isSelected
+                      ? <CheckSquare color={colors.forest} size={20} strokeWidth={2} />
+                      : <Square color={colors.muted} size={20} strokeWidth={1.8} />}
                   </View>
                 ) : null}
+                <View style={[styles.singerMain, isWideLayout && styles.singerMainWide, mergeMode && !canSelectForMerge && styles.mergeDisabled]}>
+                  <View style={[styles.singerCopy, isWideLayout && styles.singerCopyWide]}>
+                    <Pressable
+                      accessibilityRole={mergeMode ? 'checkbox' : 'button'}
+                      accessibilityState={mergeMode ? { checked: isSelected, disabled: !canSelectForMerge } : undefined}
+                      accessibilityLabel={mergeMode ? item.name : t('singers.viewSongsFor', { name: item.name })}
+                      disabled={mergeMode && !canSelectForMerge}
+                      onPress={handlePressSinger}
+                      style={({ pressed }) => [pressed && styles.rowPressed]}
+                    >
+                      <View style={styles.singerNameRow}>
+                        <Text style={[styles.singerName, { color: singerNameColor(item.gender) }]}>{item.name}</Text>
+                        {singerCenters.map((center) => (
+                          <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+                        ))}
+                      </View>
+                    </Pressable>
+                    <Pressable
+                      accessible={false}
+                      disabled={mergeMode && !canSelectForMerge}
+                      onPress={handlePressSinger}
+                      style={({ pressed }) => [pressed && styles.rowPressed]}
+                    >
+                      <View style={styles.singerMetaRow}>
+                        <Text numberOfLines={1} style={styles.singerMeta}>
+                          {[t(songCount === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: songCount }), localizedGender].filter(Boolean).join('  ·  ')}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </View>
+                  {!mergeMode && canManageSinger ? (
+                    <View style={[styles.rowActions, isWideLayout ? styles.rowActionsRight : styles.rowActionsBelow]}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('songs.editNamed', { name: item.name })}
+                        onPress={() => openEditSinger(item)}
+                        style={[styles.rowAction, !isWideLayout && styles.rowActionMobile]}
+                      >
+                        <Pencil color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
+                        {isWideLayout ? <Text style={tabScreenStyles.actionHint}>{t('common.edit')}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('songs.deleteNamed', { name: item.name })}
+                        onPress={() => confirmDeleteSinger(item)}
+                        disabled={mutatingSingerId === item.id}
+                        style={[styles.rowAction, !isWideLayout && styles.rowActionMobile]}
+                      >
+                        {mutatingSingerId === item.id ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text> : null}
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
               </View>
             );
           }}
@@ -421,7 +436,7 @@ function getSingerName(singer: Singer) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
+  screen: { flex: 1, backgroundColor: colors.white },
   listScreen: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingLabel: { color: colors.muted, fontSize: 13, marginTop: 12 },
@@ -475,22 +490,27 @@ const styles = StyleSheet.create({
   },
   mergeSecondaryText: { color: colors.ink, fontSize: 12, fontWeight: '600' },
   mergeDisabled: { opacity: 0.45 },
-  mergeCheck: { paddingRight: 10 },
+  mergeCheck: { paddingRight: 10, alignItems: 'center', justifyContent: 'center' },
   statusBanner: { marginHorizontal: 16, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.sage },
   statusText: { color: colors.forestDeep, fontSize: 12, fontWeight: '600' },
-  listContent: { flexGrow: 1, backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
-  singerRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center' },
+  listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
+  singerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   singerRowSelected: { backgroundColor: colors.sage, borderRadius: 6, paddingHorizontal: 6, marginHorizontal: -6 },
-  singerMain: { flex: 1, minHeight: 60, paddingLeft: 0, paddingRight: 6, flexDirection: 'row', alignItems: 'center' },
-  rowAction: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  singerMain: { flex: 1, minWidth: 0, paddingLeft: 0, paddingRight: 0 },
+  singerMainWide: { flexDirection: 'row', alignItems: 'center' },
+  singerCopy: { minWidth: 0 },
+  singerCopyWide: { flex: 1, marginRight: 4 },
+  rowActions: { flexDirection: 'row', alignItems: 'flex-start' },
+  rowActionsRight: { gap: 6, marginLeft: 8, flexShrink: 0 },
+  rowActionsBelow: { gap: 0, marginTop: 2 },
+  rowAction: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  rowActionMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
   rowPressed: { opacity: 0.72 },
-  singerCopy: { flex: 1, marginRight: 8, paddingVertical: 6 },
-  singerName: { color: colors.ink, fontSize: 13, fontWeight: '600', marginBottom: 2 },
+  singerName: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600' },
+  singerNameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   singerMeta: { color: colors.muted, fontSize: 10 },
-  singerMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 2 },
-  noEmailBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  noEmailText: { color: colors.error, fontSize: 10, fontWeight: '600' },
+  singerMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 1 },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
-  emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 12 },
+  emptyTitle: { color: colors.ink, fontSize: 18, textAlign: 'center', marginTop: 12 },
   errorText: { color: colors.error, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 });

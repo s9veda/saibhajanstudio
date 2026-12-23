@@ -1,7 +1,8 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateJsonTreeProps {
   jsonText: string;

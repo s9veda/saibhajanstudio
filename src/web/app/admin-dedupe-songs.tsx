@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +15,7 @@ import { navigateBackOrReplace } from '../lib/navigation';
 import { calculateBodySimilarity, findSimilarSongPairs } from '../lib/songMatcher';
 import { fetchSongs, getCachedSongsSync, mergeSongs, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from '../components/AppText';
 
 interface SimilarPair {
   song1: Song;
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
   },
   backButton: { padding: 4 },
-  headerTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 19, flex: 1 },
+  headerTitle: { color: colors.ink, fontSize: 19, flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 14 },
   intro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   scanBox: { borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', borderRadius: 8, padding: 12, gap: 10 },

@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -28,6 +27,7 @@ import {
 import { findBestSingerMatch, findBestSongMatch } from '../lib/songMatcher';
 import { fetchSongs, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
+import { Text } from '../components/AppText';
 
 interface CsvPitchRow {
   songName: string;
@@ -895,7 +895,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
   },
   backButton: { padding: 4 },
-  headerTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, flex: 1 },
+  headerTitle: { color: colors.ink, fontSize: 18, flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 14 },
   intro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   infoBox: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 12, gap: 6 },
@@ -968,12 +968,12 @@ const styles = StyleSheet.create({
   rowAction: { alignSelf: 'flex-start', marginTop: 4, borderRadius: 6, backgroundColor: '#DBEAFE', paddingHorizontal: 10, paddingVertical: 5 },
   rowActionText: { color: '#1D4ED8', fontSize: 11, fontWeight: '700' },
   doneBox: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.white, padding: 14, gap: 8 },
-  doneTitle: { color: colors.ink, fontSize: 16, fontWeight: '700', fontFamily: 'Georgia' },
+  doneTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   doneLine: { color: colors.ink, fontSize: 13 },
   modalBackdrop: { flex: 1, justifyContent: 'center', padding: 18, backgroundColor: 'rgba(16, 29, 23, 0.52)' },
   modalCard: { maxHeight: '80%', backgroundColor: colors.paper, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 10 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  modalTitle: { color: colors.ink, fontSize: 16, fontWeight: '700', fontFamily: 'Georgia' },
+  modalTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   modalClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   modalHint: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   modalInput: { minHeight: 40, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.white, paddingHorizontal: 10, color: colors.ink, fontSize: 13 },

@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import type { MediaUploadKind } from '../../lib/mediaUpload';
 import type { PresentationBackground, PresentationTemplateSlide } from '../../lib/presentation';
@@ -16,6 +16,7 @@ import {
 } from './TemplateEditorControls';
 import { CollapsiblePanel } from './CollapsiblePanel';
 import { templateEditorStyles as styles } from './templateEditorStyles';
+import { Text } from '../AppText';
 
 interface TemplateSlidePanelProps {
   draft: NormalizedTemplateDraft;

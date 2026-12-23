@@ -12,11 +12,12 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SearchBar } from '../../components/SearchBar';
+import { CenterBadge } from '../../components/CenterBadge';
 import { SessionTemplatePicker } from '../../components/SessionTemplatePicker';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
@@ -55,6 +56,7 @@ import {
   getCachedAccountCentersSync,
   type AccountCenter,
 } from '../../lib/singers';
+import { Text } from '../../components/AppText';
 
 function shareSession(session: PresentationSession, t: TranslateFn) {
   const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
@@ -67,6 +69,8 @@ function shareSession(session: PresentationSession, t: TranslateFn) {
 
 export default function PresentationScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWideLayout = windowWidth >= 720;
   const { t } = useTranslation();
   const tRef = useRef(t);
   useEffect(() => {
@@ -447,11 +451,6 @@ export default function PresentationScreen() {
           const offlineEntry = offlineMap[item.id];
           const isDownloadingThis = downloadingSessionId === item.id;
           const itemCenterIds = item.centerIds || [];
-          const centersLabel = itemCenterIds.length === 0
-            ? t('templates.allCentersBadge')
-            : itemCenterIds
-                .map((centerId) => centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId }))
-                .join(', ');
           const ownTemplate = item.templateId ? templateById.get(item.templateId) ?? null : null;
           const templateLabel = ownTemplate
             ? ownTemplate.name
@@ -459,29 +458,55 @@ export default function PresentationScreen() {
               ? `${defaultTemplate.name} (${t('presentations.defaultTemplate')})`
               : t('presentations.defaultTemplate');
           return (
-            <View style={styles.sessionRow}>
+            <View style={[styles.sessionRow, isWideLayout && styles.sessionRowWide]}>
+            <View style={styles.sessionCopyWrap}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
               onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
-              style={({ pressed }) => [styles.sessionMain, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.sessionTitleWrap, pressed && styles.pressed]}
             >
-              <View style={styles.sessionCopy}>
-                <Text numberOfLines={1} style={styles.sessionName}>{item.name}</Text>
-                {item.description ? (
-                  <Text numberOfLines={2} style={styles.sessionDescription}>{item.description}</Text>
-                ) : null}
-                <Text numberOfLines={2} style={styles.sessionMeta}>
-                  {t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length })}
-                  {`  ·  ${centersLabel}`}
-                  {`  ·  ${t('presentations.templateButton')}: ${templateLabel}`}
-                  {offlineEntry ? `  ·  ${t('presentations.offlineBadge')}` : ''}
+              <Text style={styles.sessionName}>{item.name}</Text>
+            </Pressable>
+            <Pressable
+              accessible={false}
+              onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
+              style={({ pressed }) => [styles.sessionCopy, pressed && styles.pressed]}
+            >
+              <View style={styles.sessionMetaRow}>
+                <Text style={styles.sessionMeta}>
+                  {[
+                    item.description,
+                    t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length }),
+                    offlineEntry ? t('presentations.offlineBadge') : null,
+                  ].filter(Boolean).join('  ·  ')}
                 </Text>
+                {itemCenterIds.length === 0 ? (
+                  <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
+                ) : (
+                  itemCenterIds.map((centerId) => (
+                    <CenterBadge
+                      key={centerId}
+                      name={centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId })}
+                      color={centerById.get(centerId)?.badgeTextColor}
+                    />
+                  ))
+                )}
               </View>
-              <View style={styles.presentButton}>
-                <Play color={colors.forest} fill={colors.forest} size={16} strokeWidth={1.8} />
-                <Text style={styles.presentLabel}>{t('common.present')}</Text>
-              </View>
+              <Text style={styles.sessionMeta}>
+                {t('presentations.templateButton')}: {templateLabel}
+              </Text>
+            </Pressable>
+            </View>
+            <View style={[tabScreenStyles.rowActions, styles.sessionActions, isWideLayout ? styles.sessionActionsRight : styles.sessionActionsBelow]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
+              onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
+              style={[styles.presentButton, !isWideLayout && styles.iconButtonMobile]}
+            >
+              <Play color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
+              {isWideLayout ? <Text style={styles.presentLabel}>{t('common.present')}</Text> : null}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -495,23 +520,26 @@ export default function PresentationScreen() {
               onPress={() => handleOfflineAction(item)}
               style={[
                 styles.actionButton,
+                !isWideLayout && styles.iconButtonMobile,
                 downloadingSessionId !== null && !isDownloadingThis && styles.disabledAction,
               ]}
             >
               {isDownloadingThis ? (
                 <ActivityIndicator color={colors.forest} size="small" />
               ) : offlineEntry ? (
-                <Check color="#0F766E" size={18} strokeWidth={2.2} />
+                <Check color="#0F766E" size={18} strokeWidth={1.6} />
               ) : (
-                <CloudDownload color={colors.forest} size={18} strokeWidth={1.8} />
+                <CloudDownload color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />
               )}
-              <Text style={[styles.actionLabel, offlineEntry && styles.offlineSavedLabel]}>
-                {isDownloadingThis
-                  ? t('presentations.savingOffline')
-                  : offlineEntry
-                    ? t('presentations.offlineSaved')
-                    : t('presentations.takeOffline')}
-              </Text>
+              {isWideLayout ? (
+                <Text style={[styles.actionLabel, offlineEntry && styles.offlineSavedLabel]}>
+                  {isDownloadingThis
+                    ? t('presentations.savingOffline')
+                    : offlineEntry
+                      ? t('presentations.offlineSaved')
+                      : t('presentations.takeOffline')}
+                </Text>
+              ) : null}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -519,19 +547,19 @@ export default function PresentationScreen() {
               accessibilityState={{ disabled: isLiveLoading || loadingSessionId !== null }}
               disabled={isLiveLoading || loadingSessionId !== null}
               onPress={() => loadSession(item)}
-              style={[styles.actionButton, (isLiveLoading || loadingSessionId !== null) && styles.disabledAction]}
+              style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile, (isLiveLoading || loadingSessionId !== null) && styles.disabledAction]}
             >
-              {isLoadingSession ? <ActivityIndicator color={colors.forest} size="small" /> : <ListMusic color={colors.forest} size={18} strokeWidth={1.8} />}
-              <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('presentations.loadToLive')}</Text>
+              {isLoadingSession ? <ActivityIndicator color={colors.forest} size="small" /> : <ListMusic color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+              {isWideLayout ? <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('presentations.loadToLive')}</Text> : null}
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('songs.shareNamed', { name: item.name })}
               onPress={() => void shareSession(item, t)}
-              style={styles.actionButton}
+              style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile]}
             >
-              <Share2 color={colors.forest} size={18} strokeWidth={1.8} />
-              <Text style={styles.actionLabel}>{t('common.share')}</Text>
+              <Share2 color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />
+              {isWideLayout ? <Text style={styles.actionLabel}>{t('common.share')}</Text> : null}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -539,24 +567,26 @@ export default function PresentationScreen() {
               accessibilityState={{ disabled: exportingSessionId !== null }}
               disabled={exportingSessionId !== null}
               onPress={() => handleExportSession(item, ownTemplate ?? defaultTemplate)}
-              style={[styles.actionButton, exportingSessionId !== null && exportingSessionId !== item.id && styles.disabledAction]}
+              style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile, exportingSessionId !== null && exportingSessionId !== item.id && styles.disabledAction]}
             >
               {exportingSessionId === item.id
                 ? <ActivityIndicator color={colors.forest} size="small" />
-                : <Download color={colors.forest} size={18} strokeWidth={1.8} />}
-              <Text style={styles.actionLabel}>
-                {exportingSessionId === item.id ? t('presentations.exportingPptx') : t('presentations.exportPptx')}
-              </Text>
+                : <Download color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+              {isWideLayout ? (
+                <Text style={styles.actionLabel}>
+                  {exportingSessionId === item.id ? t('presentations.exportingPptx') : t('presentations.exportPptx')}
+                </Text>
+              ) : null}
             </Pressable>
             {canUserEditSession(item, user) ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('presentations.editNamed', { name: item.name })}
                 onPress={() => openEditSession(item)}
-                style={styles.actionButton}
+                style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile]}
               >
-                <Pencil color={colors.forest} size={17} strokeWidth={1.8} />
-                <Text style={styles.actionLabel}>{t('common.edit')}</Text>
+                <Pencil color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                {isWideLayout ? <Text style={styles.actionLabel}>{t('common.edit')}</Text> : null}
               </Pressable>
             ) : null}
             {canDeleteSession(item) ? (
@@ -566,14 +596,15 @@ export default function PresentationScreen() {
                 accessibilityState={{ disabled: deletingSessionId === item.id }}
                 disabled={deletingSessionId === item.id}
                 onPress={() => confirmDeleteSession(item)}
-                style={styles.deleteButton}
+                style={[styles.deleteButton, !isWideLayout && styles.iconButtonMobile]}
               >
                 {deletingSessionId === item.id
                   ? <ActivityIndicator color={colors.rose} size="small" />
-                  : <Trash2 color={colors.rose} size={18} strokeWidth={1.8} />}
-                <Text style={styles.deleteLabel}>{t('common.delete')}</Text>
+                  : <Trash2 color={colors.rose} size={18} strokeWidth={1.3} />}
+                {isWideLayout ? <Text style={styles.deleteLabel}>{t('common.delete')}</Text> : null}
               </Pressable>
             ) : null}
+            </View>
             </View>
           );
         }}
@@ -722,19 +753,25 @@ export default function PresentationScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.paper },
+  screen: { flex: 1, backgroundColor: colors.white },
   sessionList: { flex: 1 },
-  listContent: { flexGrow: 1, backgroundColor: colors.paper, paddingHorizontal: 16, paddingBottom: 16 },
-  sessionRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 },
-  sessionMain: { flex: 1, minHeight: 62, flexDirection: 'row', alignItems: 'center' },
+  listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
+  sessionRow: { paddingHorizontal: 2, paddingVertical: 6 },
+  sessionRowWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  sessionTitleWrap: {},
+  sessionCopyWrap: { flex: 1, minWidth: 0 },
+  sessionActions: { alignItems: 'flex-start', gap: 6 },
+  sessionActionsRight: { flexShrink: 0, marginLeft: 8 },
+  sessionActionsBelow: { marginTop: 2, gap: 0 },
+  iconButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
   pressed: { opacity: 0.72 },
-  sessionCopy: { flex: 1, marginRight: 8, paddingVertical: 6 },
-  sessionName: { color: colors.ink, fontSize: 13, fontWeight: '700', marginBottom: 2 },
-  sessionDescription: { color: colors.muted, fontSize: 11, lineHeight: 15, marginBottom: 2 },
+  sessionCopy: {},
+  sessionName: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '700' },
+  sessionMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   sessionMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  presentButton: { width: 40, height: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  presentButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   presentLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600' },
-  actionButton: { width: 42, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  actionButton: { width: 42, height: 42, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   offlineSavedLabel: { color: '#0F766E' },
   offlineProgressBanner: {
@@ -754,10 +791,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   disabledAction: { opacity: 0.45 },
-  deleteButton: { width: 40, height: 52, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  deleteButton: { width: 40, height: 42, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   deleteLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600' },
   emptyState: { alignItems: 'center', paddingHorizontal: 28, paddingVertical: 38 },
-  emptyTitle: { color: colors.ink, fontFamily: 'Georgia', fontSize: 18, textAlign: 'center', marginTop: 12 },
+  emptyTitle: { color: colors.ink, fontSize: 18, textAlign: 'center', marginTop: 12 },
   emptyBody: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7, maxWidth: 280 },
   modalBackdrop: {
     flex: 1,
@@ -796,7 +833,6 @@ const styles = StyleSheet.create({
   editTitle: {
     flex: 1,
     color: colors.ink,
-    fontFamily: 'Georgia',
     fontSize: 18,
     fontWeight: '700',
     marginRight: 10,

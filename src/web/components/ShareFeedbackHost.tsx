@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react-native';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useTranslation } from '../i18n';
 import { subscribeShareFeedback } from '../lib/shareSong';
 import { colors } from '../lib/theme';
 import { copyTextWithWebApis } from '../lib/webShare';
+import { Text } from './AppText';
 
 export function ShareFeedbackHost() {
   const { t } = useTranslation();
