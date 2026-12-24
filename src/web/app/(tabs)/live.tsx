@@ -1,6 +1,6 @@
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2 } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -42,6 +42,7 @@ import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
 import { formatCount } from '../../lib/count';
+import { formatReferencePitch } from '../../lib/pitch';
 import { singerNameColor } from '../../lib/singerColors';
 import { Text } from '../../components/AppText';
 
@@ -278,15 +279,32 @@ export default function LiveScreen() {
           const topKey = `${itemKey}:top`;
           const bottomKey = `${itemKey}:bottom`;
           const removeKey = `${itemKey}:remove`;
-          const subtitleParts = [
+          const rawSubtitleParts: ({ value: string; color?: string; isPitch?: boolean } | null)[] = [
             item.singerName ? { value: item.singerName, color: singerNameColor(item.singerGender) } : null,
-            item.pitch ? { value: item.pitch } : null,
+            item.pitch ? { value: formatReferencePitch(item.pitch) || item.pitch, isPitch: true } : null,
             item.deity ? { value: item.deity } : null,
             item.language ? { value: item.language } : null,
-          ].filter((part): part is { value: string; color?: string } => part !== null);
+          ];
+          const subtitleParts = rawSubtitleParts.filter((part): part is { value: string; color?: string; isPitch?: boolean } => part !== null);
           return (
             <View style={[styles.songRow, isWideLayout && styles.songRowWide]}>
-            <View style={styles.songContent}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('songs.presentNamed', { name: item.songName })}
+              onPress={() => router.push({
+                pathname: '/presentation/[id]',
+                params: {
+                  id: 'song',
+                  songId: item.songId,
+                  singerName: item.singerName || '',
+                  singerGender: item.singerGender || '',
+                  pitch: item.pitch || '',
+                  returnTo: '/live',
+                  skipExitConfirm: '1',
+                },
+              })}
+              style={({ pressed }) => [styles.songContent, pressed && styles.pressed]}
+            >
             <View style={styles.songTitleRow}>
               <Text style={styles.position}>{String(index + 1).padStart(2, '0')}</Text>
               <Text style={styles.songTitle}>{item.songName}</Text>
@@ -296,15 +314,18 @@ export default function LiveScreen() {
               <Text numberOfLines={1} style={styles.songSubtitle}>
                 {subtitleParts.length
                   ? subtitleParts.map((part, partIndex) => (
-                    <Text key={`${part.value}-${partIndex}`} style={part.color ? { color: part.color } : undefined}>
-                      {partIndex ? ' · ' : ''}{part.value}
-                    </Text>
+                    <Fragment key={`${part.value}-${partIndex}`}>
+                      {partIndex ? ' · ' : ''}
+                      <Text style={part.isPitch ? styles.pitchPill : part.color ? { color: part.color } : undefined}>
+                        {part.value}
+                      </Text>
+                    </Fragment>
                   ))
                   : t('common.saiBhajan')}
               </Text>
             </View>
             </View>
-            </View>
+            </Pressable>
             <View style={[tabScreenStyles.rowActions, styles.songActions, isWideLayout ? styles.songActionsRight : styles.songActionsBelow]}>
               <Pressable
                 accessibilityRole="button"
@@ -353,7 +374,7 @@ export default function LiveScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={item.singerName
-                  ? t('pitches.removeForSingerFromLive', { song: item.songName, singer: item.singerName })
+                  ? t('pitches.removeForSingerFromLive', { bhajan: item.songName, singer: item.singerName })
                   : t('songs.removeNamedFromLive', { name: item.songName })}
                 accessibilityState={{ disabled: pendingItemAction !== null }}
                 disabled={pendingItemAction !== null}
@@ -518,6 +539,7 @@ const styles = StyleSheet.create({
   songCopy: { flex: 1, minWidth: 0, marginRight: 4 },
   songTitle: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600' },
   songSubtitle: { color: colors.muted, fontSize: 9, marginTop: 2 },
+  pitchPill: { backgroundColor: '#4B5563', color: '#FFFFFF', paddingHorizontal: 4, borderRadius: 3, fontWeight: '600' },
   iconButton: { width: 30, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   removeButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   jumpButton: { width: 25, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },

@@ -28,6 +28,7 @@ Utility scripts for local development, builds, deployment, and maintenance. Root
 - `upload-native-config.mjs` - Uploads EAS production project env `SAIBHAJANSTUDIO_IOS_APP_CONFIG` or `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` as a secret JSON config from the current public env vars. `src/eas-app-env.cjs` reads it during production EAS builds and calls `set-env` for each key.
 - `build-ios.sh` - Uploads the iOS app config with `env/.prod.vars`, then runs `npx eas-cli@latest build --platform ios --profile production`. Rejects platform/profile/local overrides.
 - `build-ios-local.sh` - Runs the production iOS build on this Mac with `eas build --platform ios --profile production --local` and `env/.prod.vars` plus the iOS override, so EAS secret variables are not needed. Does not use the EAS build quota. Requires Xcode, CocoaPods, fastlane, and Expo login for signing credentials. Passes extra arguments such as `--output <path>` to `eas build`; rejects platform/profile overrides.
+- `build-android-local.sh` - Runs the production Android build on this machine with `eas build --platform android --profile production --local` and `env/.prod.vars` plus the Android override. Does not use the EAS build quota. Requires Android SDK, JDK, and Gradle. Passes extra arguments such as `--output <path>` to `eas build`; rejects platform/profile overrides.
 - `build-android.sh` - Same for Android.
 - `deploy-ios.sh` - Runs `npx eas-cli@latest submit --platform ios --profile production` from `src`.
 - `deploy-android.sh` - Same for Android.

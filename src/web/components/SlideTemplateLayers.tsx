@@ -147,7 +147,7 @@ export const SlideTemplateLayers = memo(function SlideTemplateLayers({
               key={video.id}
               style={[styles.mediaPlaceholder, styles.videoPlaceholder, videoBox, { zIndex: layer.zIndex + 1 }]}
             >
-              <Text numberOfLines={1} style={styles.mediaBadgeText}>▶ Video</Text>
+              <Text numberOfLines={1} allowFontScaling={false} style={styles.mediaBadgeText}>▶ Video</Text>
             </View>
           );
         }
@@ -168,7 +168,7 @@ export const SlideTemplateLayers = memo(function SlideTemplateLayers({
               key={audio.id}
               style={[styles.mediaPlaceholder, styles.audioPlaceholder, audioBox, { zIndex: layer.zIndex + 1 }]}
             >
-              <Text numberOfLines={1} style={styles.mediaBadgeText}>♪ Audio</Text>
+              <Text numberOfLines={1} allowFontScaling={false} style={styles.mediaBadgeText}>♪ Audio</Text>
             </View>
           );
         }

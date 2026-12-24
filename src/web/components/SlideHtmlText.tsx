@@ -3,7 +3,7 @@ import RenderHtml from '@native-html/render';
 import { Platform } from 'react-native';
 import { sanitizeSlideHtml, SLIDE_HTML_TAGS_STYLES } from '../lib/presentationHtml';
 
-const DEFAULT_NATIVE_TEXT_PROPS = { selectable: false };
+const DEFAULT_NATIVE_TEXT_PROPS = { selectable: false, allowFontScaling: false };
 const WEB_RESET_STYLE_ID = 'sbs-slide-html-reset';
 
 let webResetInjected = false;

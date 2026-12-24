@@ -107,7 +107,7 @@ Missing `center_ids` column is added lazily; `centerIds` falls back to `centerId
 
 ### Singers (`routes/singers.ts`)
 
-Proxy over Sai Commons `/v1/admin/users`, mapping `associated_centers` to `centerIds`.
+Proxy over Sai Commons `/v1/admin/users`, mapping `associated_centers` to `centerIds`. When Sai Commons rejects the caller's token with 401/403 (viewers), `GET /singers` and `GET /singers/:id` fall back to Sai Commons `/v1/directory/users`, which returns approved users in the caller's centers without email.
 
 - `GET /singers` - List singers. Forwards `Authorization` and/or `x-api-key`.
 - `GET /singers/:id` - Get one singer (404 if not found).

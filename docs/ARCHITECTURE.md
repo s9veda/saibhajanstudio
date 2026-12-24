@@ -7,7 +7,7 @@ Browser / iOS / Android
         │     ├─► Turso (songs, song_singer_pitches, song_sessions,
         │     │           song_session_items, presentation_templates)
         │     ├─► Cloudflare R2 bucket "saibhajanstudio-media"
-        │     └─► Sai Commons API (/v1/admin/users for singers/centers proxy)
+        │     └─► Sai Commons API (/v1/admin/users for singers/centers proxy, /v1/directory/users for viewer singer lists)
         └─► Sai Commons API (auth/OTP, SSO, centers, users, shared profile drawer)
 ```
 
@@ -20,7 +20,6 @@ The app runs on Android, iOS, and Web through React Native Web and Expo Router.
 - `app/_layout.tsx` wraps providers in this order: `SafeAreaProvider` → `LocaleProvider` → `AuthProvider` → `LiveSessionProvider` → `SongsProvider`, plus `AppHeader`, `Stack`, `ShareFeedbackHost`, `AlertDialogHost`, and `WebTooltipHost`. It registers the web service worker on web production builds.
 - Routes:
   - `(tabs)/index` - Songs library (search/filter/sort, A–Z rail, favorites toggle, add/edit/delete for editor/admin)
-  - `(tabs)/singers` - Singers directory (signed-in only; Sai Commons-backed)
   - `(tabs)/pitches` - Pitch catalog (signed-in only; My/center/all scopes, grouping, presentation launch)
   - `(tabs)/live` - Current live queue (reorder, remove, share, clear, load/save file, save to presentations, present)
   - `(tabs)/presentation` - Saved presentation sessions (present, offline download, load to live, share `/s/:id`, PPTX export, edit/delete)
@@ -32,7 +31,7 @@ The app runs on Android, iOS, and Web through React Native Web and Expo Router.
   - `AuthContext` restores the Sai Commons session (`loadToken`/`getSession`/`logout` from `@saicommons/drawer`), syncs SSO changes, sets the user cache scope, and clears user-scoped cache on sign-out.
   - `SongsContext` loads the song catalog and saved favorite IDs (persisted at `sai-bhajans:saved-song-ids`).
   - `LiveSessionContext` stores the live queue (persisted at `sai-bhajans:live-session`), with add/remove/move/replace/clear actions and dedupe by `songId|singerId`.
-- `components/`: header, profile drawer wrapper, dialogs (`BottomSheetModal`, `AlertDialogHost`, `ShareFeedbackHost`, `WebTooltipHost`), song/singer/pitch/filter editors and comparison views, center badges, progress bar, slider/audio/video players, `SongLibrary`, and the template editor (`InteractiveTemplateCanvas`, `TemplateEditorModal`, `TemplateSlideSidebar`, `TemplateSlidePreview`, `TemplatePreviewModal`, `TemplateSongPickerModal`, `TemplateCenterPicker`, `TemplatePropertiesControls`, and `components/templateEditor/*`).
+- `components/`: header, profile drawer wrapper, dialogs (`BottomSheetModal`, `AlertDialogHost`, `ShareFeedbackHost`, `WebTooltipHost`), song/pitch/filter editors and comparison views, center badges, progress bar, slider/audio/video players, `SongLibrary`, and the template editor (`InteractiveTemplateCanvas`, `TemplateEditorModal`, `TemplateSlideSidebar`, `TemplateSlidePreview`, `TemplatePreviewModal`, `TemplateSongPickerModal`, `TemplateCenterPicker`, `TemplatePropertiesControls`, and `components/templateEditor/*`).
 - `lib/`:
   - API/data: `songs.ts`, `singers.ts`, `presentation.ts`, `saicommons.ts`, `httpErrors.ts`, `concurrency.ts`.
   - Cache/storage: `cache.ts`, `cacheCore.ts`, `kvStorage.ts`, `webServiceWorker.ts`.
@@ -59,7 +58,7 @@ The app runs on Android, iOS, and Web through React Native Web and Expo Router.
   - Pitches (`routes/pitches.ts`): `GET/POST /pitches`, `GET/PUT/DELETE /pitches/:id`, `GET /pitches/song/:songId`
   - Sessions (`routes/sessions.ts`): `GET/POST /sessions`, `GET/PUT/DELETE /sessions/:id`, `PUT /sessions/:id/items`
   - Templates (`routes/templates.ts`): `GET/POST /templates`, `GET/PUT/DELETE /templates/:id`, `POST /templates/:id/set-default`, `POST /templates/:id/duplicate`
-  - Singers (`routes/singers.ts`): `GET/POST /singers`, `GET/PUT/DELETE /singers/:id`, `POST /singers/merge` — proxies Sai Commons `/v1/admin/users` (and `/merge`), maps `associated_centers` ↔ `centerIds`; delete is blocked while pitches reference the singer
+  - Singers (`routes/singers.ts`): `GET/POST /singers`, `GET/PUT/DELETE /singers/:id`, `POST /singers/merge` — proxies Sai Commons `/v1/admin/users` (and `/merge`), maps `associated_centers` ↔ `centerIds`; viewer list/get calls (401/403 from admin users) fall back to Sai Commons `/v1/directory/users`; delete is blocked while pitches reference the singer
   - Media (`routes/media.ts`): `POST /upload-media`, `GET /media` (list with prefix/cursor/limit), `GET/HEAD/DELETE /media/:key`, `GET/HEAD /pptx-media/:key`, `GET /offline/proxy-media?url=`
 - API read caching (`resolveReadCacheControl`):
   - `/songs*`, `/templates*`: `public, max-age=0, must-revalidate` + ETag
@@ -78,7 +77,7 @@ Tables: `songs`, `song_singer_pitches`, `song_sessions`, `song_session_items`, `
 
 - Web build: `npm run build:web` runs `node scripts/app-env.mjs .prod.vars --platform web --require EXPO_PUBLIC_API_URL,EXPO_PUBLIC_SAICOMMONS_API_URL,EXPO_PUBLIC_SAICOMMONS_API_KEY npm --prefix src run export:web` (`expo export -p web --clear`), producing `src/dist`. `npm run deploy:web` deploys with `wrangler deploy --config src/web/wrangler.jsonc` to `saibhajanstudio.s9veda.org/*`.
 - API deploy: `bash scripts/deploy-api.sh` merges `env/.prod.vars` and optional `env/.prod.vars.api` into `--secrets-file` for `wrangler deploy --config src/api/wrangler.jsonc` (requires `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`). Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `SAICOMMONS_ADMIN_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`.
-- Native: EAS production builds use `src/eas.json` and `src/eas-app-env.cjs`; `scripts/upload-native-config.mjs` stores `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before `build-ios.sh` / `build-android.sh`. `deploy-ios.sh` / `deploy-android.sh` submit production builds. `scripts/build-ios-local.sh` runs the same iOS production build on the local Mac with `--local`; it loads `env/.prod.vars` (and `.prod.vars.ios`) because EAS secret variables are unavailable to local builds, and it does not use the EAS build quota.
+- Native: EAS production builds use `src/eas.json` and `src/eas-app-env.cjs`; `scripts/upload-native-config.mjs` stores `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before `build-ios.sh` / `build-android.sh`. `deploy-ios.sh` / `deploy-android.sh` submit production builds. `scripts/build-ios-local.sh` runs the same iOS production build on the local Mac with `--local`; it loads `env/.prod.vars` (and `.prod.vars.ios`) because EAS secret variables are unavailable to local builds, and it does not use the EAS build quota. `scripts/build-android-local.sh` does the same for Android with the Android override.
 - `src/cloudflare/server.mjs` is an `expo-server` workerd request handler; the current Wrangler config serves static assets and does not reference it.
 
 ## Follow-up checklist

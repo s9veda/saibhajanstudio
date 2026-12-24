@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
-import { ArrowRight, Check, CloudDownload, Download, ListMusic, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronUp, CloudDownload, Download, ListMusic, Pencil, Share2, Trash2, X } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,16 +18,22 @@ import {
 } from 'react-native';
 import { SearchBar } from '../../components/SearchBar';
 import { CenterBadge } from '../../components/CenterBadge';
+import { BulkCollapseButtons } from '../../components/BulkCollapseButtons';
 import { SessionTemplatePicker } from '../../components/SessionTemplatePicker';
+import { TemplatePreviewModal } from '../../components/TemplatePreviewModal';
+import { usePresentationAudio } from '../../hooks/usePresentationAudio';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
 import { compareNames } from '@saicommons/drawer';
+import { draftFromTemplate, type NormalizedTemplateDraft } from '../../lib/templateLayout';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
+import { formatReferencePitch } from '../../lib/pitch';
+import { singerNameColor } from '../../lib/singerColors';
 import { exportPresentationToPptx } from '../../lib/pptxIo';
 import { SHARE_BASE_URL, shareContent } from '../../lib/shareSong';
 import {
@@ -48,13 +54,18 @@ import {
   getCachedPresentationTemplatesSync,
   resolveSessionTemplate,
   updatePresentationSession,
+  updatePresentationSessionItems,
+  type PresentationItem,
   type PresentationSession,
   type PresentationTemplate,
 } from '../../lib/presentation';
 import {
   fetchAccountCenters,
+  fetchSingers,
   getCachedAccountCentersSync,
+  getCachedSingersSync,
   type AccountCenter,
+  type Singer,
 } from '../../lib/singers';
 import { Text } from '../../components/AppText';
 
@@ -81,6 +92,7 @@ export default function PresentationScreen() {
   const initialSessions = getCachedPresentationSessionsSync();
   const [sessions, setSessions] = useState<PresentationSession[]>(() => initialSessions ?? []);
   const [centers, setCenters] = useState<AccountCenter[]>(() => getCachedAccountCentersSync() ?? []);
+  const [singers, setSingers] = useState<Singer[]>(() => getCachedSingersSync() ?? []);
   const [templates, setTemplates] = useState<PresentationTemplate[]>(() => getCachedPresentationTemplatesSync() ?? []);
   const [query, setQuery] = useState('');
   const isAdmin = user?.role === 'admin';
@@ -88,6 +100,14 @@ export default function PresentationScreen() {
   const centerById = useMemo(
     () => new Map(centers.map((center) => [center.id, center])),
     [centers],
+  );
+  const singerById = useMemo(
+    () => new Map(singers.map((singer) => [singer.id, singer])),
+    [singers],
+  );
+  const songById = useMemo(
+    () => new Map(songs.map((song) => [song.id, song])),
+    [songs],
   );
   const selectableCenters = useMemo(
     () => (isAdmin ? centers : centers.filter((center) => editableCenterIds.includes(center.id))),
@@ -126,6 +146,17 @@ export default function PresentationScreen() {
   const [downloadingSessionId, setDownloadingSessionId] = useState<string | null>(null);
   const [exportingSessionId, setExportingSessionId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<OfflineDownloadProgress | null>(null);
+  const [templatePreview, setTemplatePreview] = useState<{
+    name: string;
+    draft: NormalizedTemplateDraft;
+    slideIndex: number;
+  } | null>(null);
+  const templatePreviewAudio = usePresentationAudio({
+    enabled: templatePreview !== null,
+    slides: templatePreview?.draft.slides || [],
+    currentSlideIndex: templatePreview?.slideIndex ?? 0,
+    backgroundAudio: templatePreview?.draft.backgroundAudio,
+  });
   const [editingSession, setEditingSession] = useState<PresentationSession | null>(null);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -133,8 +164,30 @@ export default function PresentationScreen() {
   const [editTemplateId, setEditTemplateId] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [pendingItemAction, setPendingItemAction] = useState<string | null>(null);
+  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const isLoading = isAuthLoading || loadedForAccount !== accountKey || isRefreshing;
+
+  function collapseAllSessions() {
+    setExpandedSessionIds(new Set());
+  }
+
+  function expandAllSessions() {
+    setExpandedSessionIds(new Set(visibleSessions.map((session) => session.id)));
+  }
+
+  function toggleSessionExpanded(sessionId: string) {
+    setExpandedSessionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sessionId)) {
+        next.delete(sessionId);
+      } else {
+        next.add(sessionId);
+      }
+      return next;
+    });
+  }
 
   function canDeleteSession(session: PresentationSession) {
     if (user?.role === 'admin') return true;
@@ -237,6 +290,37 @@ export default function PresentationScreen() {
     }
   }
 
+  async function runSessionItemAction(actionKey: string, session: PresentationSession, nextItems: PresentationItem[]) {
+    setPendingItemAction(actionKey);
+    try {
+      const updated = await updatePresentationSessionItems(
+        session.id,
+        nextItems.map(({ songId, singerId, pitch }) => ({ songId, singerId, pitch })),
+      );
+      setSessions((prev) => (
+        updated.items.length === 0
+          ? prev.filter((existing) => existing.id !== updated.id)
+          : prev.map((existing) => (existing.id === updated.id ? updated : existing))
+      ));
+    } catch (cause) {
+      showAlert(t('presentations.unableToSave'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain'));
+    } finally {
+      setPendingItemAction(null);
+    }
+  }
+
+  function moveSessionItem(session: PresentationSession, index: number, target: 'top' | 'bottom' | -1 | 1) {
+    const items = [...session.items];
+    const [entry] = items.splice(index, 1);
+    const insertAt = target === 'top'
+      ? 0
+      : target === 'bottom'
+        ? items.length
+        : Math.min(Math.max(index + target, 0), items.length);
+    items.splice(insertAt, 0, entry);
+    return items;
+  }
+
   function confirmDeleteSession(session: PresentationSession) {
     confirmAction({
       title: t('presentations.deleteConfirmTitle'),
@@ -290,7 +374,7 @@ export default function PresentationScreen() {
         title: t('presentations.removeOfflineTitle'),
         message: t('presentations.removeOfflineBody', {
           name: session.name,
-          songs: existing.songCount,
+          bhajans: existing.songCount,
           media: existing.mediaCount,
         }),
         confirmLabel: t('presentations.removeOfflineAction'),
@@ -316,13 +400,13 @@ export default function PresentationScreen() {
           record.failedMediaCount > 0
             ? t('presentations.offlineSavedWithWarningsBody', {
                 name: session.name,
-                songs: record.songCount,
+                bhajans: record.songCount,
                 media: record.mediaCount,
                 failed: record.failedMediaCount,
               })
             : t('presentations.offlineSavedBody', {
                 name: session.name,
-                songs: record.songCount,
+                bhajans: record.songCount,
                 media: record.mediaCount,
               }),
         );
@@ -343,14 +427,16 @@ export default function PresentationScreen() {
     setIsRefreshing(true);
     setError(null);
     try {
-      const [loadedSessions, loadedCenters, loadedTemplates] = await Promise.all([
+      const [loadedSessions, loadedCenters, loadedTemplates, loadedSingers] = await Promise.all([
         fetchPresentationSessions({ forceRefresh: true }),
         fetchAccountCenters({ forceRefresh: true }).catch(() => [] as AccountCenter[]),
         fetchPresentationTemplates({ forceRefresh: true }).catch(() => [] as PresentationTemplate[]),
+        fetchSingers({ forceRefresh: true }).catch(() => [] as Singer[]),
       ]);
       setSessions(loadedSessions);
       if (loadedCenters.length > 0) setCenters(loadedCenters);
       if (loadedTemplates.length > 0) setTemplates(loadedTemplates);
+      if (loadedSingers.length > 0) setSingers(loadedSingers);
     } catch (cause) {
       if (sessions.length === 0) {
         setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadBody'));
@@ -376,6 +462,11 @@ export default function PresentationScreen() {
     void fetchPresentationTemplates()
       .then((loadedTemplates) => {
         if (isActive) setTemplates(loadedTemplates);
+      })
+      .catch(() => {});
+    void fetchSingers()
+      .then((loadedSingers) => {
+        if (isActive && loadedSingers.length > 0) setSingers(loadedSingers);
       })
       .catch(() => {});
     void fetchPresentationSessions()
@@ -429,6 +520,11 @@ export default function PresentationScreen() {
           </Text>
         </View>
         <SearchBar label={t('search.presentations')} value={query} onChangeText={setQuery} />
+        {visibleSessions.length > 0 ? (
+          <View style={tabScreenStyles.bulkControls}>
+            <BulkCollapseButtons onCollapseAll={collapseAllSessions} onExpandAll={expandAllSessions} />
+          </View>
+        ) : null}
         {downloadingSessionId && downloadProgress ? (
           <View style={styles.offlineProgressBanner}>
             <ActivityIndicator color={colors.forest} size="small" />
@@ -452,35 +548,32 @@ export default function PresentationScreen() {
           const isDownloadingThis = downloadingSessionId === item.id;
           const itemCenterIds = item.centerIds || [];
           const ownTemplate = item.templateId ? templateById.get(item.templateId) ?? null : null;
-          const templateLabel = ownTemplate
-            ? ownTemplate.name
-            : defaultTemplate
-              ? `${defaultTemplate.name} (${t('presentations.defaultTemplate')})`
-              : t('presentations.defaultTemplate');
+          const activeTemplate = ownTemplate ?? defaultTemplate;
+          const slideCount = Math.max(1, activeTemplate?.slides?.length ?? 0);
+          const refIndex = Math.min(Math.max(activeTemplate?.referenceSlideIndex ?? 0, 0), slideCount - 1);
+          const bhajanCount = item.items.length;
+          const introCount = refIndex;
+          const outroCount = slideCount - refIndex - 1;
+          const slideBreakdown = t('presentations.slideBreakdown', {
+            intro: introCount,
+            bhajans: t(bhajanCount === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: bhajanCount }),
+            outro: outroCount,
+          });
+          const canEditThisSession = canUserEditSession(item, user);
+          const isExpanded = expandedSessionIds.has(item.id);
           return (
-            <View style={[styles.sessionRow, isWideLayout && styles.sessionRowWide]}>
-            <View style={styles.sessionCopyWrap}>
+            <View style={styles.sessionGroup}>
+            <View style={styles.sessionGroupLine} />
+            <View style={[styles.sessionRow, isExpanded && styles.sessionRowDivider, isWideLayout && styles.sessionRowWide]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
               onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
-              style={({ pressed }) => [styles.sessionTitleWrap, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.sessionCopyWrap, pressed && styles.pressed]}
             >
-              <Text style={styles.sessionName}>{item.name}</Text>
-            </Pressable>
-            <Pressable
-              accessible={false}
-              onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
-              style={({ pressed }) => [styles.sessionCopy, pressed && styles.pressed]}
-            >
-              <View style={styles.sessionMetaRow}>
-                <Text style={styles.sessionMeta}>
-                  {[
-                    item.description,
-                    t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length }),
-                    offlineEntry ? t('presentations.offlineBadge') : null,
-                  ].filter(Boolean).join('  ·  ')}
-                </Text>
+            <View style={styles.sessionTitleWrap}>
+              <View style={styles.sessionTitleRow}>
+                <Text style={styles.sessionName}>{item.name}</Text>
                 {itemCenterIds.length === 0 ? (
                   <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
                 ) : (
@@ -493,21 +586,46 @@ export default function PresentationScreen() {
                   ))
                 )}
               </View>
-              <Text style={styles.sessionMeta}>
-                {t('presentations.templateButton')}: {templateLabel}
-              </Text>
-            </Pressable>
             </View>
-            <View style={[tabScreenStyles.rowActions, styles.sessionActions, isWideLayout ? styles.sessionActionsRight : styles.sessionActionsBelow]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
-              onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
-              style={[styles.presentButton, !isWideLayout && styles.iconButtonMobile]}
-            >
-              <Play color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
-              {isWideLayout ? <Text style={styles.presentLabel}>{t('common.present')}</Text> : null}
+            <View style={styles.sessionCopy}>
+              <View style={styles.sessionMetaRow}>
+                <Text style={styles.sessionMeta}>
+                  {[
+                    item.description,
+                    t(item.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: item.items.length }),
+                    offlineEntry ? t('presentations.offlineBadge') : null,
+                  ].filter(Boolean).join('  ·  ')}
+                </Text>
+              </View>
+              <Text style={styles.sessionMeta}>
+                {t('presentations.templateButton')}:{' '}
+                {activeTemplate ? (
+                  <Text
+                    accessibilityRole="link"
+                    accessibilityLabel={t('presentations.openTemplateNamed', { name: activeTemplate.name })}
+                    onPress={(event) => {
+                      event.stopPropagation?.();
+                      setTemplatePreview({
+                        name: activeTemplate.name,
+                        draft: draftFromTemplate(activeTemplate),
+                        slideIndex: 0,
+                      });
+                    }}
+                    style={styles.templateNameLink}
+                  >
+                    {activeTemplate.name}
+                  </Text>
+                ) : (
+                  t('presentations.defaultTemplate')
+                )}
+                {!ownTemplate && activeTemplate ? ` (${t('presentations.defaultTemplate')})` : ''}
+                {activeTemplate
+                  ? ` · ${slideBreakdown} · ${t('presentations.totalSlides', { total: introCount + outroCount + bhajanCount })}`
+                  : ''}
+              </Text>
+            </View>
             </Pressable>
+            <View style={[tabScreenStyles.rowActions, styles.sessionActions, isWideLayout ? styles.sessionActionsRight : styles.sessionActionsBelow]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -604,7 +722,154 @@ export default function PresentationScreen() {
                 {isWideLayout ? <Text style={styles.deleteLabel}>{t('common.delete')}</Text> : null}
               </Pressable>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isExpanded
+                ? t('presentations.collapseNamed', { name: item.name })
+                : t('presentations.expandNamed', { name: item.name })}
+              accessibilityState={{ expanded: isExpanded }}
+              onPress={() => toggleSessionExpanded(item.id)}
+              hitSlop={8}
+              style={[styles.expandButton, !isWideLayout && styles.iconButtonMobile]}
+            >
+              {isExpanded
+                ? <ChevronUp color={colors.muted} size={18} strokeWidth={1.6} />
+                : <ChevronDown color={colors.muted} size={18} strokeWidth={1.6} />}
+            </Pressable>
             </View>
+            </View>
+            {isExpanded ? item.items.map((entry, idx) => {
+              const catalogSong = songById.get(entry.songId);
+              const catalogSinger = entry.singerId ? singerById.get(entry.singerId) : undefined;
+              const songTitle = catalogSong?.name || entry.songName || t('common.untitledBhajan');
+              const singerTitle = catalogSinger?.name || entry.singerName || t('singers.singerFallback');
+              const singerGender = catalogSinger?.gender || entry.singerGender;
+              const itemKey = `${item.id}:${entry.id}`;
+              const topKey = `${itemKey}:top`;
+              const upKey = `${itemKey}:up`;
+              const downKey = `${itemKey}:down`;
+              const bottomKey = `${itemKey}:bottom`;
+              const removeKey = `${itemKey}:remove`;
+              const isFirst = idx === 0;
+              const isLastItem = idx === item.items.length - 1;
+              return (
+                <View
+                  key={entry.id}
+                  style={[
+                    styles.sessionDetailRow,
+                    idx > 0 && styles.sessionDetailDivider,
+                    isWideLayout && styles.sessionDetailRowWide,
+                  ]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('songs.presentNamed', { name: songTitle })}
+                    onPress={() => router.push({
+                      pathname: '/presentation/[id]',
+                      params: {
+                        id: 'song',
+                        songId: entry.songId,
+                        singerName: entry.singerId ? singerTitle : '',
+                        singerGender: entry.singerId ? singerGender || '' : '',
+                        pitch: entry.pitch || '',
+                        returnTo: '/presentation',
+                        skipExitConfirm: '1',
+                      },
+                    })}
+                    style={({ pressed }) => [styles.sessionDetailContent, pressed && styles.pressed]}
+                  >
+                    <View style={styles.sessionDetailTitleRow}>
+                      <Text style={styles.sessionDetailPosition}>{String(idx + 1).padStart(2, '0')}</Text>
+                      <Text numberOfLines={1} style={styles.sessionDetailSong}>{songTitle}</Text>
+                    </View>
+                    <View style={styles.sessionDetailBody}>
+                      <Text numberOfLines={1} style={styles.sessionDetailMeta}>
+                        <Text style={{ color: singerNameColor(singerGender) }}>{singerTitle}</Text>
+                        {entry.pitch ? (
+                          <>
+                            {' · '}
+                            <Text style={styles.pitchPill}>{formatReferencePitch(entry.pitch)}</Text>
+                          </>
+                        ) : null}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  {canEditThisSession ? (
+                    <View style={[styles.sessionDetailActions, isWideLayout ? styles.sessionDetailActionsRight : styles.sessionDetailActionsBelow]}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.moveToTop', { name: songTitle })}
+                        accessibilityState={{ disabled: isFirst || pendingItemAction !== null }}
+                        disabled={isFirst || pendingItemAction !== null}
+                        onPress={() => void runSessionItemAction(topKey, item, moveSessionItem(item, idx, 'top'))}
+                        style={[styles.detailJumpButton, !isWideLayout && styles.detailIconButtonMobile, (isFirst || pendingItemAction !== null) && styles.disabledAction]}
+                      >
+                        {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text style={styles.detailJumpLabel}>{t('live.top')}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.moveUp', { name: songTitle })}
+                        accessibilityState={{ disabled: isFirst || pendingItemAction !== null }}
+                        disabled={isFirst || pendingItemAction !== null}
+                        onPress={() => void runSessionItemAction(upKey, item, moveSessionItem(item, idx, -1))}
+                        style={[styles.detailIconButton, !isWideLayout && styles.detailIconButtonMobile, (isFirst || pendingItemAction !== null) && styles.disabledAction]}
+                      >
+                        {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text style={styles.detailActionLabel}>{t('live.up')}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.moveDown', { name: songTitle })}
+                        accessibilityState={{ disabled: isLastItem || pendingItemAction !== null }}
+                        disabled={isLastItem || pendingItemAction !== null}
+                        onPress={() => void runSessionItemAction(downKey, item, moveSessionItem(item, idx, 1))}
+                        style={[styles.detailIconButton, !isWideLayout && styles.detailIconButtonMobile, (isLastItem || pendingItemAction !== null) && styles.disabledAction]}
+                      >
+                        {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text style={styles.detailActionLabel}>{t('live.down')}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('live.moveToBottom', { name: songTitle })}
+                        accessibilityState={{ disabled: isLastItem || pendingItemAction !== null }}
+                        disabled={isLastItem || pendingItemAction !== null}
+                        onPress={() => void runSessionItemAction(bottomKey, item, moveSessionItem(item, idx, 'bottom'))}
+                        style={[styles.detailJumpButton, !isWideLayout && styles.detailIconButtonMobile, (isLastItem || pendingItemAction !== null) && styles.disabledAction]}
+                      >
+                        {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text style={styles.detailJumpLabel}>{t('live.bottom')}</Text> : null}
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={singerTitle && entry.singerId
+                          ? t('pitches.removeForSingerFromLive', { bhajan: songTitle, singer: singerTitle })
+                          : t('songs.removeNamedFromLive', { name: songTitle })}
+                        accessibilityState={{ disabled: pendingItemAction !== null }}
+                        disabled={pendingItemAction !== null}
+                        onPress={() => confirmAction({
+                          title: t('live.removeSongTitle'),
+                          message: t('live.removeSongBody', { name: songTitle }),
+                          cancelLabel: t('common.cancel'),
+                          confirmLabel: t('common.remove'),
+                          destructive: true,
+                          onConfirm: () => void runSessionItemAction(
+                            removeKey,
+                            item,
+                            item.items.filter((candidate) => candidate.id !== entry.id),
+                          ),
+                        })}
+                        style={[styles.detailRemoveButton, !isWideLayout && styles.detailIconButtonMobile]}
+                      >
+                        {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                        {isWideLayout ? <Text numberOfLines={1} style={styles.detailRemoveLabel}>{t('common.remove')}</Text> : null}
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }) : null}
+            <View style={styles.sessionGroupLine} />
             </View>
           );
         }}
@@ -624,7 +889,6 @@ export default function PresentationScreen() {
           </View>
         }
         contentContainerStyle={styles.listContent}
-        ItemSeparatorComponent={() => <View style={tabScreenStyles.separator} />}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadSessions()} tintColor={colors.forest} />}
         showsVerticalScrollIndicator={false}
       />
@@ -748,6 +1012,23 @@ export default function PresentationScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      <TemplatePreviewModal
+        visible={templatePreview !== null}
+        name={templatePreview?.name || ''}
+        draft={templatePreview?.draft || null}
+        slideIndex={templatePreview?.slideIndex ?? 0}
+        onSlideChange={(nextIndex) =>
+          setTemplatePreview((curr) => (curr ? { ...curr, slideIndex: nextIndex } : null))
+        }
+        onClose={() => setTemplatePreview(null)}
+        isMuted={templatePreviewAudio.isMuted}
+        onToggleMute={templatePreviewAudio.toggleMute}
+        activeAudioTrack={templatePreviewAudio.activeTrack}
+        onTogglePlayPauseAudio={templatePreviewAudio.togglePlayPause}
+        onSeekAudioTo={templatePreviewAudio.seekTo}
+        onSeekAudioBy={templatePreviewAudio.seekBy}
+      />
+
     </View>
   );
 }
@@ -755,10 +1036,35 @@ export default function PresentationScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   sessionList: { flex: 1 },
-  listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
-  sessionRow: { paddingHorizontal: 2, paddingVertical: 6 },
+  listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
+  sessionGroup: { marginBottom: 22 },
+  sessionGroupLine: { height: 2, backgroundColor: colors.line },
+  sessionRow: { paddingHorizontal: 2, paddingVertical: 6, backgroundColor: '#F4F5F5' },
+  sessionRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  sessionDetailRow: { paddingHorizontal: 2, paddingVertical: 5 },
+  sessionDetailRowWide: { flexDirection: 'row', alignItems: 'center' },
+  sessionDetailDivider: { borderTopWidth: 1, borderTopColor: colors.line },
+  sessionDetailContent: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  sessionDetailTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  sessionDetailPosition: { width: 26, color: colors.saffron, fontSize: 11, lineHeight: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  sessionDetailBody: { flexDirection: 'row', alignItems: 'center', paddingLeft: 26 },
+  sessionDetailSong: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '400' },
+  sessionDetailMeta: { color: colors.muted, fontSize: 9, lineHeight: 12, marginTop: 2, flexShrink: 1 },
+  pitchPill: { backgroundColor: '#4B5563', color: '#FFFFFF', paddingHorizontal: 4, borderRadius: 3, fontWeight: '600' },
+  sessionDetailActions: { flexDirection: 'row', alignItems: 'flex-start' },
+  sessionDetailActionsRight: { flexShrink: 0, marginLeft: 8, gap: 6 },
+  sessionDetailActionsBelow: { marginTop: 2, gap: 0, paddingLeft: 26 },
+  detailIconButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
+  detailIconButton: { width: 30, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  detailJumpButton: { width: 25, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  detailRemoveButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  detailActionLabel: { color: colors.muted, fontSize: 7, lineHeight: 9, fontWeight: '600', textAlign: 'center' },
+  detailJumpLabel: { color: colors.muted, fontSize: 6, lineHeight: 8, fontWeight: '600', textAlign: 'center' },
+  detailRemoveLabel: { color: colors.rose, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   sessionRowWide: { flexDirection: 'row', alignItems: 'flex-start' },
   sessionTitleWrap: {},
+  sessionTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  expandButton: { marginLeft: 'auto', width: 40, height: 42, alignItems: 'center', justifyContent: 'center' },
   sessionCopyWrap: { flex: 1, minWidth: 0 },
   sessionActions: { alignItems: 'flex-start', gap: 6 },
   sessionActionsRight: { flexShrink: 0, marginLeft: 8 },
@@ -766,11 +1072,10 @@ const styles = StyleSheet.create({
   iconButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
   pressed: { opacity: 0.72 },
   sessionCopy: {},
-  sessionName: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '700' },
+  sessionName: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '700', flexShrink: 1 },
   sessionMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   sessionMeta: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  presentButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  presentLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600' },
+  templateNameLink: { color: colors.forest, textDecorationLine: 'underline' },
   actionButton: { width: 42, height: 42, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionLabel: { color: colors.forest, fontSize: 8, lineHeight: 10, fontWeight: '600', textAlign: 'center' },
   offlineSavedLabel: { color: '#0F766E' },

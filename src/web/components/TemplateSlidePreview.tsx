@@ -202,6 +202,7 @@ export const TemplateSlidePreview = memo(function TemplateSlidePreview({
               >
                 <Text
                   numberOfLines={1}
+                  allowFontScaling={false}
                   style={[titleTextStyle, { lineHeight: Math.max(10, titleTextStyle.fontSize * SLIDE_TITLE_LINE_HEIGHT_RATIO) }]}
                 >
                   {SAMPLE_SONG_TITLE}
@@ -260,7 +261,7 @@ export const TemplateSlidePreview = memo(function TemplateSlidePreview({
                   { justifyContent: templateVerticalJustify(slide.bottomLeftTextStyle?.verticalAlign) },
                 ]}
               >
-                <Text numberOfLines={1} style={bottomLeftTextStyle}>Current: Singer - C4</Text>
+                <Text numberOfLines={1} allowFontScaling={false} style={bottomLeftTextStyle}>Current: Singer - C4</Text>
               </View>
               <View
                 style={[
@@ -273,6 +274,7 @@ export const TemplateSlidePreview = memo(function TemplateSlidePreview({
               >
                 <Text
                   numberOfLines={1}
+                  allowFontScaling={false}
                   style={[bottomRightTextStyle, { textAlign: slide.bottomRightTextStyle?.textAlign || 'right' }]}
                 >
                   Next: Bhajan

@@ -338,6 +338,19 @@ export async function savePresentationSession(
   return fetchPresentationSession(sessionId, { forceRefresh: true });
 }
 
+export async function updatePresentationSessionItems(
+  sessionId: string,
+  items: { songId: string; singerId?: string; pitch?: string }[],
+): Promise<PresentationSession> {
+  const result = await sendSessionData(`/sessions/${encodeURIComponent(sessionId)}/items`, 'PUT', { items });
+  const updated = normalizeSession(result);
+  await Promise.all([
+    appCache.invalidate(CACHE_KEYS.sessionsAll),
+    appCache.invalidate(CACHE_KEYS.sessionDetail(sessionId)),
+  ]);
+  return updated;
+}
+
 export async function updatePresentationSession(
   sessionId: string,
   input: { name?: string; description?: string | null; centerIds?: number[]; templateId?: string | null; updatedBy?: string },

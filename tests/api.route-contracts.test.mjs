@@ -441,6 +441,38 @@ test('real singers routes call SaiCommons /v1/admin/users and map its response t
       assert.equal(response.status, 401);
       assert.equal((await json(response)).error, 'Management authorization required');
     });
+    await t.test('viewers fall back to the center directory endpoint', async () => {
+      const previousFetch = globalThis.fetch;
+      const viewerCalls = [];
+      const peer = { ...baseUser, id: 'peer-1', name: 'Peer', email: null, associated_centers: [4], editor_for: [], role: 'viewer' };
+      globalThis.fetch = async (url, options) => {
+        viewerCalls.push({ url: String(url), options });
+        if (String(url).endsWith('/v1/admin/users')) {
+          return Response.json({ error: 'Management authorization required' }, { status: 401 });
+        }
+        if (String(url).endsWith('/v1/directory/users')) {
+          return Response.json({ users: [peer] });
+        }
+        return Response.json({ error: 'Not found' }, { status: 404 });
+      };
+      try {
+        const response = await listSingers(request('GET', '/singers', undefined, { authorization: 'Bearer viewer-jwt' }), singerEnv);
+        assert.equal(response.status, 200);
+        const [singer] = await json(response);
+        assert.equal(singer.id, 'peer-1');
+        assert.deepEqual(singer.centerIds, [4]);
+        assert.equal(viewerCalls.at(-1).url, 'https://saicommons.test/v1/directory/users');
+        assert.equal(viewerCalls.at(-1).options.headers.authorization, 'Bearer viewer-jwt');
+        assert.equal(viewerCalls.at(-1).options.headers['x-api-key'], 'test-key');
+        const one = await getSinger(request('GET', '/singers/peer-1', undefined, { authorization: 'Bearer viewer-jwt' }), singerEnv, 'peer-1');
+        assert.equal(one.status, 200);
+        assert.equal((await json(one)).id, 'peer-1');
+        const missing = await getSinger(request('GET', '/singers/other', undefined, { authorization: 'Bearer viewer-jwt' }), singerEnv, 'other');
+        assert.equal(missing.status, 404);
+      } finally {
+        globalThis.fetch = previousFetch;
+      }
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

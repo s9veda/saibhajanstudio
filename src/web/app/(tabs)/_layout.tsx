@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Tabs } from 'expo-router';
-import { AudioLines, Layers3, ListMusic, Music2, Presentation, UsersRound } from 'lucide-react-native';
+import { AudioLines, Layers3, ListMusic, Music2, Presentation } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from '../../i18n';
@@ -36,15 +36,6 @@ export default function TabLayout() {
         options={{
           title: t('tabs.songs'),
           tabBarIcon: ({ color, size }) => <Music2 color={color} size={Math.min(size, 20)} strokeWidth={1.8} />,
-        }}
-      />
-      <Tabs.Screen
-        name="singers"
-        key={`singers-${locale}`}
-        options={{
-          title: t('tabs.singers'),
-          href: isLoading || !user ? null : undefined,
-          tabBarIcon: ({ color, size }) => <UsersRound color={color} size={Math.min(size, 20)} strokeWidth={1.8} />,
         }}
       />
       <Tabs.Screen

@@ -28,6 +28,7 @@ import {
   getSlideDimensions,
   type NormalizedTemplateDraft,
 } from '../lib/templateLayout';
+import { confirmAction } from '../lib/alerts';
 import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
 import { SlideAudioPlayerBar } from './SlideAudioPlayerBar';
@@ -144,6 +145,16 @@ export function TemplatePreviewModal({
     onClose();
   }, [onClose]);
 
+  const requestClose = useCallback(() => {
+    confirmAction({
+      title: t('presentations.confirmExitTitle'),
+      message: t('presentations.confirmExitMessage'),
+      confirmLabel: t('common.close'),
+      cancelLabel: t('presentations.confirmExitStay'),
+      onConfirm: handleClose,
+    });
+  }, [handleClose, t]);
+
   const exitFullscreenOrChrome = useCallback(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined' && document.fullscreenElement) {
       void document.exitFullscreen?.().catch(() => {});
@@ -186,11 +197,13 @@ export function TemplatePreviewModal({
 
   useWebKeyEvents(
     (event) => {
+      // Another dialog (such as the close confirmation) is on top of the preview.
+      if (typeof document !== 'undefined' && document.querySelector('[aria-modal="true"] [role="alert"]')) return false;
       if (event.key === 'Escape') {
         if (isFullscreen) {
           exitFullscreenOrChrome();
         } else {
-          handleClose();
+          requestClose();
         }
         return true;
       }
@@ -253,7 +266,7 @@ export function TemplatePreviewModal({
       visible
       animationType="fade"
       presentationStyle="fullScreen"
-      onRequestClose={Platform.OS === 'web' ? undefined : (isFullscreen ? exitFullscreenOrChrome : handleClose)}
+      onRequestClose={Platform.OS === 'web' ? undefined : (isFullscreen ? exitFullscreenOrChrome : requestClose)}
     >
       <SafeAreaView
         edges={isFullscreen ? [] : undefined}
@@ -265,7 +278,7 @@ export function TemplatePreviewModal({
           <View style={[styles.topBar, isCompact && styles.topBarCompact]}>
             <View style={styles.headerTitleBlock}>
               <Text numberOfLines={1} style={styles.headerTitle}>
-                {resolvedTitle}
+                {t('presentations.headingTemplate', { name: resolvedTitle })}
               </Text>
               {Platform.OS === 'web' ? (
                 <Text numberOfLines={1} style={styles.headerEscHint}>
@@ -314,7 +327,7 @@ export function TemplatePreviewModal({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('common.close')}
-                onPress={handleClose}
+                onPress={requestClose}
                 style={styles.headerIconButton}
               >
                 <X color={colors.ink} size={19} strokeWidth={1.8} />
@@ -463,7 +476,7 @@ export function TemplatePreviewModal({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('common.close')}
-                  onPress={handleClose}
+                  onPress={requestClose}
                   style={styles.closeFooterButton}
                 >
                   <Text style={styles.closeFooterButtonText}>{t('common.close')}</Text>

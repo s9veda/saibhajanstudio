@@ -74,6 +74,7 @@ bash scripts/deploy-web.sh
 bash scripts/build-ios.sh              # uploads native config to EAS, then EAS build production
 bash scripts/build-ios-local.sh        # local production IPA (does not use EAS build quota)
 bash scripts/build-android.sh
+bash scripts/build-android-local.sh  # local production Android build (does not use EAS build quota)
 bash scripts/deploy-ios.sh             # eas submit production (use --path <ipa> for a local build)
 bash scripts/deploy-android.sh
 node scripts/upload-native-config.mjs ios|android
@@ -110,6 +111,8 @@ Update the `@saicommons/drawer` `integrity` value in `src/package-lock.json` to 
 Native release builds use EAS Build. `scripts/build-ios.sh` and `scripts/build-android.sh` upload `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before building, and `src/eas-app-env.cjs` applies them during production builds. Native config plugin changes need a new native build.
 
 To build iOS locally without using the EAS Free plan build quota, run `bash scripts/build-ios-local.sh`. It loads `env/.prod.vars` and the iOS override, then runs `eas build --platform ios --profile production --local`. Local builds use the local Xcode and CocoaPods install, need Expo login for signing credentials, and write the IPA to `src/` (or the path in `--output`). Upload the IPA with Apple's Transporter app, or run `bash scripts/deploy-ios.sh --path <ipa>`.
+
+To build Android locally, run `bash scripts/build-android-local.sh`. It loads `env/.prod.vars` and the Android override, then runs `eas build --platform android --profile production --local`. Local Android builds need Android SDK, JDK, Gradle, and Expo login. The build output goes to `src/` (or the path in `--output`).
 
 ## Quality Checks
 

@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowRight, AudioLines, Check, ChevronDown, Heart, Pencil, Play, Search, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, ChevronDown, Eye, Heart, Pencil, Search, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useSongs } from '../contexts/SongsContext';
 import { useLiveSession } from '../contexts/LiveSessionContext';
@@ -120,74 +120,67 @@ const SongRow = memo(function SongRow({
     }
   }
 
+  const openPresentation = () => router.push({
+    pathname: '/presentation/[id]',
+    params: { id: 'song', songId: item.id, ...(skipExitConfirm ? { skipExitConfirm: '1' } : {}) },
+  });
+
   return (
     <View style={[styles.songRow, isWideLayout && styles.songRowWide]}>
       <View style={styles.songCopy}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('songs.presentNamed', { name: item.name })}
+          onPress={openPresentation}
+          style={({ pressed }) => [pressed && styles.pressed]}
+        >
+          <Text style={styles.songTitle}>{item.name}</Text>
+          <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
+        </Pressable>
+        <View style={styles.songPitchRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('songs.openNamed', { name: item.name })}
-            onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
-            style={({ pressed }) => [styles.songTitleWrap, pressed && styles.pressed]}
+            accessibilityLabel={t('songs.presentNamed', { name: item.name })}
+            onPress={openPresentation}
+            style={({ pressed }) => [styles.pitchLineWrap, pressed && styles.pressed]}
           >
-            <Text style={styles.songTitle}>{item.name}</Text>
+            <Text numberOfLines={1} style={styles.pitchLine}>
+              <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+              {item.refGents ? formatReferencePitch(item.refGents) : 'NA'}
+              {' · '}
+              <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+              {item.refLadies ? formatReferencePitch(item.refLadies) : 'NA'}
+            </Text>
           </Pressable>
-          <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
-          <View style={styles.songPitchRow}>
+          {showPitchesAction ? <Text style={styles.pitchLine}>·</Text> : null}
+          {showPitchesAction ? (
             <Pressable
-              accessible={false}
-              onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
-              style={styles.pitchLineWrap}
+              accessibilityRole="button"
+              accessibilityLabel={t('songs.viewPitchesNamed', { name: item.name })}
+              onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { songId: item.id } })}
+              hitSlop={6}
+              style={({ pressed }) => [styles.pitchesChip, pressed && styles.pressed]}
             >
-              <Text numberOfLines={1} style={styles.pitchLine}>
-                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
-                {item.refGents ? formatReferencePitch(item.refGents) : 'NA'}
-                {' · '}
-                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
-                {item.refLadies ? formatReferencePitch(item.refLadies) : 'NA'}
+              <AudioLines
+                color={hasLoadedPitches && pitchCount === 0 ? colors.error : pitchCount > 0 ? '#2E7D32' : colors.forest}
+                size={11}
+                strokeWidth={2}
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.pitchesChipText,
+                  pitchCount > 0 && styles.pitchesChipTextPositive,
+                  hasLoadedPitches && pitchCount === 0 && styles.pitchesChipEmptyText,
+                ]}
+              >
+                {pitchCount > 0 ? t('songs.pitchesCount', { count: pitchCount }) : t('tabs.pitches')}
               </Text>
             </Pressable>
-            {showPitchesAction ? <Text style={styles.pitchLine}>·</Text> : null}
-            {showPitchesAction ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('songs.viewPitchesNamed', { name: item.name })}
-                  onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { songId: item.id } })}
-                  hitSlop={6}
-                  style={({ pressed }) => [styles.pitchesChip, pressed && styles.pressed]}
-                >
-                  <AudioLines
-                    color={hasLoadedPitches && pitchCount === 0 ? colors.error : pitchCount > 0 ? '#2E7D32' : colors.forest}
-                    size={11}
-                    strokeWidth={2}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.pitchesChipText,
-                      pitchCount > 0 && styles.pitchesChipTextPositive,
-                      hasLoadedPitches && pitchCount === 0 && styles.pitchesChipEmptyText,
-                    ]}
-                  >
-                    {pitchCount > 0 ? t('songs.pitchesCount', { count: pitchCount }) : t('tabs.pitches')}
-                  </Text>
-                </Pressable>
-              ) : null}
-          </View>
+          ) : null}
+        </View>
       </View>
         <View style={[styles.songActions, isWideLayout ? styles.songActionsRight : styles.songActionsBelow]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('songs.presentNamed', { name: item.name })}
-                        onPress={() => router.push({
-                  pathname: '/presentation/[id]',
-                  params: { id: 'song', songId: item.id, ...(skipExitConfirm ? { skipExitConfirm: '1' } : {}) },
-                })}
-        hitSlop={10}
-        style={[styles.saveButton, !isWideLayout && styles.iconButtonMobile]}
-      >
-        <Play color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.2} />
-        {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text> : null}
-      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={isInLiveSession ? t('songs.removeNamedFromLive', { name: item.name }) : t('songs.addNamedToLive', { name: item.name })}
@@ -207,6 +200,16 @@ const SongRow = memo(function SongRow({
             {isInLiveSession ? t('common.live') : t('songs.addToLive')}
           </Text>
         ) : null}
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('songs.openNamed', { name: item.name })}
+        onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
+        hitSlop={8}
+        style={[styles.manageButton, !isWideLayout && styles.iconButtonMobile]}
+      >
+        <Eye color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+        {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.view')}</Text> : null}
       </Pressable>
       {canManageSongs ? (
         <Pressable
@@ -555,7 +558,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
           updateCellsBatchingPeriod={30}
           removeClippedSubviews
           ListEmptyComponent={renderEmptyState}
-          contentContainerStyle={[styles.listContent, showIndex && alphabetIndexStyles.listContentWithIndex]}
+          contentContainerStyle={[styles.listContent, showIndex && styles.listContentWithIndex]}
           ItemSeparatorComponent={() => <View style={styles.rowGap} />}
           refreshControl={
             <RefreshControl refreshing={isLoading && songs.length > 0} onRefresh={() => void refreshSongs()} tintColor={colors.forest} />
@@ -598,6 +601,7 @@ const styles = StyleSheet.create({
   listArea: { flex: 1 },
   songList: { flex: 1 },
   listContent: { backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 18 },
+  listContentWithIndex: { paddingRight: 48 },
   filterRow: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6, alignItems: 'center' },
   filterChip: { minHeight: 34, borderRadius: 16, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center', backgroundColor: colors.surface },
   filterChipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -612,7 +616,6 @@ const styles = StyleSheet.create({
   songRow: { paddingVertical: 6, paddingHorizontal: 2 },
   songRowWide: { flexDirection: 'row', alignItems: 'flex-start' },
   songCopy: { flex: 1, minWidth: 0 },
-  songTitleWrap: {},
   songActions: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   songActionsRight: { flexShrink: 0, marginLeft: 8 },
   songActionsBelow: { marginTop: 2, gap: 0 },
@@ -623,13 +626,12 @@ const styles = StyleSheet.create({
   pitchLineWrap: { flexShrink: 1, minWidth: 0 },
   pitchLine: { color: colors.ink, fontSize: 10, lineHeight: 13 },
   pitchesChip: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
-  pitchesChipText: { color: colors.forestDeep, fontSize: 10, fontWeight: '400', lineHeight: 13 },
+  pitchesChipText: { color: colors.forestDeep, fontSize: 10, fontWeight: '400', lineHeight: 13, textDecorationLine: 'underline' },
   pitchesChipTextPositive: { color: '#2E7D32' },
   pitchesChipEmptyText: { color: colors.error },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   songSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 13 },
-  saveButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   liveButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   liveButtonSelected: { backgroundColor: colors.forest },
   manageButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },

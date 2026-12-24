@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { compareNames } from '@saicommons/drawer';
 import {
   Copy,
   Download,
-  Eye,
   Pencil,
   Star,
   Trash2,
@@ -91,6 +91,9 @@ export default function TemplatesScreen() {
     draft: NormalizedTemplateDraft;
     slideIndex: number;
   } | null>(null);
+  const { templateId: focusTemplateIdParam } = useLocalSearchParams<{ templateId?: string }>();
+  const focusTemplateId = typeof focusTemplateIdParam === 'string' && focusTemplateIdParam ? focusTemplateIdParam : null;
+  const handledFocusTemplateIdRef = useRef<string | null>(null);
 
   const [duplicatingTemplate, setDuplicatingTemplate] = useState<PresentationTemplate | null>(null);
   const [duplicateName, setDuplicateName] = useState('');
@@ -196,6 +199,17 @@ export default function TemplatesScreen() {
       : accessibleTemplates;
     return [...matching].sort((first, second) => compareNames(first.name, second.name));
   }, [accessibleTemplates, query]);
+
+  useEffect(() => {
+    if (!focusTemplateId || handledFocusTemplateIdRef.current === focusTemplateId) return;
+    const match = accessibleTemplates.find((item) => item.id === focusTemplateId);
+    if (!match) return;
+    const timer = setTimeout(() => {
+      handledFocusTemplateIdRef.current = focusTemplateId;
+      setPreviewState({ name: match.name, draft: draftFromTemplate(match), slideIndex: 0 });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [accessibleTemplates, focusTemplateId]);
 
   function openCreate() {
     setEditingTemplateId(null);
@@ -439,8 +453,11 @@ export default function TemplatesScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={() => void loadTemplates(true)} tintColor={colors.forest} />
         }
         renderItem={({ item }) => {
-          const slideCount = item.slides?.length || 1;
-          const refSlideNumber = (item.referenceSlideIndex ?? 0) + 1;
+          const slideCount = Math.max(1, item.slides?.length ?? 0);
+          const refIndex = Math.min(Math.max(item.referenceSlideIndex ?? 0, 0), slideCount - 1);
+          const refSlideNumber = refIndex + 1;
+          const introCount = refIndex;
+          const outroCount = slideCount - refIndex - 1;
           const canEdit = canUserEditTemplate(item, user);
           const itemCenterIds = item.centerIds || [];
           return (
@@ -459,6 +476,17 @@ export default function TemplatesScreen() {
                 <View style={styles.rowHeader}>
                   <Text style={styles.rowTitle}>{item.name}</Text>
                   {item.isDefault ? <Text style={styles.defaultBadge}>{t('presentations.defaultBadge')}</Text> : null}
+                  {itemCenterIds.length === 0 ? (
+                    <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
+                  ) : (
+                    itemCenterIds.map((centerId) => (
+                      <CenterBadge
+                        key={centerId}
+                        name={centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId })}
+                        color={centerById.get(centerId)?.badgeTextColor}
+                      />
+                    ))
+                  )}
                 </View>
               </Pressable>
               <Pressable
@@ -478,36 +506,12 @@ export default function TemplatesScreen() {
                     {item.aspectRatio || '16:9'}
                   </Text>
                   <Text style={styles.rowMeta}>
-                    {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })} · {t('templates.referenceNumber', { number: refSlideNumber })}
+                    {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })} · {t('templates.referenceNumber', { number: refSlideNumber })} · {t('templates.slideBreakdown', { intro: introCount, ref: 1, outro: outroCount })}
                   </Text>
-                  {itemCenterIds.length === 0 ? (
-                    <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
-                  ) : (
-                    itemCenterIds.map((centerId) => (
-                      <CenterBadge
-                        key={centerId}
-                        name={centerById.get(centerId)?.name || t('singers.centerFallback', { id: centerId })}
-                        color={centerById.get(centerId)?.badgeTextColor}
-                      />
-                    ))
-                  )}
                 </View>
               </Pressable>
               </View>
               <View style={[styles.rowActions, isWideLayout ? styles.rowActionsRight : styles.rowActionsBelow]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('templates.previewNamed', { name: item.name })}
-                  onPress={() => setPreviewState({
-                    name: item.name,
-                    draft: draftFromTemplate(item),
-                    slideIndex: 0,
-                  })}
-                  style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
-                >
-                  <Eye color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
-                  {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.preview')}</Text> : null}
-                </Pressable>
                 {canEdit ? (
                   <Pressable
                     accessibilityRole="button"
@@ -770,7 +774,7 @@ const styles = StyleSheet.create({
   actionButtonMobile: { width: 'auto', height: 30, gap: 0, paddingLeft: 0, paddingRight: 10, alignItems: 'flex-start' },
   rowMain: { gap: 2 },
   pressed: { opacity: 0.72 },
-  rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   rowTitle: { color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   defaultBadge: { color: colors.forestDeep, backgroundColor: colors.sage, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1, fontSize: 9, fontWeight: '700' },
   rowDescription: { color: colors.muted, fontSize: 10, lineHeight: 14 },

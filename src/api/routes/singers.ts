@@ -109,12 +109,32 @@ function errorResponse(error: unknown, fallbackMessage: string): Response {
   return json(500, { error: fallbackMessage });
 }
 
+function canUseDirectoryFallback(req: Request, error: unknown): boolean {
+  return error instanceof SaiCommonsHttpError
+    && (error.status === 401 || error.status === 403)
+    && Boolean(req.headers.get('authorization'));
+}
+
+async function fetchDirectoryUsers(req: Request, env: Env): Promise<SaiCommonsUser[]> {
+  const payload = await fetchFromSaiCommons('/v1/directory/users', 'GET', undefined, env, req);
+  return extractUsers(payload);
+}
+
 export async function listSingers(req: Request, env: Env): Promise<Response> {
   try {
     const payload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
     const singers: Singer[] = extractUsers(payload).map(convertSaiCommonsUserToSinger);
     return json(200, singers);
   } catch (error) {
+    if (canUseDirectoryFallback(req, error)) {
+      try {
+        const users = await fetchDirectoryUsers(req, env);
+        const singers: Singer[] = users.map(convertSaiCommonsUserToSinger);
+        return json(200, singers);
+      } catch (fallbackError) {
+        return errorResponse(fallbackError, 'Failed to fetch singers');
+      }
+    }
     return errorResponse(error, 'Failed to fetch singers');
   }
 }
@@ -125,8 +145,15 @@ export async function getSinger(req: Request, env: Env, id?: string): Promise<Re
       return json(400, { error: 'Singer ID is required' });
     }
 
-    const payload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
-    const user = extractUsers(payload).find((candidate) => candidate.id === id);
+    let users: SaiCommonsUser[];
+    try {
+      const payload = await fetchFromSaiCommons('/v1/admin/users', 'GET', undefined, env, req);
+      users = extractUsers(payload);
+    } catch (error) {
+      if (!canUseDirectoryFallback(req, error)) throw error;
+      users = await fetchDirectoryUsers(req, env);
+    }
+    const user = users.find((candidate) => candidate.id === id);
     if (!user) {
       return json(404, { error: 'Singer not found' });
     }

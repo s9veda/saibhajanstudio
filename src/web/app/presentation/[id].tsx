@@ -602,7 +602,7 @@ export default function SessionPresentationScreen() {
     if (Platform.OS === 'web' && typeof document !== 'undefined' && document.fullscreenElement) {
       void document.exitFullscreen?.().catch(() => {});
     }
-    const singleSongFallback = returnTo === '/pitches' ? '/pitches' : '/';
+    const singleSongFallback = returnTo === '/pitches' || returnTo === '/live' || returnTo === '/presentation' ? returnTo : '/';
     navigateBackOrReplace(id === 'live' ? '/live' : isSingleSong ? singleSongFallback : '/presentation');
   }, [id, isSingleSong, returnTo]);
 
@@ -829,7 +829,9 @@ export default function SessionPresentationScreen() {
   const canGoBack = index > 0;
   const canGoForward = index < total - 1;
   const activeAspectRatio = selectedTemplate?.aspectRatio === '4:3' ? '4:3' : '16:9';
-  const headerTitle = currentItem?.songName || song?.name || activeSession.name;
+  const headerTitle = isSingleSong
+    ? t('presentations.headingBhajan', { name: currentItem?.songName || song?.name || activeSession.name })
+    : t('presentations.headingPresentation', { name: activeSession.name });
   const currentPitchDisplay = currentItem
     ? formatSongSlidePitchDisplay({
         singerName: currentItem.singerName,

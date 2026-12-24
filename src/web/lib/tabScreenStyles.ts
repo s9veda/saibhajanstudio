@@ -8,6 +8,13 @@ export const tabScreenStyles = StyleSheet.create({
     paddingTop: 2,
     paddingBottom: 23,
   },
+  bulkControls: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
   heading: {
     color: '#E6C08B',
     fontSize: 25,

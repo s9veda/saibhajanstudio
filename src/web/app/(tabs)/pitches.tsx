@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { ArrowRight, AudioLines, Check, Download, Pencil, Play, Share2, Trash2, X } from 'lucide-react-native';
+import { ArrowRight, AudioLines, Check, ChevronDown, ChevronUp, Download, Pencil, Share2, Trash2, X } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
@@ -30,6 +30,7 @@ import {
   updateSingerSongPitch,
 } from '../../lib/singers';
 import { AddFab } from '../../components/AddFab';
+import { BulkCollapseButtons } from '../../components/BulkCollapseButtons';
 import { CenterBadge } from '../../components/CenterBadge';
 import { formatCount } from '../../lib/count';
 import { PitchEditorModal } from '../../components/PitchEditorModal';
@@ -38,6 +39,10 @@ import { Text } from '../../components/AppText';
 
 const EMPTY_CENTER_IDS: number[] = [];
 const EMPTY_CENTERS: AccountCenter[] = [];
+
+type PitchListItem =
+  | { kind: 'header'; key: string; group: PitchGroup }
+  | { kind: 'row'; key: string; group: PitchGroup; item: SingerSongPitch; showDivider: boolean; isLast: boolean };
 
 type PitchGroup =
   | {
@@ -138,19 +143,28 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
 
   const songLabel = item.songName || t('singers.songFallback');
   const singerLabel = item.singerName || t('singers.singerFallback');
-  const openRow = () => router.push(groupKind === 'song'
-    ? { pathname: '/(tabs)/pitches', params: { singerId: item.singerId } }
-    : { pathname: '/song/[id]', params: { id: item.songId } });
+  const openPresentation = () => router.push({
+    pathname: '/presentation/[id]',
+    params: {
+      id: 'song',
+      songId: item.songId,
+      singerName: singerLabel,
+      singerGender: singerGender || '',
+      pitch: item.pitch,
+      returnTo: '/pitches',
+      skipExitConfirm: '1',
+    },
+  });
 
   return (
     <View style={[styles.pitchRow, showDivider && styles.pitchRowDivider, isWideLayout && styles.pitchRowWide]}>
-      <View style={[styles.pitchCopyCol, isWideLayout && styles.pitchCopyColWide]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('pitches.openRowLabel', { song: songLabel, singer: singerLabel, pitch: item.pitch })}
-        onPress={openRow}
-        style={({ pressed }) => [styles.pitchTitleWrap, pressed && styles.rowPressed]}
+        accessibilityLabel={t('songs.presentNamed', { name: songLabel })}
+        onPress={openPresentation}
+        style={({ pressed }) => [styles.pitchCopyCol, isWideLayout && styles.pitchCopyColWide, pressed && styles.rowPressed]}
       >
+      <View style={styles.pitchTitleWrap}>
         {groupKind === 'song' ? (
           <View style={styles.subRowTitleRow}>
             <Text style={[styles.subRowTitle, { color: singerNameColor(singerGender) }]}>
@@ -160,20 +174,16 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
               <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
             ))}
             <View style={styles.pitchBadgeInline}>
-              <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
+              <Text style={styles.pitchBadgeInlineText}>{formatReferencePitch(item.pitch) || item.pitch}</Text>
             </View>
           </View>
         ) : (
           <Text style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
         )}
-      </Pressable>
+      </View>
       {groupKind === 'song' ? null : (
         <View style={styles.pitchBody}>
-          <Pressable
-            accessible={false}
-            onPress={openRow}
-            style={({ pressed }) => [styles.pitchCopy, pressed && styles.rowPressed]}
-          >
+          <View style={styles.pitchCopy}>
             <View style={styles.refPitchRow}>
               <Text style={styles.refLine}>
                 <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
@@ -184,39 +194,19 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
               </Text>
               <Text style={styles.refLine}>·</Text>
               <View style={styles.pitchBadgeInline}>
-                <Text style={styles.pitchBadgeInlineText}>{item.pitch}</Text>
+                <Text style={styles.pitchBadgeInlineText}>{formatReferencePitch(item.pitch) || item.pitch}</Text>
               </View>
             </View>
-          </Pressable>
+          </View>
         </View>
       )}
-      </View>
+      </Pressable>
       <View style={[styles.pitchActions, isWideLayout ? styles.pitchActionsRight : styles.pitchActionsBelow]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('songs.presentNamed', { name: songLabel })}
-        onPress={() => router.push({
-          pathname: '/presentation/[id]',
-          params: {
-            id: 'song',
-            songId: item.songId,
-            singerName: singerLabel,
-            singerGender: singerGender || '',
-            pitch: item.pitch,
-            returnTo: '/pitches',
-            skipExitConfirm: '1',
-          },
-        })}
-        style={[styles.liveButton, !isWideLayout && styles.iconButtonMobile]}
-      >
-        <Play color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.2} />
-        {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.present')}</Text> : null}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
         accessibilityLabel={isInLiveSession
-          ? t('pitches.removeForSingerFromLive', { song: songLabel, singer: singerLabel })
-          : t('pitches.addForSingerToLive', { song: songLabel, singer: singerLabel })}
+          ? t('pitches.removeForSingerFromLive', { bhajan: songLabel, singer: singerLabel })
+          : t('pitches.addForSingerToLive', { bhajan: songLabel, singer: singerLabel })}
         accessibilityState={{ selected: isInLiveSession, disabled: isLivePending || isLiveLoading }}
         disabled={isLivePending || isLiveLoading}
         onPress={() => void toggleLive()}
@@ -233,7 +223,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('pitches.editPitchFor', { song: songLabel })}
+            accessibilityLabel={t('pitches.editPitchFor', { bhajan: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onEdit(item)}
             style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
@@ -243,7 +233,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('pitches.deletePitchFor', { song: songLabel })}
+            accessibilityLabel={t('pitches.deletePitchFor', { bhajan: songLabel })}
             disabled={!item.id || isMutating}
             onPress={() => onDelete(item)}
             style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
@@ -292,6 +282,39 @@ export default function PitchesScreen() {
   const [editingPitch, setEditingPitch] = useState<SingerSongPitch | null>(null);
   const [mutatingPitchId, setMutatingPitchId] = useState<string | null>(null);
   const [isExportingPitches, setIsExportingPitches] = useState(false);
+  const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<Set<string>>(() => new Set());
+  const nextRouteSongId = typeof routeSongId === 'string' ? routeSongId.trim() : '';
+  const nextRouteSingerId = typeof routeSingerId === 'string' ? routeSingerId.trim() : '';
+  const [syncedRouteParams, setSyncedRouteParams] = useState(() => ({
+    songId: nextRouteSongId,
+    singerId: nextRouteSingerId,
+  }));
+  if (nextRouteSongId !== syncedRouteParams.songId || nextRouteSingerId !== syncedRouteParams.singerId) {
+    setSyncedRouteParams({ songId: nextRouteSongId, singerId: nextRouteSingerId });
+    if (nextRouteSongId) {
+      setSelectedSongId(nextRouteSongId);
+      setSelectedSingerId('');
+      setPitchScope('all');
+      setSortBy('song');
+    } else if (nextRouteSingerId) {
+      setSelectedSingerId(nextRouteSingerId);
+      setSelectedSongId('');
+      setPitchScope('all');
+      setSortBy('singer');
+    }
+  }
+
+  function toggleGroupCollapsed(groupKey: string) {
+    setCollapsedGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  }
 
   function openAddPitch() {
     setEditingPitch(null);
@@ -319,7 +342,7 @@ export default function PitchesScreen() {
     confirmAction({
       title: t('pitches.deleteConfirmTitle'),
       message: t('pitches.deleteConfirmBody', {
-        song: item.songName || t('pitches.thisSong'),
+        bhajan: item.songName || t('pitches.thisSong'),
         singer: item.singerName || t('pitches.thisSinger'),
       }),
       cancelLabel: t('common.cancel'),
@@ -426,22 +449,6 @@ export default function PitchesScreen() {
       ? resolvedPitches
       : resolvedPitches.filter((item) => allPitchSingerIds.has(item.singerId)),
   [pitchScope, resolvedPitches, user?.id, isAdmin, allPitchSingerIds]);
-  useEffect(() => {
-    const nextSongId = typeof routeSongId === 'string' ? routeSongId.trim() : '';
-    const nextSingerId = typeof routeSingerId === 'string' ? routeSingerId.trim() : '';
-    if (nextSongId) {
-      setSelectedSongId(nextSongId);
-      setSelectedSingerId('');
-      setPitchScope('all');
-      setSortBy('song');
-    } else if (nextSingerId) {
-      setSelectedSingerId(nextSingerId);
-      setSelectedSongId('');
-      setPitchScope('all');
-      setSortBy('singer');
-    }
-  }, [routeSongId, routeSingerId]);
-
   function clearEntityFilter() {
     setSelectedSongId('');
     setSelectedSingerId('');
@@ -501,27 +508,82 @@ export default function PitchesScreen() {
     }
     return [...groups.values()];
   }, [visiblePitches, sortBy, singersById, songsById, resolveSingerCenters, t]);
+  const collapseAllGroups = useCallback(() => {
+    setCollapsedGroupKeys(new Set(groupedPitches.map((group) => group.key)));
+  }, [groupedPitches]);
+  const expandAllGroups = useCallback(() => {
+    setCollapsedGroupKeys(new Set());
+  }, []);
   const { listRef, windowedItems, availableLetters, scrollToLetter, loadEarlier, loadLater, hasMore, showIndex } = useAlphabetJump(
     groupedPitches,
     getGroupName,
   );
   const livePitchKeys = useMemo(() => new Set(liveItems.map((item) => `${item.songId}|${item.singerId || ''}`)), [liveItems]);
   const showManagementActions = pitchScope === 'mine' || canManageAllPitches;
-  const renderGroup = useCallback(({ item: group }: { item: PitchGroup }) => (
-    <View style={styles.groupCard}>
+  const flatPitches = useMemo<PitchListItem[]>(() => {
+    const list: PitchListItem[] = [];
+    for (const group of windowedItems) {
+      list.push({ kind: 'header', key: `header:${group.key}`, group });
+      if (collapsedGroupKeys.has(group.key)) continue;
+      group.items.forEach((item, idx) => {
+        list.push({
+          kind: 'row',
+          key: `row:${group.key}:${item.id || `${item.songId}-${item.singerId}`}`,
+          group,
+          item,
+          showDivider: idx > 0,
+          isLast: idx === group.items.length - 1,
+        });
+      });
+    }
+    return list;
+  }, [windowedItems, collapsedGroupKeys]);
+  const stickyHeaderIndices = useMemo(
+    () => flatPitches.reduce<number[]>((indices, entry, index) => {
+      if (entry.kind === 'header') indices.push(index);
+      return indices;
+    }, []),
+    [flatPitches],
+  );
+  const renderGroupHeader = useCallback((group: PitchGroup, isCollapsed: boolean) => {
+    const toggle = (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isCollapsed
+          ? t('pitches.expandNamed', { name: group.title })
+          : t('pitches.collapseNamed', { name: group.title })}
+        accessibilityState={{ expanded: !isCollapsed }}
+        onPress={() => toggleGroupCollapsed(group.key)}
+        hitSlop={8}
+        style={styles.groupExpandButton}
+      >
+        {isCollapsed
+          ? <ChevronDown color={colors.muted} size={18} strokeWidth={1.6} />
+          : <ChevronUp color={colors.muted} size={18} strokeWidth={1.6} />}
+      </Pressable>
+    );
+    return (
+    <View style={[styles.groupHeaderCard, isCollapsed && styles.groupHeaderCollapsed]}>
       {group.kind === 'song' ? (
-        <View style={[styles.groupHeaderWide, isWideLayout && styles.groupHeaderRowWide]}>
+        <View style={[styles.groupHeaderWide, isWideLayout && styles.groupHeaderRowWide, isCollapsed && styles.groupHeaderInnerCollapsed]}>
           <View style={[styles.groupHeaderCol, isWideLayout && styles.groupHeaderColWide]}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/song/[id]', params: { id: group.songId } })}
+            accessibilityLabel={t('songs.presentNamed', { name: group.title })}
+            onPress={() => router.push({
+              pathname: '/presentation/[id]',
+              params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
+            })}
             style={({ pressed }) => [styles.groupTitleWrap, pressed && styles.rowPressed]}
           >
             <Text style={styles.groupSongTitle}>{group.title}</Text>
           </Pressable>
             <Pressable
               accessible={false}
-              onPress={() => router.push({ pathname: '/song/[id]', params: { id: group.songId } })}
+              onPress={() => router.push({
+                pathname: '/presentation/[id]',
+                params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
+              })}
               style={({ pressed }) => [styles.groupHeaderMain, pressed && styles.rowPressed]}
             >
               <Text style={styles.groupMeta}>
@@ -533,13 +595,15 @@ export default function PitchesScreen() {
               </Text>
             </Pressable>
           </View>
+          {toggle}
         </View>
       ) : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { singerId: group.singerId } })}
-          style={({ pressed }) => [styles.groupHeader, pressed && styles.rowPressed]}
-        >
+        <View style={[styles.groupHeader, isCollapsed && styles.groupHeaderInnerCollapsed]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/(tabs)/pitches', params: { singerId: group.singerId } })}
+            style={({ pressed }) => [styles.groupHeaderText, pressed && styles.rowPressed]}
+          >
           <View style={styles.subRowTitleRow}>
             <Text style={[styles.groupSingerTitle, { color: singerNameColor(group.gender) }]}>{group.title}</Text>
             {group.centers.map((center) => (
@@ -551,11 +615,19 @@ export default function PitchesScreen() {
               {t(group.items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: group.items.length })}
             </Text>
           </View>
-        </Pressable>
+          </Pressable>
+          {toggle}
+        </View>
       )}
-      {group.items.map((item, idx) => (
+    </View>
+    );
+  }, [isWideLayout, t]);
+  const renderEntry = useCallback(({ item: entry }: { item: PitchListItem }) => {
+    if (entry.kind === 'header') return renderGroupHeader(entry.group, collapsedGroupKeys.has(entry.group.key));
+    const { group, item } = entry;
+    return (
+      <View style={[styles.pitchRowCard, entry.isLast && styles.pitchRowCardLast]}>
         <PitchAssignmentRow
-          key={item.id || `${item.songId}-${item.singerId}`}
           item={item}
           groupKind={group.kind}
           singerGender={singersById.get(item.singerId)?.gender}
@@ -566,16 +638,16 @@ export default function PitchesScreen() {
           isLiveLoading={isLiveLoading}
           showManagementActions={showManagementActions}
           isMutating={mutatingPitchId === item.id}
-          showDivider={idx > 0}
+          showDivider={entry.showDivider}
           addSong={addSong}
           removeSong={removeSong}
           onEdit={openEditPitch}
           onDelete={confirmDeletePitch}
           t={t}
         />
-      ))}
-    </View>
-  ), [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById, resolveSingerCenters, isWideLayout, t]);
+      </View>
+    );
+  }, [livePitchKeys, isLiveLoading, showManagementActions, mutatingPitchId, addSong, removeSong, openEditPitch, confirmDeletePitch, singersById, songsById, resolveSingerCenters, renderGroupHeader, collapsedGroupKeys, t]);
 
   if (isAuthLoading || (user && loadedForUser !== user.id)) {
     return (
@@ -656,7 +728,8 @@ export default function PitchesScreen() {
           </Text>
         </View>
         <SearchBar label={t('search.pitchesPlaceholder')} value={query} onChangeText={setQuery} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        <View style={styles.filterBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
           <Text style={styles.groupLabel}>{t('pitches.filterGroupLabel')}</Text>
           <SegmentedToggle
             options={[{ value: 'mine', label: t('pitches.scopeMine') }, { value: 'all', label: t('pitches.scopeAll') }]}
@@ -670,6 +743,10 @@ export default function PitchesScreen() {
             onChange={setSortBy}
           />
         </ScrollView>
+        {groupedPitches.length > 0 ? (
+          <BulkCollapseButtons onCollapseAll={collapseAllGroups} onExpandAll={expandAllGroups} />
+        ) : null}
+        </View>
         {selectedSongId || selectedSingerId ? (
           <View style={styles.songFilterBar}>
             <View style={styles.songFilterPill}>
@@ -694,16 +771,17 @@ export default function PitchesScreen() {
       </View>
       <View style={alphabetIndexStyles.listArea}>
       <FlatList
-        ref={listRef}
+        ref={listRef as unknown as Ref<FlatList<PitchListItem>>}
         style={styles.pitchList}
-        data={windowedItems}
+        data={flatPitches}
+        stickyHeaderIndices={stickyHeaderIndices}
         onStartReached={loadEarlier}
         onStartReachedThreshold={0.5}
         onEndReached={loadLater}
         onEndReachedThreshold={2}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        keyExtractor={(group) => group.key}
-        renderItem={renderGroup}
+        keyExtractor={(entry) => entry.key}
+        renderItem={renderEntry}
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={5}
@@ -723,8 +801,7 @@ export default function PitchesScreen() {
           </View>
         }
         ListFooterComponent={hasMore ? <ActivityIndicator color={colors.forest} style={styles.loadingMore} /> : undefined}
-        contentContainerStyle={[styles.listContent, groupedPitches.length === 0 && styles.emptyListContent, showIndex && alphabetIndexStyles.listContentWithIndex]}
-        ItemSeparatorComponent={() => <View style={styles.groupGap} />}
+        contentContainerStyle={[styles.listContent, groupedPitches.length === 0 && styles.emptyListContent, showIndex && styles.listContentWithIndex]}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadPitches()} tintColor={colors.forest} />}
         showsVerticalScrollIndicator={false}
       />
@@ -761,6 +838,8 @@ const styles = StyleSheet.create({
   fab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
   shareFab: { right: 64 },
   exportFab: { right: 110 },
+  filterBar: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
+  filterScroll: { flex: 1 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
   segment: { flexDirection: 'row', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 2 },
   segmentOption: { minHeight: 27, paddingHorizontal: 7, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
@@ -774,13 +853,20 @@ const styles = StyleSheet.create({
   songFilterText: { flexShrink: 1, color: colors.muted, fontSize: 12, fontWeight: '400' },
   clearFilterButton: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   listContent: { backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
+  listContentWithIndex: { paddingRight: 48 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },
-  groupCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 8, overflow: 'hidden' },
-  groupHeader: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line },
+  groupHeaderCard: { backgroundColor: '#F4F5F5', borderTopWidth: 2, borderColor: colors.line },
+  groupHeaderCollapsed: { marginBottom: 22, borderBottomWidth: 2, borderColor: colors.line },
+  groupHeaderInnerCollapsed: { borderBottomWidth: 0 },
+  groupHeaderText: { flex: 1, minWidth: 0 },
+  groupExpandButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  pitchRowCard: { backgroundColor: colors.white },
+  pitchRowCardLast: { borderBottomWidth: 2, borderColor: colors.line, marginBottom: 22 },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 8, paddingVertical: 6, backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line },
   groupTitleWrap: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 0, backgroundColor: '#F4F5F5' },
-  groupHeaderWide: { backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 12 },
+  groupHeaderWide: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line, paddingRight: 8 },
   groupHeaderRowWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  groupHeaderCol: {},
+  groupHeaderCol: { flex: 1, minWidth: 0 },
   groupHeaderColWide: { flex: 1, minWidth: 0 },
   groupHeaderMain: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingTop: 0, paddingBottom: 8 },
   groupSongTitle: { color: colors.ink, fontSize: 13, fontWeight: '700', lineHeight: 17 },
@@ -788,7 +874,6 @@ const styles = StyleSheet.create({
   groupMeta: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 0 },
   groupMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 0 },
   groupMetaInline: { color: colors.muted, fontSize: 10, lineHeight: 14 },
-  groupGap: { height: 10 },
   pitchRow: { paddingLeft: 12, paddingRight: 4, paddingVertical: 6 },
   pitchRowDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   pitchRowWide: { flexDirection: 'row', alignItems: 'center' },
@@ -811,10 +896,10 @@ const styles = StyleSheet.create({
   subRowTitle: { color: colors.ink, fontSize: 12, fontWeight: '400', lineHeight: 16 },
   refPitchRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 0 },
   refLine: { color: colors.muted, fontSize: 10, lineHeight: 14, flexShrink: 1 },
-  pitchBadge: { minWidth: 36, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
-  pitchBadgeText: { color: colors.forestDeep, fontSize: 12, fontWeight: '400' },
-  pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' },
-  pitchBadgeInlineText: { color: colors.forestDeep, fontSize: 10, fontWeight: '400', lineHeight: 14 },
+  pitchBadge: { minWidth: 36, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#4B5563', alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '400' },
+  pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: '#4B5563', alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeInlineText: { color: '#FFFFFF', fontSize: 10, fontWeight: '400', lineHeight: 14 },
   gentsLabel: { color: '#2563EB' },
   ladiesLabel: { color: '#DB2777' },
   loadingMore: { paddingVertical: 14 },

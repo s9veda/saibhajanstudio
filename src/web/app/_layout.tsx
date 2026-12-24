@@ -22,6 +22,7 @@ import { LiveSessionProvider } from '../contexts/LiveSessionContext';
 import { SongsProvider } from '../contexts/SongsContext';
 import { LocaleProvider } from '../i18n';
 import { colors } from '../lib/theme';
+import { installWebFocusRingSuppression } from '../lib/webFocusRing';
 import { registerWebServiceWorker } from '../lib/webServiceWorker';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -38,6 +39,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     registerWebServiceWorker();
+    return installWebFocusRingSuppression();
   }, []);
 
   useEffect(() => {
