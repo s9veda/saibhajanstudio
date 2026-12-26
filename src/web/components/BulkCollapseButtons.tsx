@@ -2,6 +2,7 @@ import { ChevronsDown, ChevronsUp } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
+import { fg, themed } from '@saicommons/drawer';
 
 interface BulkCollapseButtonsProps {
   onCollapseAll: () => void;
@@ -19,7 +20,7 @@ export function BulkCollapseButtons({ onCollapseAll, onExpandAll }: BulkCollapse
         hitSlop={6}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}
       >
-        <ChevronsUp color={colors.forest} size={16} strokeWidth={2} />
+        <ChevronsUp color={fg(colors.forest)} size={16} strokeWidth={2} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -28,14 +29,14 @@ export function BulkCollapseButtons({ onCollapseAll, onExpandAll }: BulkCollapse
         hitSlop={6}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}
       >
-        <ChevronsDown color={colors.forest} size={16} strokeWidth={2} />
+        <ChevronsDown color={fg(colors.forest)} size={16} strokeWidth={2} />
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   button: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#ECEEED', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
-});
+}));

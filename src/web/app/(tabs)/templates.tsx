@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { compareNames } from '@saicommons/drawer';
+import { compareNames, fg, themed } from '@saicommons/drawer';
 import {
   Copy,
   Download,
@@ -55,8 +55,10 @@ import {
   type NormalizedTemplateDraft,
 } from '../../lib/templateLayout';
 import { exportTemplateToPptx, pickAndImportPptxTemplate } from '../../lib/pptxIo';
+import { onTabHeaderLayout } from '../../lib/tabHeader';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
+import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
 
 export default function TemplatesScreen() {
@@ -384,13 +386,13 @@ export default function TemplatesScreen() {
   }
 
   if (isAuthLoading) {
-    return <View style={styles.loading}><ActivityIndicator color={colors.forest} /></View>;
+    return <View style={styles.loading}><ActivityIndicator color={fg(colors.forest)} /></View>;
   }
 
   if (!canManage) {
     return (
       <View style={styles.screen}>
-        <View style={tabScreenStyles.header}>
+        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/templates')}>
           <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
         </View>
         <Text style={styles.accessDenied}>{t('templates.editorsRequired')}</Text>
@@ -399,7 +401,7 @@ export default function TemplatesScreen() {
   }
 
   if (isLoading) {
-    return <View style={styles.loading}><ActivityIndicator color={colors.forest} /></View>;
+    return <View style={styles.loading}><ActivityIndicator color={fg(colors.forest)} /></View>;
   }
 
   return (
@@ -420,7 +422,7 @@ export default function TemplatesScreen() {
           : <Upload color="#FFFFFF" size={18} strokeWidth={2} />}
       </Pressable>
       <AddFab label={t('templates.createTitle')} onPress={openCreate} />
-      <View style={tabScreenStyles.header}>
+      <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/templates')}>
         <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
         <Text style={tabScreenStyles.intro}>
           {t('templates.intro', {
@@ -433,7 +435,7 @@ export default function TemplatesScreen() {
 
       {importProgressMessage ? (
         <View style={styles.progressBanner}>
-          <ActivityIndicator color={colors.forest} size="small" />
+          <ActivityIndicator color={fg(colors.forest)} size="small" />
           <Text style={styles.progressText}>{importProgressMessage}</Text>
         </View>
       ) : null}
@@ -450,7 +452,7 @@ export default function TemplatesScreen() {
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={tabScreenStyles.separator} />}
         refreshControl={
-          <RefreshControl refreshing={isRefreshing} onRefresh={() => void loadTemplates(true)} tintColor={colors.forest} />
+          <RefreshControl refreshing={isRefreshing} onRefresh={() => void loadTemplates(true)} tintColor={fg(colors.forest)} />
         }
         renderItem={({ item }) => {
           const slideCount = Math.max(1, item.slides?.length ?? 0);
@@ -474,7 +476,7 @@ export default function TemplatesScreen() {
                 style={({ pressed }) => [styles.rowTitleWrap, pressed && styles.pressed]}
               >
                 <View style={styles.rowHeader}>
-                  <Text style={styles.rowTitle}>{item.name}</Text>
+                  <Text style={styles.rowTitle}>{item.name} <PlayIcon /></Text>
                   {item.isDefault ? <Text style={styles.defaultBadge}>{t('presentations.defaultBadge')}</Text> : null}
                   {itemCenterIds.length === 0 ? (
                     <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
@@ -519,7 +521,7 @@ export default function TemplatesScreen() {
                     onPress={() => openEdit(item)}
                     style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
                   >
-                    <Pencil color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                    <Pencil color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />
                     {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('common.edit')}</Text> : null}
                   </Pressable>
                 ) : null}
@@ -529,7 +531,7 @@ export default function TemplatesScreen() {
                   onPress={() => openDuplicate(item)}
                   style={({ pressed }) => [styles.actionButton, !isWideLayout && styles.actionButtonMobile, pressed && styles.pressed]}
                 >
-                  <Copy color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                  <Copy color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />
                   {isWideLayout ? <Text numberOfLines={1} style={styles.actionLabel}>{t('templates.duplicate')}</Text> : null}
                 </Pressable>
                 <Pressable
@@ -545,8 +547,8 @@ export default function TemplatesScreen() {
                   ]}
                 >
                   {exportingTemplateId === item.id
-                    ? <ActivityIndicator color={isWideLayout ? colors.forest : colors.muted} size="small" />
-                    : <Download color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                    ? <ActivityIndicator color={fg(isWideLayout ? colors.forest : colors.muted)} size="small" />
+                    : <Download color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                   {isWideLayout ? (
                     <Text numberOfLines={1} style={styles.actionLabel}>
                       {exportingTemplateId === item.id ? t('templates.exportingPptx') : t('templates.exportPptx')}
@@ -559,7 +561,7 @@ export default function TemplatesScreen() {
                     accessibilityState={{ selected: true }}
                     style={[styles.actionButton, !isWideLayout && styles.actionButtonMobile]}
                   >
-                    <Star color={colors.saffron} fill={colors.saffron} size={17} strokeWidth={1.3} />
+                    <Star color={fg(colors.saffron)} fill={colors.saffron} size={17} strokeWidth={1.3} />
                     {isWideLayout ? <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text> : null}
                   </View>
                 ) : (
@@ -576,8 +578,8 @@ export default function TemplatesScreen() {
                     ]}
                   >
                     {settingDefaultId === item.id
-                      ? <ActivityIndicator color={colors.saffron} size="small" />
-                      : <Star color={colors.saffron} size={17} strokeWidth={1.3} />}
+                      ? <ActivityIndicator color={fg(colors.saffron)} size="small" />
+                      : <Star color={fg(colors.saffron)} size={17} strokeWidth={1.3} />}
                     {isWideLayout ? <Text numberOfLines={1} style={styles.defaultActionLabel}>{t('templates.setDefault')}</Text> : null}
                   </Pressable>
                 )}
@@ -595,8 +597,8 @@ export default function TemplatesScreen() {
                     ]}
                   >
                     {deletingId === item.id
-                      ? <ActivityIndicator color={colors.rose} size="small" />
-                      : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                      ? <ActivityIndicator color={fg(colors.rose)} size="small" />
+                      : <Trash2 color={fg(colors.rose)} size={17} strokeWidth={1.3} />}
                     {isWideLayout ? <Text numberOfLines={1} style={styles.deleteLabel}>{t('common.delete')}</Text> : null}
                   </Pressable>
                 ) : null}
@@ -654,7 +656,7 @@ export default function TemplatesScreen() {
             <View style={styles.dialogHeader}>
               <Text style={styles.dialogTitle}>{t('templates.duplicateTitle')}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setDuplicatingTemplate(null)} style={styles.dialogClose}>
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
             <Text style={styles.fieldLabel}>{t('templates.newNameLabel')}</Text>
@@ -662,7 +664,7 @@ export default function TemplatesScreen() {
               autoFocus
               onChangeText={setDuplicateName}
               placeholder={t('templates.namePlaceholder')}
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={fg(colors.muted)}
               style={styles.input}
               value={duplicateName}
             />
@@ -691,7 +693,7 @@ export default function TemplatesScreen() {
                 onPress={() => void confirmDuplicate()}
                 style={[styles.primaryBtn, isDuplicating && styles.disabled]}
               >
-                {isDuplicating ? <ActivityIndicator color={colors.white} size="small" /> : null}
+                {isDuplicating ? <ActivityIndicator color={fg(colors.white)} size="small" /> : null}
                 <Text style={styles.primaryLabel}>{t('templates.duplicate')}</Text>
               </Pressable>
             </View>
@@ -722,7 +724,7 @@ export default function TemplatesScreen() {
                 onPress={() => void confirmDelete()}
                 style={[styles.dangerBtn, deletingId !== null && styles.disabled]}
               >
-                {deletingId !== null ? <ActivityIndicator color={colors.white} size="small" /> : null}
+                {deletingId !== null ? <ActivityIndicator color={fg(colors.white)} size="small" /> : null}
                 <Text style={styles.primaryLabel}>{t('common.delete')}</Text>
               </Pressable>
             </View>
@@ -733,7 +735,7 @@ export default function TemplatesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   importFab: {
@@ -807,4 +809,4 @@ const styles = StyleSheet.create({
   dangerBtn: { flex: 1, minHeight: 42, flexDirection: 'row', gap: 6, borderRadius: 8, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
   primaryLabel: { color: colors.white, fontSize: 13, fontWeight: '700' },
   disabled: { opacity: 0.45 },
-});
+}));

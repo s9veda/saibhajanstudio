@@ -16,6 +16,7 @@ import { calculateBodySimilarity, findSimilarSongPairs } from '../lib/songMatche
 import { fetchSongs, getCachedSongsSync, mergeSongs, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from '../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface SimilarPair {
   song1: Song;
@@ -143,7 +144,7 @@ export default function AdminDedupeSongsScreen() {
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigateBackOrReplace('/')} style={styles.backButton}>
-          <ArrowLeft color={colors.ink} size={22} />
+          <ArrowLeft color={fg(colors.ink)} size={22} />
         </Pressable>
         <Text style={styles.headerTitle}>Deduplicate Bhajans</Text>
       </View>
@@ -240,7 +241,7 @@ export default function AdminDedupeSongsScreen() {
                     <Text style={styles.pairBadge}>{pair.similarity}% name</Text>
                     <Text style={styles.pairBadgeBody}>body {pair.bodySimilarity}%</Text>
                     <View style={styles.pairToggle}>
-                      {isExpanded ? <ChevronUp color={colors.muted} size={15} /> : <ChevronDown color={colors.muted} size={15} />}
+                      {isExpanded ? <ChevronUp color={fg(colors.muted)} size={15} /> : <ChevronDown color={fg(colors.muted)} size={15} />}
                       <Text style={styles.pairToggleText}>{isExpanded ? 'Hide details' : 'Compare'}</Text>
                     </View>
                   </View>
@@ -277,7 +278,7 @@ export default function AdminDedupeSongsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   header: {
     minHeight: 52,
@@ -338,4 +339,4 @@ const styles = StyleSheet.create({
   keepButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   pairToggle: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 'auto' },
   pairToggleText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
-});
+}));

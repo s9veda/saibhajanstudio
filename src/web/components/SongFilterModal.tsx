@@ -20,6 +20,7 @@ import {
   type SongFilters,
 } from '../lib/songFilters';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface SongFilterModalProps {
   visible: boolean;
@@ -149,7 +150,7 @@ export function SongFilterModal({
                     onPress={onToggleGoldenVoice}
                     style={[styles.categoryTab, styles.categoryTabRow, filters.goldenVoiceOnly && styles.categoryTabGoldenActive]}
                   >
-                    <Sparkles color={filters.goldenVoiceOnly ? colors.forestDeep : colors.saffron} size={12} strokeWidth={2} />
+                    <Sparkles color={fg(filters.goldenVoiceOnly ? colors.forestDeep : colors.saffron)} size={12} strokeWidth={2} />
                     <Text style={[styles.categoryTabLabel, filters.goldenVoiceOnly && styles.categoryTabGoldenLabel]}>
                       {t('songs.goldenVoice')}
                     </Text>
@@ -163,18 +164,18 @@ export function SongFilterModal({
 
                 <View style={styles.searchRow}>
                   <View style={styles.searchBox}>
-                    <Search color={colors.muted} size={16} />
+                    <Search color={fg(colors.muted)} size={16} />
                     <TextInput
                       accessibilityLabel={t('songs.searchTagsPlaceholder', { category: t(categoryLabelKey(resolvedCategory)).toLocaleLowerCase() })}
                       onChangeText={setTagSearch}
                       placeholder={t('songs.searchTagsPlaceholder', { category: t(categoryLabelKey(resolvedCategory)).toLocaleLowerCase() })}
-                      placeholderTextColor={colors.muted}
+                      placeholderTextColor={fg(colors.muted)}
                       style={styles.searchInput}
                       value={tagSearch}
                     />
                     {tagSearch ? (
                       <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={8} onPress={() => setTagSearch('')}>
-                        <X color={colors.muted} size={15} />
+                        <X color={fg(colors.muted)} size={15} />
                       </Pressable>
                     ) : null}
                   </View>
@@ -204,7 +205,7 @@ export function SongFilterModal({
                       >
                         <View style={styles.optionLeft}>
                           <View style={[styles.checkbox, item.selected && styles.checkboxSelected]}>
-                            {item.selected ? <Check color={colors.white} size={13} strokeWidth={2.5} /> : null}
+                            {item.selected ? <Check color={fg(colors.white)} size={13} strokeWidth={2.5} /> : null}
                           </View>
                           <Text numberOfLines={1} style={[styles.optionLabel, item.selected && styles.optionLabelSelected]}>
                             {item.label}
@@ -229,7 +230,7 @@ export function SongFilterModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   clearAllButton: { paddingHorizontal: 8, paddingVertical: 6 },
   clearAllText: { color: colors.rose, fontSize: 12, fontWeight: '400' },
   categoryScroll: { flexGrow: 0, flexShrink: 0, height: 40, marginBottom: 10 },
@@ -306,4 +307,4 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   applyButtonText: { color: colors.white, fontSize: 14, fontWeight: '700' },
-});
+}));

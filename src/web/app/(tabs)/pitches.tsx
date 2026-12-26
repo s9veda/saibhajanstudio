@@ -2,12 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } fro
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ArrowRight, AudioLines, Check, ChevronDown, ChevronUp, Download, Pencil, Share2, Trash2, X } from 'lucide-react-native';
-import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump } from '@saicommons/drawer';
+import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump, fg, themed } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
+import { onTabHeaderLayout } from '../../lib/tabHeader';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
@@ -35,6 +36,7 @@ import { CenterBadge } from '../../components/CenterBadge';
 import { formatCount } from '../../lib/count';
 import { PitchEditorModal } from '../../components/PitchEditorModal';
 import { SearchBar } from '../../components/SearchBar';
+import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
 
 const EMPTY_CENTER_IDS: number[] = [];
@@ -178,7 +180,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             </View>
           </View>
         ) : (
-          <Text style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')}</Text>
+          <Text style={styles.subRowTitle}>{item.songName || t('common.untitledBhajan')} <PlayIcon /></Text>
         )}
       </View>
       {groupKind === 'song' ? null : (
@@ -213,8 +215,8 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
         style={[styles.liveButton, !isWideLayout && styles.iconButtonMobile, isInLiveSession && styles.liveButtonSelected]}
       >
         {isLivePending
-          ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
-          : isInLiveSession ? <Check color={colors.white} size={17} strokeWidth={1.6} /> : <ArrowRight color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+          ? <ActivityIndicator color={fg(isInLiveSession ? colors.white : colors.forest)} size="small" />
+          : isInLiveSession ? <Check color={fg(colors.white)} size={17} strokeWidth={1.6} /> : <ArrowRight color={fg(isWideLayout ? colors.forest : colors.muted)} size={18} strokeWidth={1.3} />}
         {isWideLayout ? (
           <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>{isInLiveSession ? t('common.live') : t('pitches.addToLive')}</Text>
         ) : null}
@@ -228,7 +230,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             onPress={() => onEdit(item)}
             style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
           >
-            <Pencil color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
+            <Pencil color={fg(isWideLayout ? colors.forest : colors.muted)} size={16} strokeWidth={1.3} />
             {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text> : null}
           </Pressable>
           <Pressable
@@ -238,7 +240,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
             onPress={() => onDelete(item)}
             style={[styles.managementButton, !isWideLayout && styles.iconButtonMobile, (!item.id || isMutating) && styles.disabledAction]}
           >
-            {isMutating ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+            {isMutating ? <ActivityIndicator color={fg(colors.rose)} size="small" /> : <Trash2 color={fg(colors.rose)} size={17} strokeWidth={1.3} />}
             {isWideLayout ? <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text> : null}
           </Pressable>
         </>
@@ -558,8 +560,8 @@ export default function PitchesScreen() {
         style={styles.groupExpandButton}
       >
         {isCollapsed
-          ? <ChevronDown color={colors.muted} size={18} strokeWidth={1.6} />
-          : <ChevronUp color={colors.muted} size={18} strokeWidth={1.6} />}
+          ? <ChevronDown color={fg(colors.muted)} size={18} strokeWidth={1.6} />
+          : <ChevronUp color={fg(colors.muted)} size={18} strokeWidth={1.6} />}
       </Pressable>
     );
     return (
@@ -576,7 +578,7 @@ export default function PitchesScreen() {
             })}
             style={({ pressed }) => [styles.groupTitleWrap, pressed && styles.rowPressed]}
           >
-            <Text style={styles.groupSongTitle}>{group.title}</Text>
+            <Text style={styles.groupSongTitle}>{group.title} <PlayIcon /></Text>
           </Pressable>
             <Pressable
               accessible={false}
@@ -653,7 +655,7 @@ export default function PitchesScreen() {
     return (
       <View style={styles.screen}>
         <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.forest} />
+          <ActivityIndicator color={fg(colors.forest)} />
           <Text style={styles.loadingLabel}>{t('pitches.openingPitchBook')}</Text>
         </View>
       </View>
@@ -715,7 +717,7 @@ export default function PitchesScreen() {
         {isExportingPitches ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Download color="#FFFFFF" size={18} strokeWidth={2} />}
       </Pressable>
       <View>
-        <View style={tabScreenStyles.header}>
+        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/pitches')}>
           <Text style={tabScreenStyles.heading}>{t('pitches.heading')}</Text>
           <Text style={tabScreenStyles.intro}>
             {pitchScope === 'mine'
@@ -750,7 +752,7 @@ export default function PitchesScreen() {
         {selectedSongId || selectedSingerId ? (
           <View style={styles.songFilterBar}>
             <View style={styles.songFilterPill}>
-              <AudioLines color={colors.muted} size={13} strokeWidth={2} />
+              <AudioLines color={fg(colors.muted)} size={13} strokeWidth={2} />
               <Text numberOfLines={1} style={styles.songFilterText}>
                 {selectedSongId
                   ? t('pitches.filteredBySong', { name: selectedSongName })
@@ -763,7 +765,7 @@ export default function PitchesScreen() {
                 onPress={clearEntityFilter}
                 style={({ pressed }) => [styles.clearFilterButton, pressed && styles.rowPressed]}
               >
-                <X color={colors.muted} size={14} strokeWidth={2.2} />
+                <X color={fg(colors.muted)} size={14} strokeWidth={2.2} />
               </Pressable>
             </View>
           </View>
@@ -788,7 +790,7 @@ export default function PitchesScreen() {
         updateCellsBatchingPeriod={30}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            {isRefreshing ? <ActivityIndicator color={colors.forest} /> : <AudioLines color={colors.saffron} size={23} />}
+            {isRefreshing ? <ActivityIndicator color={fg(colors.forest)} /> : <AudioLines color={fg(colors.saffron)} size={23} />}
             <Text style={styles.emptyTitle}>
               {error || (isRefreshing
                 ? t('pitches.loadingPitches')
@@ -800,9 +802,9 @@ export default function PitchesScreen() {
             </Text>
           </View>
         }
-        ListFooterComponent={hasMore ? <ActivityIndicator color={colors.forest} style={styles.loadingMore} /> : undefined}
+        ListFooterComponent={hasMore ? <ActivityIndicator color={fg(colors.forest)} style={styles.loadingMore} /> : undefined}
         contentContainerStyle={[styles.listContent, groupedPitches.length === 0 && styles.emptyListContent, showIndex && styles.listContentWithIndex]}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadPitches()} tintColor={colors.forest} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadPitches()} tintColor={fg(colors.forest)} />}
         showsVerticalScrollIndicator={false}
       />
       {showIndex ? <AlphabetIndex available={availableLetters} onSelect={scrollToLetter} accessibilityLabel={t('app.alphabetIndex')} /> : null}
@@ -830,7 +832,7 @@ function getGroupName(group: PitchGroup) {
   return group.rawTitle;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   pitchList: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -905,4 +907,4 @@ const styles = StyleSheet.create({
   loadingMore: { paddingVertical: 14 },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
   emptyTitle: { color: colors.ink, fontSize: 14, textAlign: 'center', marginTop: 12 },
-});
+}));

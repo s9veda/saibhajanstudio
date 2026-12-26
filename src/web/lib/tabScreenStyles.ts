@@ -1,12 +1,13 @@
 import { StyleSheet } from 'react-native';
 import { colors } from './theme';
+import { themed } from '@saicommons/drawer';
 
-export const tabScreenStyles = StyleSheet.create({
+export const tabScreenStyles = themed(StyleSheet.create({
   header: {
     backgroundColor: colors.forest,
     paddingHorizontal: 20,
     paddingTop: 2,
-    paddingBottom: 23,
+    paddingBottom: 12,
   },
   bulkControls: {
     flexDirection: 'row',
@@ -59,4 +60,4 @@ export const tabScreenStyles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.line,
   },
-});
+}));

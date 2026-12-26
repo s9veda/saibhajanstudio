@@ -1,6 +1,6 @@
-import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
+import { MultiSelectDropdown, type MultiSelectOption, fg, themed } from '@saicommons/drawer';
 import { router } from 'expo-router';
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Download, FolderOpen, Play, Save, Share2, Trash2 } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { BottomSheetModal } from '../../components/BottomSheetModal';
+import { CenterBadge } from '../../components/CenterBadge';
 import { SearchBar } from '../../components/SearchBar';
 import { SessionTemplatePicker } from '../../components/SessionTemplatePicker';
 import { useAuth } from '../../contexts/AuthContext';
@@ -36,14 +37,18 @@ import {
   getCachedAccountCentersSync,
   getCachedSingersSync,
   type AccountCenter,
+  type Singer,
 } from '../../lib/singers';
+import { onTabHeaderLayout } from '../../lib/tabHeader';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
 import { shareContent } from '../../lib/shareSong';
 import { formatCount } from '../../lib/count';
 import { formatReferencePitch } from '../../lib/pitch';
+import { formatTagLabel } from '../../lib/songFilters';
 import { singerNameColor } from '../../lib/singerColors';
+import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
 
 export default function LiveScreen() {
@@ -66,6 +71,28 @@ export default function LiveScreen() {
   const [pendingItemAction, setPendingItemAction] = useState<string | null>(null);
   const [isClearing, setIsClearing] = useState(false);
   const [query, setQuery] = useState('');
+  const [singers, setSingers] = useState<Singer[]>(() => getCachedSingersSync() ?? []);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let isActive = true;
+    void fetchSingers()
+      .then((loaded) => {
+        if (isActive) setSingers(loaded);
+      })
+      .catch(() => {});
+    void fetchAccountCenters()
+      .then((loaded) => {
+        if (isActive) setCenters(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      isActive = false;
+    };
+  }, [userId]);
+  const singersById = useMemo(() => new Map(singers.map((singer) => [singer.id, singer])), [singers]);
+  const centersById = useMemo(() => new Map(centers.map((center) => [center.id, center])), [centers]);
+  const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   const visibleItems = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return items;
@@ -239,7 +266,7 @@ export default function LiveScreen() {
           onPress={() => void shareContent({ message: buildLiveShareMessage(items, t), title: t('live.heading') }, t)}
           style={({ pressed }) => [styles.clearFab, styles.shareFab, pressed && styles.pressed]}
         >
-          <Share2 color={colors.white} size={14} />
+          <Share2 color={fg(colors.white)} size={14} />
           <Text style={styles.clearFabLabel}>{t('common.share')}</Text>
         </Pressable>
       ) : null}
@@ -251,11 +278,11 @@ export default function LiveScreen() {
           onPress={() => void clearLiveSession()}
           style={({ pressed }) => [styles.clearFab, pressed && styles.pressed]}
         >
-          {isClearing ? <ActivityIndicator color={colors.white} size="small" /> : <Trash2 color={colors.white} size={14} />}
+          {isClearing ? <ActivityIndicator color={fg(colors.white)} size="small" /> : <Trash2 color={fg(colors.white)} size={14} />}
           <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
         </Pressable>
       ) : null}
-      <View style={tabScreenStyles.header}>
+      <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/live')}>
         <Text style={tabScreenStyles.heading}>{t('live.heading')}</Text>
         <Text style={tabScreenStyles.intro}>
           {items.length
@@ -279,13 +306,18 @@ export default function LiveScreen() {
           const topKey = `${itemKey}:top`;
           const bottomKey = `${itemKey}:bottom`;
           const removeKey = `${itemKey}:remove`;
-          const rawSubtitleParts: ({ value: string; color?: string; isPitch?: boolean } | null)[] = [
-            item.singerName ? { value: item.singerName, color: singerNameColor(item.singerGender) } : null,
-            item.pitch ? { value: formatReferencePitch(item.pitch) || item.pitch, isPitch: true } : null,
-            item.deity ? { value: item.deity } : null,
-            item.language ? { value: item.language } : null,
-          ];
-          const subtitleParts = rawSubtitleParts.filter((part): part is { value: string; color?: string; isPitch?: boolean } => part !== null);
+          const song = songsById.get(item.songId);
+          const singerPitch = item.pitch ? formatReferencePitch(item.pitch) || item.pitch : '';
+          const tags = [item.deity || song?.deity, item.language || song?.language]
+            .filter(Boolean)
+            .map((value) => formatTagLabel(value as string))
+            .join(' · ');
+          const singerCenterIds = user && item.singerId
+            ? singersById.get(item.singerId)?.centerIds ?? (item.singerId === user.id ? user.centerIds : undefined) ?? []
+            : [];
+          const singerCenters = singerCenterIds
+            .map((centerId) => centersById.get(centerId))
+            .filter((center): center is AccountCenter => Boolean(center));
           return (
             <View style={[styles.songRow, isWideLayout && styles.songRowWide]}>
             <Pressable
@@ -307,22 +339,31 @@ export default function LiveScreen() {
             >
             <View style={styles.songTitleRow}>
               <Text style={styles.position}>{String(index + 1).padStart(2, '0')}</Text>
-              <Text style={styles.songTitle}>{item.songName}</Text>
+              <Text style={styles.songTitle}>{item.songName} <PlayIcon /></Text>
             </View>
             <View style={styles.songBody}>
             <View style={styles.songCopy}>
-              <Text numberOfLines={1} style={styles.songSubtitle}>
-                {subtitleParts.length
-                  ? subtitleParts.map((part, partIndex) => (
-                    <Fragment key={`${part.value}-${partIndex}`}>
-                      {partIndex ? ' · ' : ''}
-                      <Text style={part.isPitch ? styles.pitchPill : part.color ? { color: part.color } : undefined}>
-                        {part.value}
-                      </Text>
-                    </Fragment>
-                  ))
-                  : t('common.saiBhajan')}
+              <Text numberOfLines={1} style={styles.songSubtitle}>{tags || t('common.saiBhajan')}</Text>
+              <Text numberOfLines={1} style={styles.pitchLine}>
+                <Text style={styles.gentsLabel}>{t('common.gents')}: </Text>
+                {formatReferencePitch(song?.refGents) || 'NA'}
+                {' · '}
+                <Text style={styles.ladiesLabel}>{t('common.ladies')}: </Text>
+                {formatReferencePitch(song?.refLadies) || 'NA'}
               </Text>
+              {item.singerName || singerPitch ? (
+                <View style={styles.singerRow}>
+                  {item.singerName ? <Text style={[styles.singerName, { color: fg(singerNameColor(item.singerGender)) }]}>{item.singerName}</Text> : null}
+                  {singerCenters.map((center) => (
+                    <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+                  ))}
+                  {singerPitch ? (
+                    <View style={styles.pitchBadgeInline}>
+                      <Text style={styles.pitchBadgeInlineText}>{singerPitch}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
             </View>
             </Pressable>
@@ -335,7 +376,7 @@ export default function LiveScreen() {
                 onPress={() => void runItemAction(topKey, () => moveSongTo(itemKey, 'top'))}
                 style={[styles.jumpButton, !isWideLayout && styles.iconButtonMobile, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {pendingItemAction === topKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowUpToLine color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                 {isWideLayout ? <Text style={styles.jumpActionLabel}>{t('live.top')}</Text> : null}
               </Pressable>
               <Pressable
@@ -346,7 +387,7 @@ export default function LiveScreen() {
                 onPress={() => void runItemAction(upKey, () => moveSong(itemKey, -1))}
                 style={[styles.iconButton, !isWideLayout && styles.iconButtonMobile, (index === 0 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {pendingItemAction === upKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowUp color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                 {isWideLayout ? <Text style={styles.rowActionLabel}>{t('live.up')}</Text> : null}
               </Pressable>
               <Pressable
@@ -357,7 +398,7 @@ export default function LiveScreen() {
                 onPress={() => void runItemAction(downKey, () => moveSong(itemKey, 1))}
                 style={[styles.iconButton, !isWideLayout && styles.iconButtonMobile, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {pendingItemAction === downKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowDown color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                 {isWideLayout ? <Text style={styles.rowActionLabel}>{t('live.down')}</Text> : null}
               </Pressable>
               <Pressable
@@ -368,7 +409,7 @@ export default function LiveScreen() {
                 onPress={() => void runItemAction(bottomKey, () => moveSongTo(itemKey, 'bottom'))}
                 style={[styles.jumpButton, !isWideLayout && styles.iconButtonMobile, (index === items.length - 1 || pendingItemAction !== null) && styles.disabledButton]}
               >
-                {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                {pendingItemAction === bottomKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowDownToLine color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                 {isWideLayout ? <Text style={styles.jumpActionLabel}>{t('live.bottom')}</Text> : null}
               </Pressable>
               <Pressable
@@ -388,7 +429,7 @@ export default function LiveScreen() {
                 })}
                 style={[styles.removeButton, !isWideLayout && styles.iconButtonMobile]}
               >
-                {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                {pendingItemAction === removeKey ? <ActivityIndicator color={fg(colors.rose)} size="small" /> : <Trash2 color={fg(colors.rose)} size={17} strokeWidth={1.3} />}
                 {isWideLayout ? <Text numberOfLines={1} style={styles.deleteActionLabel}>{t('common.remove')}</Text> : null}
               </Pressable>
             </View>
@@ -415,7 +456,7 @@ export default function LiveScreen() {
             onPress={() => void loadSessionFromFile()}
             style={[styles.loadFileButton, isLoadingFile && styles.presentButtonDisabled]}
           >
-            {isLoadingFile ? <ActivityIndicator color={colors.forestDeep} size="small" /> : <FolderOpen color={colors.forestDeep} size={14} />}
+            {isLoadingFile ? <ActivityIndicator color={fg(colors.forestDeep)} size="small" /> : <FolderOpen color={fg(colors.forestDeep)} size={14} />}
             <Text style={styles.loadFileLabel}>{t('common.load')}</Text>
           </Pressable>
           <Pressable
@@ -425,7 +466,7 @@ export default function LiveScreen() {
             onPress={openSaveModal}
             style={[styles.saveButton, (!items.length || isSavingFile) && styles.presentButtonDisabled]}
           >
-            <Save color={colors.white} size={14} />
+            <Save color={fg(colors.white)} size={14} />
             <Text style={styles.saveLabel}>{t('common.save')}</Text>
           </Pressable>
           <Pressable
@@ -435,7 +476,7 @@ export default function LiveScreen() {
             onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'live' } })}
             style={[styles.presentButton, !items.length && styles.presentButtonDisabled]}
           >
-            <Play color={colors.white} fill={colors.white} size={14} />
+            <Play color={fg(colors.white)} fill={colors.white} size={14} />
             <Text style={styles.presentLabel}>{t('common.present')} {items.length ? `(${items.length})` : ''}</Text>
           </Pressable>
         </View>
@@ -454,7 +495,7 @@ export default function LiveScreen() {
               onPress={() => void saveSessionToFile()}
               style={[styles.saveFileButton, (isSavingFile || isSaving) && styles.presentButtonDisabled]}
             >
-              {isSavingFile ? <ActivityIndicator color={colors.forestDeep} size="small" /> : <Download color={colors.forestDeep} size={17} />}
+              {isSavingFile ? <ActivityIndicator color={fg(colors.forestDeep)} size="small" /> : <Download color={fg(colors.forestDeep)} size={17} />}
               <Text style={styles.saveFileLabel}>{t('live.saveToFileButton')}</Text>
             </Pressable>
             <Text style={styles.saveFileHint}>{t('live.saveToFileHint')}</Text>
@@ -467,7 +508,7 @@ export default function LiveScreen() {
                   onChangeText={setSessionName}
                   onSubmitEditing={() => void saveSession()}
                   placeholder={t('live.sessionName')}
-                  placeholderTextColor={colors.muted}
+                  placeholderTextColor={fg(colors.muted)}
                   returnKeyType="done"
                   style={styles.nameInput}
                   value={sessionName}
@@ -503,7 +544,7 @@ export default function LiveScreen() {
                   onPress={() => void saveSession()}
                   style={[styles.confirmSaveButton, (isSaving || isSavingFile) && styles.presentButtonDisabled]}
                 >
-                  {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : <Save color={colors.white} size={17} />}
+                  {isSaving ? <ActivityIndicator color={fg(colors.white)} size="small" /> : <Save color={fg(colors.white)} size={17} />}
                   <Text style={styles.presentLabel}>{isSaving ? t('common.saving') : t('live.saveSessionButton')}</Text>
                 </Pressable>
               </View>
@@ -517,7 +558,7 @@ export default function LiveScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
@@ -538,8 +579,14 @@ const styles = StyleSheet.create({
   position: { width: 28, color: colors.saffron, fontSize: 11, lineHeight: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   songCopy: { flex: 1, minWidth: 0, marginRight: 4 },
   songTitle: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  songSubtitle: { color: colors.muted, fontSize: 9, marginTop: 2 },
-  pitchPill: { backgroundColor: '#4B5563', color: '#FFFFFF', paddingHorizontal: 4, borderRadius: 3, fontWeight: '600' },
+  songSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 13 },
+  pitchLine: { color: colors.ink, fontSize: 10, lineHeight: 13, marginTop: 1 },
+  gentsLabel: { color: '#2563EB' },
+  ladiesLabel: { color: '#DB2777' },
+  singerRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  singerName: { color: colors.ink, fontSize: 12, fontWeight: '400', lineHeight: 16 },
+  pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: '#4B5563', alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeInlineText: { color: '#FFFFFF', fontSize: 10, fontWeight: '400', lineHeight: 14 },
   iconButton: { width: 30, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   removeButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
   jumpButton: { width: 25, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },
@@ -572,4 +619,4 @@ const styles = StyleSheet.create({
   fieldHint: { color: colors.muted, fontSize: 11, marginBottom: 6 },
   saveError: { color: colors.rose, fontSize: 12, lineHeight: 18, marginTop: 8 },
   confirmSaveButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, borderRadius: 8, backgroundColor: colors.forest },
-});
+}));

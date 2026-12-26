@@ -8,7 +8,7 @@ Utility scripts for local development, builds, deployment, and maintenance. Root
   ```bash
   node scripts/app-env.mjs .dev.vars|.prod.vars [--platform web|ios|android] [--require VAR1,VAR2] command [args...]
   ```
-  It applies the optional `env/<file>.<platform>` override, sets `EXPO_NO_DOTENV=1`, forwards whitelisted `EXPO_PUBLIC_*` variables, maps `EXPO_PUBLIC_API_BASE_URL` to `EXPO_PUBLIC_API_URL` if needed, and exits when required variables are missing.
+  It applies the optional `env/<file>.<platform>` override, sets `EXPO_NO_DOTENV=1`, forwards whitelisted `EXPO_PUBLIC_*` variables, and exits when required variables are missing.
 - `launch-web.sh` - Runs Expo web with `env/.dev.vars` and the web override (`npm run web`).
 - `launch-ios.sh` - Runs Expo iOS with `env/.dev.vars` and the iOS override (`npm run ios`).
 - `launch-android.sh` - Sets `ANDROID_HOME` from `~/Library/Android/sdk` when present, then runs Expo Android with `env/.dev.vars` and the Android override (`npm run android`).
@@ -21,7 +21,7 @@ Utility scripts for local development, builds, deployment, and maintenance. Root
 
 ## API deploy
 
-- `deploy-api.sh` - Deploys Worker `saibhajanstudio-api` with secrets from `env/.prod.vars` and optional `env/.prod.vars.api`. Requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `SAICOMMONS_ADMIN_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `--dry-run` and `--help` pass through to Wrangler without reading env files. Rejects `--secrets-file`. `npm run api:deploy` runs plain `wrangler deploy` without secret injection; `npm run api:build` runs `wrangler build`.
+- `deploy-api.sh` - Deploys Worker `saibhajanstudio-api` with secrets from `env/.prod.vars` and optional `env/.prod.vars.api`. Requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `ACCOUNT_CLEANUP_SECRET`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `--dry-run` and `--help` pass through to Wrangler without reading env files. Rejects `--secrets-file`. `npm run api:deploy` runs plain `wrangler deploy` without secret injection; `npm run api:build` runs `wrangler build`.
 
 ## Native build and submit (EAS)
 

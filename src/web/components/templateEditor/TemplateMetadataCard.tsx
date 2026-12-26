@@ -9,6 +9,7 @@ import { ASPECT_RATIO_OPTIONS } from './TemplateEditorControls';
 import { CollapsiblePanel } from './CollapsiblePanel';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 interface TemplateMetadataCardProps {
   draft: NormalizedTemplateDraft;
@@ -43,7 +44,7 @@ export function TemplateMetadataCard({
           value={draft.name}
           onChangeText={(value) => commitDraft((current) => ({ ...current, name: value }))}
           placeholder={t('templates.namePlaceholder')}
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={fg(colors.muted)}
           style={styles.input}
         />
       </View>
@@ -54,7 +55,7 @@ export function TemplateMetadataCard({
           value={draft.description}
           onChangeText={(value) => commitDraft((current) => ({ ...current, description: value }))}
           placeholder={t('templates.descriptionPlaceholder')}
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={fg(colors.muted)}
           style={styles.input}
         />
       </View>

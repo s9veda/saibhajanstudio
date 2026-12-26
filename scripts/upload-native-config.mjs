@@ -6,10 +6,9 @@ if (!['ios', 'android'].includes(platform) || process.argv.length !== 3) {
   console.error('Usage: node scripts/upload-native-config.mjs ios|android');
   process.exit(1);
 }
-const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '';
 const config = JSON.stringify({
   EXPO_PUBLIC_API_URL: apiUrl,
-  EXPO_PUBLIC_API_BASE_URL: apiUrl,
   ...(process.env.EXPO_PUBLIC_MEDIA_BASE_URL ? { EXPO_PUBLIC_MEDIA_BASE_URL: process.env.EXPO_PUBLIC_MEDIA_BASE_URL } : {}),
   EXPO_PUBLIC_SAICOMMONS_API_URL: process.env.EXPO_PUBLIC_SAICOMMONS_API_URL ?? '',
   EXPO_PUBLIC_SAICOMMONS_API_KEY: process.env.EXPO_PUBLIC_SAICOMMONS_API_KEY ?? '',

@@ -329,8 +329,18 @@ export async function exportPresentationToPptx(
       ? `${options.labels.currentPrefix} ${currentParts.join(' - ')}`
       : undefined;
 
+    const nextPitchDisplay = nextItem
+      ? formatSongSlidePitchDisplay({
+          singerName: nextItem.singerName,
+          pitch: nextItem.pitch,
+          refGents: nextSong?.refGents,
+          refLadies: nextSong?.refLadies,
+          gentsLabel: options.labels.gentsLabel,
+          ladiesLabel: options.labels.ladiesLabel,
+        })
+      : {};
     const nextParts = nextItem
-      ? [nextSong?.name || nextItem.songName, nextItem.singerName, nextItem.pitch].filter(Boolean)
+      ? [nextSong?.name || nextItem.songName, nextPitchDisplay.singerLabel, nextPitchDisplay.pitchLabel].filter(Boolean)
       : [];
     const bottomRightText = nextParts.length > 0
       ? `${options.labels.nextPrefix} ${nextParts.join(' - ')}`

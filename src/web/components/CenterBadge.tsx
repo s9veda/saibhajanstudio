@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface CenterBadgeProps {
   name: string;
@@ -23,7 +24,7 @@ export function CenterBadge({ name, color }: CenterBadgeProps) {
       style={[
         styles.badge,
         {
-          color: colors.white,
+          color: fg(colors.white),
           backgroundColor: badgeColor,
         },
       ]}
@@ -33,7 +34,7 @@ export function CenterBadge({ name, color }: CenterBadgeProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   badge: {
     fontSize: 10,
     lineHeight: 13,
@@ -44,4 +45,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexShrink: 1,
   },
-});
+}));

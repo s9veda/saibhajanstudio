@@ -1,3 +1,5 @@
+import { authorize } from './auth';
+import { hasPersonFields, redactPeople } from './privacy';
 import type { Env, ExecutionContextLike } from './env';
 import { applyConditionalCacheHeaders, corsHeaders, json } from './http';
 import { getSongs, getSong, createSong, updateSong, deleteSong, mergeSongs, extractPitches } from './routes/songs';
@@ -13,6 +15,7 @@ import {
   duplicateTemplate,
 } from './routes/templates';
 import { listSingers, getSinger, createSinger, updateSinger, deleteSinger, mergeSingers } from './routes/singers';
+import { cleanUpAccount } from './routes/account';
 import { uploadMedia, getMedia, getPptxMedia, listMedia, deleteMedia, proxyOfflineMedia } from './routes/media';
 
 type Handler = ((req: Request, env?: Env, ...args: any[]) => Response | Promise<Response>) | ((req: Request, ...args: any[]) => Response | Promise<Response>);
@@ -35,6 +38,7 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
   '/singers': { GET: listSingers, POST: createSinger },
   '/singers/merge': { POST: mergeSingers },
   '/singers/:id': { GET: getSinger, PUT: updateSinger, DELETE: deleteSinger },
+  '/account-cleanup': { POST: cleanUpAccount },
   '/upload-media': { POST: uploadMedia },
   '/media': { GET: listMedia },
   '/media/:key': { GET: getMedia, HEAD: getMedia, DELETE: deleteMedia },
@@ -43,7 +47,7 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
 };
 
 async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
-  const path = new URL(request.url).pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+  const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
 
   // Try exact match first
   let entry = routes[path];
@@ -112,7 +116,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
       handler = entry?.[request.method];
       params.id = pathParts.slice(1).join('/');
     }
-    // /pptx-media/:key (serves legacy saisongs PPTX media from pptx-media/ prefix in R2)
+    // /pptx-media/:key (serves imported PPTX media from the pptx-media/ prefix in R2)
     else if (pathParts[0] === 'pptx-media' && pathParts.length >= 2) {
       entry = routes['/pptx-media/:key'];
       handler = entry?.[request.method];
@@ -122,6 +126,20 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
 
   if (!entry) return json(404, { error: 'Not found' });
   if (!handler) return json(405, { error: 'Method not allowed' });
+
+  // Decode once, so the permission check and the handler act on the same ID. Media keys are decoded per segment.
+  if (entry !== routes['/media/:key'] && entry !== routes['/pptx-media/:key']) {
+    try {
+      for (const name of Object.keys(params)) params[name] = decodeURIComponent(params[name]);
+    } catch {
+      return json(400, { error: 'Invalid ID' });
+    }
+  }
+
+  const routeKey = Object.keys(routes).find((key) => routes[key] === entry)!;
+  const authorized = await authorize(request, env, routeKey, params.id || params.songId || '');
+  if (authorized instanceof Response) return authorized;
+  request = authorized;
 
   // Call handler with appropriate parameters
   if (params.id || params.songId) {
@@ -136,7 +154,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContextLike): Pr
 
 function resolveReadCacheControl(request: Request): string | null {
   if (request.method !== 'GET') return null;
-  const path = new URL(request.url).pathname.replace(/^\/api(?=\/|$)/, '').replace(/\/+$/, '') || '/';
+  const path = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
   const resource = path.split('/').filter(Boolean)[0];
   if (resource === 'songs' || resource === 'templates') {
     return 'public, max-age=0, must-revalidate';
@@ -158,7 +176,12 @@ export default {
     let response: Response;
     try {
       response = await route(request, env, ctx);
-      const cacheControl = resolveReadCacheControl(request);
+      const personal = hasPersonFields(request);
+      if (personal) response = await redactPeople(request, env, response);
+      // What a signed-in caller gets is theirs alone, so shared caches must not keep it.
+      const cacheControl = personal && request.method === 'GET' && request.headers.has('authorization')
+        ? 'private, no-cache'
+        : resolveReadCacheControl(request);
       if (cacheControl) {
         response = await applyConditionalCacheHeaders(request, response, cacheControl);
       }
@@ -168,6 +191,7 @@ export default {
     }
     const out = new Response(response.body, response);
     for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+    if (hasPersonFields(request)) out.headers.append('Vary', 'Authorization');
     return out;
   },
 };

@@ -17,7 +17,7 @@ import { useLiveSession } from '../contexts/LiveSessionContext';
 import { useTranslation, type TranslateFn } from '../i18n';
 import { confirmAction, showAlert } from '../lib/alerts';
 import { appCache, CACHE_KEYS, getActiveCacheScope } from '../lib/cache';
-import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump } from '@saicommons/drawer';
+import { AlphabetIndex, alphabetIndexStyles, useAlphabetJump, fg, themed } from '@saicommons/drawer';
 import { AddFab } from './AddFab';
 import { SearchBar } from './SearchBar';
 import { formatCount } from '../lib/count';
@@ -42,12 +42,14 @@ import {
   type Singer,
   type SingerSongPitch,
 } from '../lib/singers';
+import { onTabHeaderLayout } from '../lib/tabHeader';
 import { tabScreenStyles } from '../lib/tabScreenStyles';
 import { colors } from '../lib/theme';
 import { keepProgressVisible } from '../lib/progress';
 import { createSong, deleteSong, fetchSong, updateSong, type Song, type SongInput } from '../lib/songs';
 import { SongEditorModal } from './SongEditorModal';
 import { categoryLabelKey, SongFilterModal } from './SongFilterModal';
+import { PlayIcon } from './PlayIcon';
 import { Text } from './AppText';
 
 interface SongLibraryProps {
@@ -134,7 +136,7 @@ const SongRow = memo(function SongRow({
           onPress={openPresentation}
           style={({ pressed }) => [pressed && styles.pressed]}
         >
-          <Text style={styles.songTitle}>{item.name}</Text>
+          <Text style={styles.songTitle}>{item.name} <PlayIcon /></Text>
           <Text numberOfLines={1} style={styles.songSubtitle}>{subtitle || t('common.saiBhajan')}</Text>
         </Pressable>
         <View style={styles.songPitchRow}>
@@ -162,7 +164,7 @@ const SongRow = memo(function SongRow({
               style={({ pressed }) => [styles.pitchesChip, pressed && styles.pressed]}
             >
               <AudioLines
-                color={hasLoadedPitches && pitchCount === 0 ? colors.error : pitchCount > 0 ? '#2E7D32' : colors.forest}
+                color={fg(hasLoadedPitches && pitchCount === 0 ? colors.error : pitchCount > 0 ? '#2E7D32' : colors.forest)}
                 size={11}
                 strokeWidth={2}
               />
@@ -191,10 +193,10 @@ const SongRow = memo(function SongRow({
         style={[styles.liveButton, !isWideLayout && styles.iconButtonMobile, isInLiveSession && styles.liveButtonSelected]}
       >
         {isLivePending
-          ? <ActivityIndicator color={isInLiveSession ? colors.white : colors.forest} size="small" />
+          ? <ActivityIndicator color={fg(isInLiveSession ? colors.white : colors.forest)} size="small" />
           : isInLiveSession
-          ? <Check color={colors.white} size={18} strokeWidth={1.6} />
-          : <ArrowRight color={isWideLayout ? colors.forest : colors.muted} size={19} strokeWidth={1.3} />}
+          ? <Check color={fg(colors.white)} size={18} strokeWidth={1.6} />
+          : <ArrowRight color={fg(isWideLayout ? colors.forest : colors.muted)} size={19} strokeWidth={1.3} />}
         {isWideLayout ? (
           <Text style={[tabScreenStyles.actionHintMuted, isInLiveSession && styles.selectedActionHint]}>
             {isInLiveSession ? t('common.live') : t('songs.addToLive')}
@@ -208,7 +210,7 @@ const SongRow = memo(function SongRow({
         hitSlop={8}
         style={[styles.manageButton, !isWideLayout && styles.iconButtonMobile]}
       >
-        <Eye color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+        <Eye color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />
         {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.view')}</Text> : null}
       </Pressable>
       {canManageSongs ? (
@@ -219,7 +221,7 @@ const SongRow = memo(function SongRow({
           hitSlop={8}
           style={[styles.manageButton, !isWideLayout && styles.iconButtonMobile]}
         >
-          <Pencil color={isWideLayout ? colors.forest : colors.muted} size={16} strokeWidth={1.3} />
+          <Pencil color={fg(isWideLayout ? colors.forest : colors.muted)} size={16} strokeWidth={1.3} />
           {isWideLayout ? <Text style={tabScreenStyles.actionHintMuted}>{t('common.edit')}</Text> : null}
         </Pressable>
       ) : null}
@@ -233,7 +235,7 @@ const SongRow = memo(function SongRow({
           hitSlop={8}
           style={[styles.manageButton, !isWideLayout && styles.iconButtonMobile]}
         >
-          {isDeleting ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+          {isDeleting ? <ActivityIndicator color={fg(colors.rose)} size="small" /> : <Trash2 color={fg(colors.rose)} size={17} strokeWidth={1.3} />}
           {isWideLayout ? <Text style={tabScreenStyles.deleteHint}>{t('common.delete')}</Text> : null}
         </Pressable>
       ) : null}
@@ -416,7 +418,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
     if (isLoading) {
       return (
         <View style={styles.emptyState}>
-          <ActivityIndicator color={colors.forest} size="small" />
+          <ActivityIndicator color={fg(colors.forest)} size="small" />
           <Text style={styles.emptyTitle}>{t('songs.findingBhajans')}</Text>
         </View>
       );
@@ -425,7 +427,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
     if (error) {
       return (
         <View style={styles.emptyState}>
-          <WifiOff color={colors.rose} size={24} strokeWidth={1.7} />
+          <WifiOff color={fg(colors.rose)} size={24} strokeWidth={1.7} />
           <Text style={styles.emptyTitle}>{t('songs.libraryUnavailable')}</Text>
           <Text style={styles.emptyBody}>{error}</Text>
           <Pressable accessibilityRole="button" onPress={() => void refreshSongs()} style={styles.retryButton}>
@@ -438,7 +440,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
     if (savedOnly && savedSongs.length === 0) {
       return (
         <View style={styles.emptyState}>
-          <Heart color={colors.saffron} size={25} strokeWidth={1.7} />
+          <Heart color={fg(colors.saffron)} size={25} strokeWidth={1.7} />
           <Text style={styles.emptyTitle}>{t('songs.favoritesEmptyTitle')}</Text>
           <Text style={styles.emptyBody}>{t('songs.favoritesEmptyBody')}</Text>
         </View>
@@ -447,7 +449,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
 
     return (
       <View style={styles.emptyState}>
-        <Search color={colors.muted} size={24} strokeWidth={1.7} />
+        <Search color={fg(colors.muted)} size={24} strokeWidth={1.7} />
         <Text style={styles.emptyTitle}>{t('songs.noBhajansFound')}</Text>
         <Text style={styles.emptyBody}>{t('songs.noBhajansBody')}</Text>
         {activeFilterCount > 0 ? (
@@ -463,7 +465,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
     <View style={styles.library}>
       {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
       <View>
-        <View style={tabScreenStyles.header}>
+        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout(savedOnly ? '/saved' : '/')}>
           <Text style={tabScreenStyles.heading}>{savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}</Text>
           <Text style={tabScreenStyles.intro}>
             {savedOnly
@@ -483,11 +485,11 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
               onPress={() => openFilterModal()}
               style={[styles.filterChip, styles.filterChipRow, activeFilterCount > 0 && styles.filterChipSelected]}
             >
-              <SlidersHorizontal color={activeFilterCount > 0 ? colors.forestDeep : colors.muted} size={13} strokeWidth={2} />
+              <SlidersHorizontal color={fg(activeFilterCount > 0 ? colors.forestDeep : colors.muted)} size={13} strokeWidth={2} />
               <Text style={[styles.filterLabel, activeFilterCount > 0 && styles.filterLabelSelected]}>
                 {activeFilterCount > 0 ? t('songs.filtersCount', { count: activeFilterCount }) : t('songs.filters')}
               </Text>
-              {isFilteringTags ? <ActivityIndicator color={colors.forest} size="small" /> : null}
+              {isFilteringTags ? <ActivityIndicator color={fg(colors.forest)} size="small" /> : null}
             </Pressable>
           ) : null}
           {activeFilterCount > 0 ? (
@@ -517,7 +519,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
                   <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>
                     {t(categoryLabelKey(category))}
                   </Text>
-                  <ChevronDown color={selected ? colors.forestDeep : colors.muted} size={13} strokeWidth={2} />
+                  <ChevronDown color={fg(selected ? colors.forestDeep : colors.muted)} size={13} strokeWidth={2} />
                 </View>
                 {selected ? (
                   <Text numberOfLines={1} style={styles.filterValueText}>
@@ -534,7 +536,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
               onPress={handleToggleGoldenVoice}
               style={[styles.filterChip, styles.filterChipRow, filters.goldenVoiceOnly && styles.filterChipSelected]}
             >
-              <Sparkles color={filters.goldenVoiceOnly ? colors.forestDeep : colors.saffron} size={12} strokeWidth={2} />
+              <Sparkles color={fg(filters.goldenVoiceOnly ? colors.forestDeep : colors.saffron)} size={12} strokeWidth={2} />
               <Text style={[styles.filterLabel, filters.goldenVoiceOnly && styles.filterLabelSelected]}>{t('songs.goldenVoice')}</Text>
             </Pressable>
           ) : null}
@@ -561,7 +563,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
           contentContainerStyle={[styles.listContent, showIndex && styles.listContentWithIndex]}
           ItemSeparatorComponent={() => <View style={styles.rowGap} />}
           refreshControl={
-            <RefreshControl refreshing={isLoading && songs.length > 0} onRefresh={() => void refreshSongs()} tintColor={colors.forest} />
+            <RefreshControl refreshing={isLoading && songs.length > 0} onRefresh={() => void refreshSongs()} tintColor={fg(colors.forest)} />
           }
           showsVerticalScrollIndicator={false}
         />
@@ -596,7 +598,7 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   library: { flex: 1, backgroundColor: colors.white },
   listArea: { flex: 1 },
   songList: { flex: 1 },
@@ -642,4 +644,4 @@ const styles = StyleSheet.create({
   emptyBody: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7, maxWidth: 270 },
   retryButton: { backgroundColor: colors.forest, borderRadius: 6, paddingHorizontal: 18, paddingVertical: 10, marginTop: 17 },
   retryLabel: { color: colors.white, fontSize: 13, fontWeight: '600' },
-});
+}));

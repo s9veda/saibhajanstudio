@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -72,6 +71,7 @@ import { TemplateSongPickerModal } from './TemplateSongPickerModal';
 import { TemplateCanvasStage } from './templateEditor/TemplateCanvasStage';
 import { TemplateFilesPanel } from './templateEditor/TemplateFilesPanel';
 import { TemplateJsonTree } from './templateEditor/TemplateJsonTree';
+import { TemplateJsonTextEditor } from './templateEditor/TemplateJsonTextEditor';
 import {
   type TemplateMediaField,
 } from './templateEditor/TemplateEditorControls';
@@ -81,6 +81,7 @@ import { TemplatePropertiesPanel } from './templateEditor/TemplatePropertiesPane
 import { TemplateSlidePanel } from './templateEditor/TemplateSlidePanel';
 import { templateEditorStyles as styles } from './templateEditor/templateEditorStyles';
 import { Text } from './AppText';
+import { fg } from '@saicommons/drawer';
 
 interface TemplateEditorModalProps {
   visible: boolean;
@@ -1293,15 +1294,7 @@ export function TemplateEditorModal({
                     focusPath={jsonFocusPath}
                   />
                 ) : (
-                  <TextInput
-                    value={jsonText}
-                    onChangeText={setJsonText}
-                    multiline
-                    textAlignVertical="top"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    style={[styles.input, styles.jsonInput]}
-                  />
+                  <TemplateJsonTextEditor jsonText={jsonText} onChangeText={setJsonText} />
                 )}
               </View>
             </ScrollView>
@@ -1389,7 +1382,7 @@ export function TemplateEditorModal({
                 style={[styles.footerSaveButton, isSaving && styles.disabledButton]}
               >
                 {isSaving ? (
-                  <ActivityIndicator size="small" color={colors.white} />
+                  <ActivityIndicator size="small" color={fg(colors.white)} />
                 ) : (
                   <Text style={styles.footerSaveText}>{t('common.save')}</Text>
                 )}

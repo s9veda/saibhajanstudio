@@ -62,26 +62,6 @@ function openKvDb(): Promise<IDBDatabase | null> {
   return dbPromise;
 }
 
-function tryReadLegacyLocalStorage(key: string): string | null {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function tryRemoveLegacyLocalStorage(key: string): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (localStorage.getItem(key) !== null) {
-      localStorage.removeItem(key);
-    }
-  } catch {
-    // Ignore restricted localStorage environments.
-  }
-}
-
 async function idbGetItem(db: IDBDatabase, key: string): Promise<string | null> {
   return new Promise<string | null>((resolve, reject) => {
     const tx = db.transaction(KV_STORE_NAME, 'readonly');
@@ -130,16 +110,7 @@ export const kvStorage: CacheStorageAdapter = {
       const db = await openKvDb();
       if (db) {
         try {
-          const val = await idbGetItem(db, key);
-          if (val !== null) return val;
-          const legacyVal = tryReadLegacyLocalStorage(key);
-          if (legacyVal !== null) {
-            // Keep the legacy copy unless and until the IndexedDB write commits.
-            await idbSetItem(db, key, legacyVal);
-            tryRemoveLegacyLocalStorage(key);
-            return legacyVal;
-          }
-          return null;
+          return await idbGetItem(db, key);
         } catch {
           // Fall through to AsyncStorage if IndexedDB transaction fails.
         }
@@ -153,7 +124,6 @@ export const kvStorage: CacheStorageAdapter = {
       const db = await openKvDb();
       if (db) {
         await idbSetItem(db, key, value);
-        tryRemoveLegacyLocalStorage(key);
         return;
       }
     }
@@ -162,7 +132,6 @@ export const kvStorage: CacheStorageAdapter = {
 
   async removeItem(key: string): Promise<void> {
     if (Platform.OS === 'web') {
-      tryRemoveLegacyLocalStorage(key);
       const db = await openKvDb();
       if (db) {
         await idbRemoveItem(db, key);
@@ -177,11 +146,7 @@ export const kvStorage: CacheStorageAdapter = {
       const db = await openKvDb();
       if (db) {
         try {
-          const [idbKeys, legacyKeys] = await Promise.all([
-            idbGetAllKeys(db),
-            AsyncStorage.getAllKeys().catch(() => [] as readonly string[]),
-          ]);
-          return Array.from(new Set([...idbKeys, ...legacyKeys]));
+          return await idbGetAllKeys(db);
         } catch {
           // Fall through to AsyncStorage if IndexedDB read fails.
         }

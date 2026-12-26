@@ -24,6 +24,7 @@ import { colors } from '../lib/theme';
 import { SlideHtmlText } from './SlideHtmlText';
 import { SlideTemplateLayers } from './SlideTemplateLayers';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 interface TemplateSlidePreviewProps {
   slide: PresentationTemplateSlide;
@@ -288,7 +289,7 @@ export const TemplateSlidePreview = memo(function TemplateSlidePreview({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   frame: {
     width: '100%',
     alignItems: 'center',
@@ -311,4 +312,4 @@ const styles = StyleSheet.create({
   bottomTag: {
     backgroundColor: 'rgba(16, 29, 23, 0.5)',
   },
-});
+}));

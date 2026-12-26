@@ -15,6 +15,7 @@ import { navigateBackOrReplace } from '../lib/navigation';
 import { extractReferencePitches, fetchSongs, createSong, updateSong, type Song, type SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from '../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface ImportProgress {
   total: number;
@@ -339,7 +340,7 @@ export default function AdminImportSongsScreen() {
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigateBackOrReplace('/')} style={styles.backButton}>
-          <ArrowLeft color={colors.ink} size={22} />
+          <ArrowLeft color={fg(colors.ink)} size={22} />
         </Pressable>
         <Text style={styles.headerTitle}>Import Bhajans</Text>
       </View>
@@ -404,15 +405,15 @@ export default function AdminImportSongsScreen() {
             <Text style={styles.hintText}>Nothing is saved yet. Check the summary and details, then approve.</Text>
             <View style={styles.statsRow}>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#15803D' }]}>{createCount}</Text>
+                <Text style={[styles.statValue, { color: fg('#15803D') }]}>{createCount}</Text>
                 <Text style={styles.statLabel}>To create</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#1D4ED8' }]}>{updateCount}</Text>
+                <Text style={[styles.statValue, { color: fg('#1D4ED8') }]}>{updateCount}</Text>
                 <Text style={styles.statLabel}>To update</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#B91C1C' }]}>{issueCount}</Text>
+                <Text style={[styles.statValue, { color: fg('#B91C1C') }]}>{issueCount}</Text>
                 <Text style={styles.statLabel}>Skipped</Text>
               </View>
               <View style={styles.statBox}>
@@ -443,7 +444,7 @@ export default function AdminImportSongsScreen() {
                       </Text>
                       {canCompare ? (
                         <View style={styles.pairToggle}>
-                          {isExpanded ? <ChevronUp color={colors.muted} size={15} /> : <ChevronDown color={colors.muted} size={15} />}
+                          {isExpanded ? <ChevronUp color={fg(colors.muted)} size={15} /> : <ChevronDown color={fg(colors.muted)} size={15} />}
                           <Text style={styles.planToggleText}>{isExpanded ? 'Hide' : 'Compare'}</Text>
                         </View>
                       ) : null}
@@ -510,15 +511,15 @@ export default function AdminImportSongsScreen() {
                 <Text style={styles.statLabel}>Processed</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#15803D' }]}>{progress.created}</Text>
+                <Text style={[styles.statValue, { color: fg('#15803D') }]}>{progress.created}</Text>
                 <Text style={styles.statLabel}>Created</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#1D4ED8' }]}>{progress.updated}</Text>
+                <Text style={[styles.statValue, { color: fg('#1D4ED8') }]}>{progress.updated}</Text>
                 <Text style={styles.statLabel}>Updated</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: '#B91C1C' }]}>{progress.failed}</Text>
+                <Text style={[styles.statValue, { color: fg('#B91C1C') }]}>{progress.failed}</Text>
                 <Text style={styles.statLabel}>Failed</Text>
               </View>
             </View>
@@ -578,7 +579,7 @@ export default function AdminImportSongsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   header: {
     minHeight: 52,
@@ -668,4 +669,4 @@ const styles = StyleSheet.create({
   errorsHeaderText: { color: colors.ink, fontSize: 12, fontWeight: '700' },
   errorRow: { paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#F3F4F6' },
   errorSong: { color: colors.ink, fontSize: 12, fontWeight: '600' },
-});
+}));

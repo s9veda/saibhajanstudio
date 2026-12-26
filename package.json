@@ -19,10 +19,11 @@
     "deploy:web": "bash scripts/build-web.sh && wrangler deploy --config src/web/wrangler.jsonc"
   },
   "devDependencies": {
-    "@types/react": "~19.3.0",
-    "typescript": "^5.9.3"
+    "@types/react": "~19.3.4",
+    "typescript": "~6.0.3",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
-    "expo": "^58.1.2"
+    "expo": "~58.1.5"
   }
 }

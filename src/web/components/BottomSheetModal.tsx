@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface BottomSheetModalProps {
   visible: boolean;
@@ -74,7 +75,7 @@ export function BottomSheetModal({
                   onPress={onClose}
                   style={styles.closeButton}
                 >
-                  <X color={colors.ink} size={19} />
+                  <X color={fg(colors.ink)} size={19} />
                 </Pressable>
               </View>
             </View>
@@ -86,7 +87,7 @@ export function BottomSheetModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   backdrop: {
     flex: 1,
     alignItems: 'center',
@@ -130,4 +131,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

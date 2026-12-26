@@ -1,3 +1,4 @@
+import { apiAuthHeaders } from './apiAuth';
 import type { PresentationAudioOverlay, PresentationTemplateSlide } from './presentation';
 import { normalizeDownloadableMediaUrl } from './offlineMediaUtils';
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
@@ -431,7 +432,7 @@ export async function fetchTemplateFolderMedia(
       const firstParams = new URLSearchParams({ prefix, limit: '1000' });
       const result = await fetchConditionalJson<unknown>({
         url: `${base}/media?${firstParams.toString()}`,
-        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        init: { credentials: 'include', headers: { Accept: 'application/json', ...(await apiAuthHeaders()) } },
         etag: cached?.etag,
         fallbackError: 'Failed to load files',
       });
@@ -446,7 +447,7 @@ export async function fetchTemplateFolderMedia(
         const params = new URLSearchParams({ prefix, limit: '1000', cursor });
         const response = await fetch(`${base}/media?${params.toString()}`, {
           credentials: 'include',
-          headers: { Accept: 'application/json' },
+          headers: { Accept: 'application/json', ...(await apiAuthHeaders()) },
         });
         const payload = (await response.json().catch(() => null)) as MediaListPage | null;
         if (!response.ok) {
@@ -471,7 +472,7 @@ export async function deleteTemplateMediaObject(
   const base = baseUrl.replace(/\/+$/, '');
   const response = await fetch(`${base}/media/${encodeMediaKey(key)}`, {
     method: 'DELETE',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...(await apiAuthHeaders()) },
     credentials: 'include',
   });
   if (!response.ok) {

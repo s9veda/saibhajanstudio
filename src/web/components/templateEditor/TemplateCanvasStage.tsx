@@ -28,6 +28,7 @@ import { InteractiveTemplateCanvas } from '../InteractiveTemplateCanvas';
 import { TemplateWysiwygToolbar } from './TemplateWysiwygToolbar';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 interface TemplateCanvasStageProps {
   isWideWorkspace: boolean;
@@ -154,7 +155,7 @@ export function TemplateCanvasStage({
             onPress={onUndo}
             style={[styles.tbSquareBtn, styles.tbSlate, !canUndo && styles.disabledButton]}
           >
-            <Undo2 size={13} color={colors.white} />
+            <Undo2 size={13} color={fg(colors.white)} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -163,7 +164,7 @@ export function TemplateCanvasStage({
             onPress={onRedo}
             style={[styles.tbSquareBtn, styles.tbSlate, !canRedo && styles.disabledButton]}
           >
-            <Redo2 size={13} color={colors.white} />
+            <Redo2 size={13} color={fg(colors.white)} />
           </Pressable>
         </View>
         <View style={styles.toolbarDivider} />
@@ -181,7 +182,7 @@ export function TemplateCanvasStage({
           onPress={onAddImage}
           style={[styles.tbSquareBtn, styles.tbBlue]}
         >
-          <ImageIcon size={13} color={colors.white} />
+          <ImageIcon size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -189,7 +190,7 @@ export function TemplateCanvasStage({
           onPress={onAddAudio}
           style={[styles.tbSquareBtn, styles.tbViolet]}
         >
-          <Volume2 size={13} color={colors.white} />
+          <Volume2 size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -197,7 +198,7 @@ export function TemplateCanvasStage({
           onPress={onAddVideo}
           style={[styles.tbSquareBtn, styles.tbPurple]}
         >
-          <Film size={13} color={colors.white} />
+          <Film size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -205,7 +206,7 @@ export function TemplateCanvasStage({
           onPress={onOpenSongPicker}
           style={[styles.tbPillBtn, styles.tbAmber]}
         >
-          <Music size={12} color={colors.white} />
+          <Music size={12} color={fg(colors.white)} />
           <Text style={styles.tbWhiteText}>{t('templates.importSong')}</Text>
         </Pressable>
         <Pressable
@@ -215,7 +216,7 @@ export function TemplateCanvasStage({
           onPress={onCopySelection}
           style={[styles.tbSquareBtn, styles.tbSlate, !canCopy && styles.disabledButton]}
         >
-          <Copy size={13} color={colors.white} />
+          <Copy size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -224,7 +225,7 @@ export function TemplateCanvasStage({
           onPress={onPasteClipboard}
           style={[styles.tbSquareBtn, styles.tbTeal, clipboardCount === 0 && styles.disabledButton]}
         >
-          <ClipboardPaste size={13} color={colors.white} />
+          <ClipboardPaste size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -233,7 +234,7 @@ export function TemplateCanvasStage({
           onPress={onDeleteSelected}
           style={[styles.tbSquareBtn, styles.tbRed, !hasDeletableSelection && styles.disabledButton]}
         >
-          <Trash2 size={13} color={colors.white} />
+          <Trash2 size={13} color={fg(colors.white)} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -241,7 +242,7 @@ export function TemplateCanvasStage({
           onPress={onToggleMultiSelect}
           style={[styles.tbPillBtn, multiSelectMode ? styles.tbBlue : styles.tbSlate]}
         >
-          <Layers size={12} color={colors.white} />
+          <Layers size={12} color={fg(colors.white)} />
           <Text style={styles.tbWhiteText}>{t('templates.multiSelect')}</Text>
         </Pressable>
         <Pressable
@@ -260,7 +261,7 @@ export function TemplateCanvasStage({
           onPress={onToggleDebugMode}
           style={[styles.tbPillBtn, debugMode ? styles.tbDebugActive : styles.tbMuted]}
         >
-          <Bug size={12} color={debugMode ? '#111827' : colors.white} />
+          <Bug size={12} color={fg(debugMode ? '#111827' : colors.white)} />
           <Text style={debugMode ? styles.tbDebugActiveText : styles.tbWhiteText}>
             {t('templates.debugMode')}
           </Text>

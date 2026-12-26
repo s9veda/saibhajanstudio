@@ -15,6 +15,7 @@ import { resolveMediaUrl } from '../lib/mediaUpload';
 import { buildYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../lib/slideVideo';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 export interface SlideVideoPlayerProps {
   url: string;
@@ -228,14 +229,14 @@ export function SlideVideoPlayer({
         />
       ) : null}
       <View style={styles.nativePlayBadge}>
-        <Play color={colors.white} fill={colors.white} size={20} strokeWidth={1.8} />
+        <Play color={fg(colors.white)} fill={colors.white} size={20} strokeWidth={1.8} />
         <Text style={styles.nativePlayLabel}>Video</Text>
       </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: {
     overflow: 'hidden',
     backgroundColor: 'transparent',
@@ -283,4 +284,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-});
+}));

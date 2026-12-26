@@ -12,7 +12,6 @@ Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhaj
   - `i18n/` - Locale provider and 8 translation dictionaries
   - `lib/` - API clients, cache, presentation, PPTX, media, sharing, and utility code
 - `src/api/` - Cloudflare Worker API: routes, Turso client, R2 media, and types
-- `src/cloudflare/server.mjs` - `expo-server` workerd adapter (not used by the current `src/web/wrangler.jsonc`)
 - `src/public/sw.js` - Web service worker for the app shell and static assets
 - `src/vendor/` - Packed `@saicommons/drawer` tarball
 - `src/ios/`, `src/android/` - Generated native projects (Expo CNG, gitignored; do not edit)
@@ -20,7 +19,7 @@ Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhaj
 - `env/` - Local env files (gitignored; see `env/.env.vars.example`)
 - `scripts/` - Launch, build, deploy, and maintenance scripts (see `scripts/README.md`)
 - `tests/` - Node.js test suite (`node --test`, see `tests/README.md`)
-- `docs/` - Architecture and requirements
+- `docs/` - Requirements, architecture, design, and store listing
 
 ## Development Setup
 
@@ -81,7 +80,7 @@ node scripts/upload-native-config.mjs ios|android
 node scripts/convert-r2-wav-to-mp3.mjs [--dry-run] [--delete-originals] [--prefix ...]
 ```
 
-`scripts/app-env.mjs` loads an env file (`env/.dev.vars` or `env/.prod.vars`), applies an optional `.<platform>` override, forwards only whitelisted public variables, maps `EXPO_PUBLIC_API_BASE_URL` to `EXPO_PUBLIC_API_URL` when needed, and supports `--require VAR1,VAR2`.
+`scripts/app-env.mjs` loads an env file (`env/.dev.vars` or `env/.prod.vars`), applies an optional `.<platform>` override, forwards only whitelisted public variables, and supports `--require VAR1,VAR2`.
 
 ## Shared Profile Drawer (`@saicommons/drawer`)
 
@@ -129,5 +128,7 @@ npm run lint
 
 - `AGENTS.md` - Working rules for agents and developers
 - `docs/ARCHITECTURE.md` - App, API, database, caching, and hosting details
-- `docs/REQUIREMENTS.md` - Functional scope
+- `docs/REQUIREMENTS.md` - Functional scope and roles
+- `docs/DESIGN.md` - UI and copy rules
+- `docs/APP_STORE_LISTING.md` - Store copy, review notes, and release blockers
 - `src/api/README.md`, `scripts/README.md`, `env/README.md`, `database/README.md`, `tests/README.md` - Area-specific reference

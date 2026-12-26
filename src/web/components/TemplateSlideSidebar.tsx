@@ -25,6 +25,7 @@ import type { AspectRatio } from '../lib/templateLayout';
 import { colors } from '../lib/theme';
 import { TemplateSlidePreview } from './TemplateSlidePreview';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface TemplateSlideSidebarProps {
   slides: PresentationTemplateSlide[];
@@ -378,7 +379,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
               onPress={onSetReferenceSlide}
               style={styles.toolButton}
             >
-              <Star size={12} color={colors.saffron} />
+              <Star size={12} color={fg(colors.saffron)} />
             </Pressable>
           ) : null}
           {slides.length > 1 ? (
@@ -605,7 +606,7 @@ export const TemplateSlideSidebar = memo(function TemplateSlideSidebar({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   sidebar: {
     backgroundColor: 'transparent',
     borderRadius: 10,
@@ -825,4 +826,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-});
+}));

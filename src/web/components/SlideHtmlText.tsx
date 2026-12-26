@@ -2,6 +2,7 @@ import { createElement, memo, useMemo, type CSSProperties } from 'react';
 import RenderHtml from '@native-html/render';
 import { Platform } from 'react-native';
 import { sanitizeSlideHtml, SLIDE_HTML_TAGS_STYLES } from '../lib/presentationHtml';
+import { DEFAULT_TEMPLATE_FONT_FAMILY } from '../lib/templateFonts';
 
 const DEFAULT_NATIVE_TEXT_PROPS = { selectable: false, allowFontScaling: false };
 const WEB_RESET_STYLE_ID = 'sbs-slide-html-reset';
@@ -44,7 +45,7 @@ export const SlideHtmlText = memo(function SlideHtmlText({
   fontWeight,
   fontStyle,
   textAlign,
-  fontFamily,
+  fontFamily = DEFAULT_TEMPLATE_FONT_FAMILY,
   lineHeight,
   opacity = 1,
 }: SlideHtmlTextProps) {
@@ -71,7 +72,7 @@ export const SlideHtmlText = memo(function SlideHtmlText({
         | 'bold',
       fontStyle,
       textAlign,
-      ...(fontFamily ? { fontFamily } : {}),
+      fontFamily,
       lineHeight,
       ...(opacity !== 1 ? { opacity } : {}),
     }),
@@ -88,7 +89,7 @@ export const SlideHtmlText = memo(function SlideHtmlText({
         fontWeight,
         fontStyle,
         textAlign,
-        ...(fontFamily ? { fontFamily } : {}),
+        fontFamily,
         lineHeight: `${lineHeight}px`,
         ...(opacity !== 1 ? { opacity } : {}),
         width: '100%',

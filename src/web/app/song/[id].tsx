@@ -35,6 +35,7 @@ import { buildSlideLyricsHtml, nativeHtml, SLIDE_HTML_TAGS_STYLES } from '../../
 import { colors } from '../../lib/theme';
 import { useWebEscape } from '../../lib/webKeyboard';
 import { Text } from '../../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -193,7 +194,7 @@ export default function SongDetailScreen() {
   if (song?.id !== id) {
     return (
       <SafeAreaView edges={['bottom']} style={styles.loadingScreen}>
-        {detailError ? null : <ActivityIndicator color={colors.forest} />}
+        {detailError ? null : <ActivityIndicator color={fg(colors.forest)} />}
         <Text style={styles.notFoundTitle}>{detailError ? t('songs.unableToOpenTitle') : t('songs.openingSongbook')}</Text>
         {detailError ? <Text style={styles.loadingText}>{detailError}</Text> : null}
         <Pressable accessibilityRole="button" onPress={goBackToSongs} style={styles.backTextButton}>
@@ -212,12 +213,12 @@ export default function SongDetailScreen() {
       <StatusBar style="dark" />
       <View style={styles.topBar}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.goBack')} onPress={goBackToSongs} style={styles.iconButton}>
-          <ArrowLeft color={colors.ink} size={21} strokeWidth={1.8} />
+          <ArrowLeft color={fg(colors.ink)} size={21} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.topActions}>
           {canEdit ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editSong')} onPress={() => setIsEditing(true)} style={styles.iconButton}>
-              <Pencil color={colors.ink} size={18} strokeWidth={1.8} />
+              <Pencil color={fg(colors.ink)} size={18} strokeWidth={1.8} />
             </Pressable>
           ) : null}
           <Pressable
@@ -229,8 +230,8 @@ export default function SongDetailScreen() {
             style={styles.iconButton}
           >
             {isFavoritePending
-              ? <ActivityIndicator color={colors.rose} size="small" />
-              : <Heart color={isSaved ? colors.rose : colors.ink} fill={isSaved ? colors.rose : 'transparent'} size={20} strokeWidth={1.8} />}
+              ? <ActivityIndicator color={fg(colors.rose)} size="small" />
+              : <Heart color={fg(isSaved ? colors.rose : colors.ink)} fill={isSaved ? colors.rose : 'transparent'} size={20} strokeWidth={1.8} />}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -241,8 +242,8 @@ export default function SongDetailScreen() {
             style={[styles.liveButton, isInLive && styles.liveButtonSelected]}
           >
             {isLivePending
-              ? <ActivityIndicator color={isInLive ? colors.white : colors.forest} size="small" />
-              : isInLive ? <Check color={colors.white} size={17} strokeWidth={2.2} /> : <ArrowRight color={colors.forest} size={18} strokeWidth={1.9} />}
+              ? <ActivityIndicator color={fg(isInLive ? colors.white : colors.forest)} size="small" />
+              : isInLive ? <Check color={fg(colors.white)} size={17} strokeWidth={2.2} /> : <ArrowRight color={fg(colors.forest)} size={18} strokeWidth={1.9} />}
             <Text style={[styles.liveLabel, isInLive && styles.liveLabelSelected]}>{t('common.live')}</Text>
           </Pressable>
         </View>
@@ -294,7 +295,7 @@ export default function SongDetailScreen() {
               ]}
             >
               <AudioLines
-                color={hasLoadedPitches && songPitchCount === 0 ? colors.error : colors.forestDeep}
+                color={fg(hasLoadedPitches && songPitchCount === 0 ? colors.error : colors.forestDeep)}
                 size={15}
                 strokeWidth={2}
               />
@@ -314,17 +315,17 @@ export default function SongDetailScreen() {
               style={({ pressed }) => [styles.playButton, pressed && styles.playButtonPressed]}
             >
               {playback.isBuffering ? (
-                <ActivityIndicator color={colors.white} />
+                <ActivityIndicator color={fg(colors.white)} />
               ) : playback.playing ? (
-                <Pause color={colors.white} fill={colors.white} size={20} />
+                <Pause color={fg(colors.white)} fill={colors.white} size={20} />
               ) : (
-                <Play color={colors.white} fill={colors.white} size={20} />
+                <Play color={fg(colors.white)} fill={colors.white} size={20} />
               )}
             </Pressable>
             <View style={styles.playerInfo}>
               <Text style={styles.playerTitle}>{playback.playing ? t('songs.nowPlaying') : t('songs.listenToBhajan')}</Text>
               <View style={styles.trackMeta}>
-                <Headphones color={colors.muted} size={13} />
+                <Headphones color={fg(colors.muted)} size={13} />
                 <Text style={styles.trackTime}>{formatTime(playback.currentTime)} / {formatTime(playback.duration)}</Text>
               </View>
               <View style={styles.progressTrack}>
@@ -374,7 +375,7 @@ export default function SongDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   detailScroll: { flex: 1 },
   loadingScreen: { flex: 1, backgroundColor: colors.paper, alignItems: 'center', justifyContent: 'center' },
@@ -422,4 +423,4 @@ const styles = StyleSheet.create({
   meaningBlock: { marginTop: 34, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
   meaningBody: { marginTop: 12 },
   meaningText: { color: colors.muted, fontSize: 15, lineHeight: 24 },
-});
+}));

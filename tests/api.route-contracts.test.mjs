@@ -11,6 +11,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 const databaseCalls = [];
+const defaultTransaction = async (statements, env) => {
+  for (const { sql, params } of statements) await globalThis.__mockQuery(sql, params, env);
+};
+globalThis.__mockTransaction = defaultTransaction;
+
 globalThis.__mockQuery = async (sql, params = [], env) => {
   databaseCalls.push({ sql, params, env });
   if (sql.includes('FROM songs')) return [{
@@ -42,10 +47,11 @@ globalThis.__mockQuery = async (sql, params = [], env) => {
 
 const tursoMockUrl = `data:text/javascript,${encodeURIComponent(
   'export async function query(...args) { return globalThis.__mockQuery(...args); }'
+  + 'export async function transaction(...args) { return globalThis.__mockTransaction(...args); }'
 )}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if ((specifier === '../turso' || specifier === '../turso.js') && context.parentURL?.includes('/src/api/routes/')) {
+    if (/^\.\.?\/turso(\.js)?$/.test(specifier) && context.parentURL?.includes('/src/api/')) {
       return { url: tursoMockUrl, shortCircuit: true };
     }
     if (context.parentURL?.startsWith('file:') && specifier.startsWith('.')) {
@@ -74,7 +80,7 @@ registerHooks({
   },
 });
 
-const [{ createSong, getSongs }, { createSession, getSessions, getSession, updateSession }, { createTemplate, getTemplates, updateTemplate, deleteTemplate, setDefaultTemplate, duplicateTemplate }, { createPitch, getPitches }, { listSingers, getSinger, createSinger, updateSinger }, { extractMediaKeysFromLayout }, workerModule] = await Promise.all([
+const [{ createSong, getSongs, updateSong }, { createSession, getSessions, getSession, updateSession }, { createTemplate, getTemplates, updateTemplate, deleteTemplate, setDefaultTemplate, duplicateTemplate }, { createPitch, getPitches }, { listSingers, getSinger, createSinger, updateSinger }, { extractMediaKeysFromLayout }, workerModule] = await Promise.all([
   import('../src/api/routes/songs.ts'),
   import('../src/api/routes/sessions.ts'),
   import('../src/api/routes/templates.ts'),
@@ -83,7 +89,18 @@ const [{ createSong, getSongs }, { createSession, getSessions, getSession, updat
   import('../src/api/routes/media.ts'),
   import('../src/api/index.ts'),
 ]);
-const apiWorker = workerModule.default;
+// Requests through the Worker are signed in as an admin; role rules are in api.authorization.test.mjs.
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => String(url).endsWith('/v1/session')
+  ? Response.json({ user: { id: 'admin-1', email: 'admin@test', role: 'admin' } })
+  : realFetch(url, options);
+const apiWorker = {
+  fetch(incoming, ...rest) {
+    const headers = new Headers(incoming.headers);
+    if (!headers.has('authorization')) headers.set('authorization', 'Bearer admin');
+    return workerModule.default.fetch(new Request(incoming, { headers }), ...rest);
+  },
+};
 const env = { TURSO_DATABASE_URL: 'libsql://test.invalid', TURSO_AUTH_TOKEN: 'test-token' };
 const request = (method, path, body, headers = {}) => new Request(`https://api.test${path}`, {
   method,
@@ -130,8 +147,17 @@ test('real songs routes enforce required fields and emit camelCase DB rows', asy
   });
 });
 
+test('required bhajan fields cannot be blanked or sent as another type', async () => {
+  for (const patch of [{ name: ' ' }, { lyrics: '' }, { language: null }, { deity: 5 }]) {
+    const response = await updateSong(request('PUT', '/songs/song-1', patch), env, 'song-1');
+    assert.equal(response.status, 400, JSON.stringify(patch));
+  }
+  const create = await createSong(request('POST', '/songs', { name: 5, language: 'Tamil', deity: 'Sai', lyrics: 'Om' }), env);
+  assert.equal(create.status, 400);
+});
+
 test('real sessions and templates routes enforce required fields and camelCase responses', async t => {
-  await t.test('session name is required and centerIds are persisted and migrated on create/update/get', async () => {
+  await t.test('session name is required and centerIds are persisted on create/update/get', async () => {
     assert.equal((await createSession(request('POST', '/sessions', {}), env)).status, 400);
     databaseCalls.length = 0;
     const response = await createSession(
@@ -146,14 +172,9 @@ test('real sessions and templates routes enforce required fields and camelCase r
     hasNoSnakeCaseFields(session);
     assert(databaseCalls.some((c) => c.sql.includes('INSERT INTO song_sessions') && c.params.includes('[3,5]')));
 
-    // Verify lazy ALTER TABLE migration when center_ids column is absent on song_sessions
+    // Stored rows are snake_case; responses are camelCase.
     const baseMock = globalThis.__mockQuery;
-    let simulatedMissing = true;
     globalThis.__mockQuery = async (sql, params, qEnv) => {
-      if (simulatedMissing && sql.includes('INSERT INTO song_sessions') && sql.includes('center_ids')) {
-        simulatedMissing = false;
-        throw new Error('no such column: center_ids');
-      }
       if (sql.includes('FROM song_sessions')) {
         return [{
           id: 'session-1',
@@ -169,14 +190,6 @@ test('real sessions and templates routes enforce required fields and camelCase r
     };
 
     try {
-      databaseCalls.length = 0;
-      const migrated = await createSession(
-        request('POST', '/sessions', { name: 'Auto Migrated', centerIds: [7] }),
-        env,
-      );
-      assert.equal(migrated.status, 201);
-      assert(databaseCalls.some((c) => c.sql.includes('ALTER TABLE song_sessions ADD COLUMN center_ids')));
-
       databaseCalls.length = 0;
       const listed = await getSessions(request('GET', '/sessions'), env);
       assert.equal(listed.status, 200);
@@ -237,25 +250,6 @@ test('real sessions and templates routes enforce required fields and camelCase r
     assert.equal(updated.status, 200);
     assert(databaseCalls.some((c) => c.sql.includes('UPDATE presentation_templates SET is_default = 0 WHERE id != ?')));
     assert(databaseCalls.some((c) => c.sql.includes('center_ids = ?') && c.params.includes('[5]')));
-
-    // Verify lazy ALTER TABLE migration when center_ids column is absent
-    const baseMock = globalThis.__mockQuery;
-    let simulatedMissing = true;
-    globalThis.__mockQuery = async (sql, params, qEnv) => {
-      if (simulatedMissing && sql.includes('INSERT INTO presentation_templates') && sql.includes('center_ids')) {
-        simulatedMissing = false;
-        throw new Error('no such column: center_ids');
-      }
-      return baseMock(sql, params, qEnv);
-    };
-    databaseCalls.length = 0;
-    const migratedCreate = await createTemplate(
-      request('POST', '/templates', { name: 'Migrated', layout: '{"slides":[]}', centerIds: [9] }),
-      env,
-    );
-    globalThis.__mockQuery = baseMock;
-    assert.equal(migratedCreate.status, 201);
-    assert(databaseCalls.some((c) => c.sql.includes('ALTER TABLE presentation_templates ADD COLUMN center_ids')));
 
     databaseCalls.length = 0;
     const setDef = await setDefaultTemplate(
@@ -320,7 +314,7 @@ test('real pitches route requires camelCase IDs and validates musical notation',
   assert(databaseCalls.some(call => call.sql.includes('LEFT JOIN songs')));
   hasNoSnakeCaseFields(pitch);
 
-  // Verify Worker router supports PUT & DELETE for pitches, songs, and sessions with or without /api prefix
+  // Verify Worker router supports PUT & DELETE for pitches, songs, and sessions
   databaseCalls.length = 0;
   const putPitch = await apiWorker.fetch(request('PUT', '/pitches/pitch-1', { pitch: 'D4' }), env);
   assert.equal(putPitch.status, 200);
@@ -330,11 +324,6 @@ test('real pitches route requires camelCase IDs and validates musical notation',
   const deletePitchRes = await apiWorker.fetch(request('DELETE', '/pitches/pitch-1'), env);
   assert.equal(deletePitchRes.status, 200);
   assert(databaseCalls.some(call => call.sql === 'DELETE FROM song_singer_pitches WHERE id = ?' && call.params[0] === 'pitch-1'));
-
-  databaseCalls.length = 0;
-  const deletePitchApiRes = await apiWorker.fetch(request('DELETE', '/api/pitches/pitch-2'), env);
-  assert.equal(deletePitchApiRes.status, 200);
-  assert(databaseCalls.some(call => call.sql === 'DELETE FROM song_singer_pitches WHERE id = ?' && call.params[0] === 'pitch-2'));
 
   databaseCalls.length = 0;
   const putSong = await apiWorker.fetch(request('PUT', '/songs/song-1', { name: 'Updated Song' }), env);
@@ -897,4 +886,50 @@ test('R2 media upload, serve, list, delete, and offline proxy routes enforce Wor
       globalThis.__mockQuery = prevMockQuery;
     }
   });
+});
+
+test('POST /account-cleanup needs the shared secret and removes only that user', async t => {
+  const batches = [];
+  globalThis.__mockTransaction = async statements => { batches.push(statements); };
+  t.after(() => { globalThis.__mockTransaction = defaultTransaction; });
+  const configured = { ...env, ACCOUNT_CLEANUP_SECRET: 'shared' };
+  const cleanUp = (secret, body, target = configured) => apiWorker.fetch(
+    request('POST', '/account-cleanup', body, secret ? { 'x-account-cleanup-secret': secret } : {}), target);
+
+  assert.equal((await cleanUp('shared', { user_id: 'singer-9' }, env)).status, 503);
+  assert.equal((await cleanUp(null, { user_id: 'singer-9' })).status, 401);
+  assert.equal((await cleanUp('wrong', { user_id: 'singer-9' })).status, 401);
+  assert.equal((await cleanUp('shared', {})).status, 400);
+  assert.equal(batches.length, 0);
+
+  assert.equal((await cleanUp('shared', { user_id: 'singer-9', email: 'me@example.org' })).status, 200);
+  const [statements] = batches;
+  assert.deepEqual(statements[0], { sql: 'DELETE FROM song_singer_pitches WHERE singer_id = ?', params: ['singer-9'] });
+  assert.deepEqual(statements[1].params, ['singer-9']);
+  for (const statement of statements.slice(2)) assert.deepEqual(statement.params, ['singer-9', 'me@example.org']);
+});
+
+test('session items are replaced in one transaction and errors leak no detail', async t => {
+  const previous = globalThis.__mockQuery;
+  globalThis.__mockQuery = async () => [{ id: 'session-1', name: 'S' }];
+  globalThis.__mockTransaction = async () => { throw new Error('secret database detail'); };
+  t.after(() => { globalThis.__mockQuery = previous; globalThis.__mockTransaction = defaultTransaction; });
+  const response = await apiWorker.fetch(request('PUT', '/sessions/session-1/items', { items: [{ songId: 'song-1' }] }), env);
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: 'Failed to update session items' });
+});
+
+test('the media proxy refuses private addresses, including through redirects', async t => {
+  const realFetch = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async url => {
+    fetched.push(url);
+    return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/secret' } });
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const proxy = target => apiWorker.fetch(request('GET', `/offline/proxy-media?url=${encodeURIComponent(target)}`), env);
+  assert.equal((await proxy('http://127.0.0.1/x')).status, 400);
+  assert.equal(fetched.length, 0);
+  assert.equal((await proxy('https://media.example.org/a.mp3')).status, 400);
+  assert.deepEqual(fetched, ['https://media.example.org/a.mp3']);
 });

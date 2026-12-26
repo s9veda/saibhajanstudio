@@ -17,6 +17,7 @@ import {
 import { colors } from '../../lib/theme';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 interface TemplateFilesPanelProps {
   slides: PresentationTemplateSlide[];
@@ -260,7 +261,7 @@ export function TemplateFilesPanel({
 
       {loading ? (
         <View style={styles.filesLoadingWrap}>
-          <ActivityIndicator size="small" color={colors.forestDeep} />
+          <ActivityIndicator size="small" color={fg(colors.forestDeep)} />
           <Text style={styles.filesLoadingText}>{t('templates.filesLoading')}</Text>
         </View>
       ) : filesView === 'slide' ? (

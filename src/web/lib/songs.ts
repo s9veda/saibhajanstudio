@@ -1,3 +1,4 @@
+import { apiAuthHeaders, readHeaders } from './apiAuth';
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson, getActiveCacheScope } from './cache';
 import { extractHttpErrorMessage } from './httpErrors';
 
@@ -59,18 +60,18 @@ export function resolveApiBaseUrl(
   env: Record<string, string | undefined> = process.env,
   fallbackUrl: string = resolveDefaultApiUrl(),
 ): string {
-  const configured = env.EXPO_PUBLIC_API_URL?.trim() || env.EXPO_PUBLIC_API_BASE_URL?.trim();
+  const configured = env.EXPO_PUBLIC_API_URL?.trim();
   return (configured || fallbackUrl).replace(/\/+$/, '');
 }
 
 export const apiBaseUrl = resolveApiBaseUrl();
 
 function normalizeSongRecord(song: Record<string, unknown>): Song {
-  const createdBy = song.createdBy ?? song.created_by ?? song.CREATED_BY;
-  const raga = song.raga ?? song.raaga ?? song.RAGA ?? song.RAAGA;
-  const refGents = song.refGents ?? song.referenceGentsPitch ?? song.reference_gents_pitch;
-  const refLadies = song.refLadies ?? song.referenceLadiesPitch ?? song.reference_ladies_pitch;
-  const goldenVoice = song.goldenVoice ?? song.golden_voice;
+  const createdBy = song.createdBy;
+  const raga = song.raga ?? song.raaga;
+  const refGents = song.refGents ?? song.referenceGentsPitch;
+  const refLadies = song.refLadies ?? song.referenceLadiesPitch;
+  const goldenVoice = song.goldenVoice;
   return {
     ...(song as unknown as Song),
     createdBy: typeof createdBy === 'string' ? createdBy : null,
@@ -136,7 +137,7 @@ export async function fetchSongs(options?: AbortSignal | FetchSongsOptions): Pro
       const result = await fetchConditionalJson<unknown>({
         url: `${apiBaseUrl}/songs`,
         init: {
-          headers: { Accept: 'application/json' },
+          headers: await readHeaders(),
           ...(signal ? { signal } : {}),
         },
         etag: cached?.etag,
@@ -162,7 +163,7 @@ export async function fetchSong(songId: string, options?: AbortSignal | FetchSon
       const result = await fetchConditionalJson<unknown>({
         url: `${apiBaseUrl}/songs/${encodeURIComponent(songId)}`,
         init: {
-          headers: { Accept: 'application/json' },
+          headers: await readHeaders(),
           ...(signal ? { signal } : {}),
         },
         etag: cached?.etag,
@@ -192,7 +193,7 @@ async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
     credentials: 'include',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(await apiAuthHeaders()) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const payload: unknown = await response.json().catch(() => null);

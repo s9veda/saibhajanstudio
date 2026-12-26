@@ -1,5 +1,6 @@
 import type { Env, ExecutionContextLike, R2ObjectLike } from '../env';
 import { etagMatches, json } from '../http';
+import { fetchPublicUrl } from '../publicFetch';
 
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
 const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/'] as const;
@@ -118,6 +119,11 @@ function baseMediaHeaders(obj: R2ObjectLike, key: string): Headers {
     'application/octet-stream';
   headers.set('Content-Type', contentType);
   headers.set('Accept-Ranges', 'bytes');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  // An SVG opened directly is a document; keep uploaded scripts from running on this origin.
+  if (/svg|xml/i.test(contentType)) {
+    headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  }
   headers.set('Cache-Control', obj.httpMetadata?.cacheControl || IMMUTABLE_CACHE_CONTROL);
   const etag = formatObjectEtag(obj);
   if (etag) headers.set('ETag', etag);
@@ -147,47 +153,6 @@ function parseByteRange(
     return 'invalid';
   }
   return { start, end };
-}
-
-function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host) return true;
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
-  ) {
-    return true;
-  }
-
-  if (host === '::1' || host === '::') return true;
-  if (host.includes(':')) {
-    if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) {
-      return true;
-    }
-    const v4Mapped = host.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (v4Mapped) return isBlockedHostname(v4Mapped[1]);
-  }
-
-  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (ipv4Match) {
-    const octets = ipv4Match.slice(1).map(Number);
-    if (octets.some((o) => o < 0 || o > 255)) return true;
-    const [a, b] = octets;
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 /** Uploads image, audio, or video media into Cloudflare R2. */
@@ -400,7 +365,7 @@ export async function getMedia(
   return response;
 }
 
-/** Serves legacy `saisongs` `/pptx-media/<key>` paths from the `pptx-media/` prefix in R2. */
+/** Serves `/pptx-media/<key>` template media from the `pptx-media/` prefix in R2. */
 export async function getPptxMedia(
   req: Request,
   env: Env,
@@ -614,15 +579,14 @@ export async function proxyOfflineMedia(req: Request, _env: Env): Promise<Respon
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return json(400, { error: 'Only HTTP and HTTPS URLs are supported.' });
   }
-  if (isBlockedHostname(parsed.hostname)) {
-    return json(400, { error: 'Blocked target URL.' });
-  }
-
-  let upstream: Response;
+  let upstream: Response | null;
   try {
-    upstream = await fetch(parsed.toString(), { redirect: 'follow' });
+    upstream = await fetchPublicUrl(parsed);
   } catch {
     return json(502, { error: 'Failed to fetch upstream media.' });
+  }
+  if (!upstream) {
+    return json(400, { error: 'Blocked target URL.' });
   }
 
   if (!upstream.ok) {
@@ -648,6 +612,9 @@ export async function proxyOfflineMedia(req: Request, _env: Env): Promise<Respon
   const headers = new Headers();
   headers.set('Content-Type', rawType);
   headers.set('Cache-Control', 'public, max-age=86400');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  // Proxied content comes from anywhere; never let it run as a document on this origin.
+  headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
   if (Number.isFinite(rawLength) && rawLength > 0) {
     headers.set('Content-Length', String(rawLength));
   }

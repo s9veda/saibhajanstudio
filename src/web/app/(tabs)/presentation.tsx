@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
+import { MultiSelectDropdown, type MultiSelectOption, compareNames, fg, themed } from '@saicommons/drawer';
 import { ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronUp, CloudDownload, Download, ListMusic, Pencil, Share2, Trash2, X } from 'lucide-react-native';
 import {
   ActivityIndicator,
@@ -26,14 +26,15 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession, type LiveSessionItem } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
-import { compareNames } from '@saicommons/drawer';
 import { draftFromTemplate, type NormalizedTemplateDraft } from '../../lib/templateLayout';
 import { confirmAction, showAlert } from '../../lib/alerts';
+import { onTabHeaderLayout } from '../../lib/tabHeader';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
 import { formatReferencePitch } from '../../lib/pitch';
 import { singerNameColor } from '../../lib/singerColors';
+import { withSingerDetails } from '../../lib/sessionSingers';
 import { exportPresentationToPptx } from '../../lib/pptxIo';
 import { SHARE_BASE_URL, shareContent } from '../../lib/shareSong';
 import {
@@ -67,6 +68,7 @@ import {
   type AccountCenter,
   type Singer,
 } from '../../lib/singers';
+import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
 
 function shareSession(session: PresentationSession, t: TranslateFn) {
@@ -250,9 +252,16 @@ export default function PresentationScreen() {
     }
   }
 
+  // The singer list may still be loading when a session is loaded or exported.
+  async function resolveSessionSingers(session: PresentationSession) {
+    const needsSingers = session.items.some((item) => item.singerId && !singerById.has(item.singerId));
+    const list = needsSingers ? await fetchSingers().catch(() => singers) : singers;
+    return withSingerDetails(session, list);
+  }
+
   function loadSession(session: PresentationSession) {
     const songById = new Map(songs.map((s) => [s.id, s]));
-    const nextItems: LiveSessionItem[] = session.items.map((item) => {
+    const buildItems = (resolved: PresentationSession): LiveSessionItem[] => resolved.items.map((item) => {
       const song = songById.get(item.songId);
       return {
         songId: item.songId,
@@ -269,7 +278,8 @@ export default function PresentationScreen() {
       setLoadingSessionId(session.id);
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          void replaceItems(nextItems)
+          void resolveSessionSingers(session)
+            .then((resolved) => replaceItems(buildItems(resolved)))
             .then(() => router.navigate('/live'))
             .catch((cause: unknown) => showAlert(t('presentations.unableToLoadLive'), cause instanceof Error ? cause.message : t('common.pleaseTryAgain')))
             .finally(() => setLoadingSessionId(null));
@@ -341,7 +351,7 @@ export default function PresentationScreen() {
   function handleExportSession(session: PresentationSession, resolvedTemplate: PresentationTemplate | null) {
     if (exportingSessionId) return;
     setExportingSessionId(session.id);
-    void exportPresentationToPptx(session, {
+    void resolveSessionSingers(session).then((resolved) => exportPresentationToPptx(resolved, {
       template: resolvedTemplate,
       labels: {
         currentPrefix: t('presentations.currentPrefix'),
@@ -350,7 +360,7 @@ export default function PresentationScreen() {
         ladiesLabel: t('common.ladies'),
         dialogTitle: t('presentations.exportPptxNamed', { name: session.name }),
       },
-    })
+    }))
       .then(() => {
         showAlert(
           t('presentations.exportPptx'),
@@ -511,7 +521,7 @@ export default function PresentationScreen() {
   return (
     <View style={styles.screen}>
       <View>
-        <View style={tabScreenStyles.header}>
+        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/presentation')}>
           <Text style={tabScreenStyles.heading}>{t('presentations.heading')}</Text>
           <Text style={tabScreenStyles.intro}>
             {t(accessibleSessions.length === 1 ? 'presentations.introOne' : 'presentations.introMany', {
@@ -527,7 +537,7 @@ export default function PresentationScreen() {
         ) : null}
         {downloadingSessionId && downloadProgress ? (
           <View style={styles.offlineProgressBanner}>
-            <ActivityIndicator color={colors.forest} size="small" />
+            <ActivityIndicator color={fg(colors.forest)} size="small" />
             <Text numberOfLines={1} style={styles.offlineProgressText}>
               {t('presentations.offlineProgress', {
                 name: sessions.find((s) => s.id === downloadingSessionId)?.name || '',
@@ -573,7 +583,7 @@ export default function PresentationScreen() {
             >
             <View style={styles.sessionTitleWrap}>
               <View style={styles.sessionTitleRow}>
-                <Text style={styles.sessionName}>{item.name}</Text>
+                <Text style={styles.sessionName}>{item.name} <PlayIcon /></Text>
                 {itemCenterIds.length === 0 ? (
                   <CenterBadge name={t('templates.allCentersBadge')} color="#6B7280" />
                 ) : (
@@ -613,7 +623,7 @@ export default function PresentationScreen() {
                     }}
                     style={styles.templateNameLink}
                   >
-                    {activeTemplate.name}
+                    {activeTemplate.name} <PlayIcon />
                   </Text>
                 ) : (
                   t('presentations.defaultTemplate')
@@ -643,11 +653,11 @@ export default function PresentationScreen() {
               ]}
             >
               {isDownloadingThis ? (
-                <ActivityIndicator color={colors.forest} size="small" />
+                <ActivityIndicator color={fg(colors.forest)} size="small" />
               ) : offlineEntry ? (
                 <Check color="#0F766E" size={18} strokeWidth={1.6} />
               ) : (
-                <CloudDownload color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />
+                <CloudDownload color={fg(isWideLayout ? colors.forest : colors.muted)} size={18} strokeWidth={1.3} />
               )}
               {isWideLayout ? (
                 <Text style={[styles.actionLabel, offlineEntry && styles.offlineSavedLabel]}>
@@ -667,7 +677,7 @@ export default function PresentationScreen() {
               onPress={() => loadSession(item)}
               style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile, (isLiveLoading || loadingSessionId !== null) && styles.disabledAction]}
             >
-              {isLoadingSession ? <ActivityIndicator color={colors.forest} size="small" /> : <ListMusic color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+              {isLoadingSession ? <ActivityIndicator color={fg(colors.forest)} size="small" /> : <ListMusic color={fg(isWideLayout ? colors.forest : colors.muted)} size={18} strokeWidth={1.3} />}
               {isWideLayout ? <Text style={styles.actionLabel}>{isLoadingSession ? t('common.loadingShort') : t('presentations.loadToLive')}</Text> : null}
             </Pressable>
             <Pressable
@@ -676,7 +686,7 @@ export default function PresentationScreen() {
               onPress={() => void shareSession(item, t)}
               style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile]}
             >
-              <Share2 color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />
+              <Share2 color={fg(isWideLayout ? colors.forest : colors.muted)} size={18} strokeWidth={1.3} />
               {isWideLayout ? <Text style={styles.actionLabel}>{t('common.share')}</Text> : null}
             </Pressable>
             <Pressable
@@ -688,8 +698,8 @@ export default function PresentationScreen() {
               style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile, exportingSessionId !== null && exportingSessionId !== item.id && styles.disabledAction]}
             >
               {exportingSessionId === item.id
-                ? <ActivityIndicator color={colors.forest} size="small" />
-                : <Download color={isWideLayout ? colors.forest : colors.muted} size={18} strokeWidth={1.3} />}
+                ? <ActivityIndicator color={fg(colors.forest)} size="small" />
+                : <Download color={fg(isWideLayout ? colors.forest : colors.muted)} size={18} strokeWidth={1.3} />}
               {isWideLayout ? (
                 <Text style={styles.actionLabel}>
                   {exportingSessionId === item.id ? t('presentations.exportingPptx') : t('presentations.exportPptx')}
@@ -703,7 +713,7 @@ export default function PresentationScreen() {
                 onPress={() => openEditSession(item)}
                 style={[styles.actionButton, !isWideLayout && styles.iconButtonMobile]}
               >
-                <Pencil color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />
+                <Pencil color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />
                 {isWideLayout ? <Text style={styles.actionLabel}>{t('common.edit')}</Text> : null}
               </Pressable>
             ) : null}
@@ -717,8 +727,8 @@ export default function PresentationScreen() {
                 style={[styles.deleteButton, !isWideLayout && styles.iconButtonMobile]}
               >
                 {deletingSessionId === item.id
-                  ? <ActivityIndicator color={colors.rose} size="small" />
-                  : <Trash2 color={colors.rose} size={18} strokeWidth={1.3} />}
+                  ? <ActivityIndicator color={fg(colors.rose)} size="small" />
+                  : <Trash2 color={fg(colors.rose)} size={18} strokeWidth={1.3} />}
                 {isWideLayout ? <Text style={styles.deleteLabel}>{t('common.delete')}</Text> : null}
               </Pressable>
             ) : null}
@@ -733,8 +743,8 @@ export default function PresentationScreen() {
               style={[styles.expandButton, !isWideLayout && styles.iconButtonMobile]}
             >
               {isExpanded
-                ? <ChevronUp color={colors.muted} size={18} strokeWidth={1.6} />
-                : <ChevronDown color={colors.muted} size={18} strokeWidth={1.6} />}
+                ? <ChevronUp color={fg(colors.muted)} size={18} strokeWidth={1.6} />
+                : <ChevronDown color={fg(colors.muted)} size={18} strokeWidth={1.6} />}
             </Pressable>
             </View>
             </View>
@@ -744,6 +754,9 @@ export default function PresentationScreen() {
               const songTitle = catalogSong?.name || entry.songName || t('common.untitledBhajan');
               const singerTitle = catalogSinger?.name || entry.singerName || t('singers.singerFallback');
               const singerGender = catalogSinger?.gender || entry.singerGender;
+              const singerCenters = (catalogSinger?.centerIds ?? (user && entry.singerId === user.id ? user.centerIds : undefined) ?? [])
+                .map((centerId) => centerById.get(centerId))
+                .filter((center): center is AccountCenter => Boolean(center));
               const itemKey = `${item.id}:${entry.id}`;
               const topKey = `${itemKey}:top`;
               const upKey = `${itemKey}:up`;
@@ -781,17 +794,18 @@ export default function PresentationScreen() {
                     <View style={styles.sessionDetailTitleRow}>
                       <Text style={styles.sessionDetailPosition}>{String(idx + 1).padStart(2, '0')}</Text>
                       <Text numberOfLines={1} style={styles.sessionDetailSong}>{songTitle}</Text>
+                      <PlayIcon />
                     </View>
                     <View style={styles.sessionDetailBody}>
-                      <Text numberOfLines={1} style={styles.sessionDetailMeta}>
-                        <Text style={{ color: singerNameColor(singerGender) }}>{singerTitle}</Text>
-                        {entry.pitch ? (
-                          <>
-                            {' · '}
-                            <Text style={styles.pitchPill}>{formatReferencePitch(entry.pitch)}</Text>
-                          </>
-                        ) : null}
-                      </Text>
+                      <Text style={[styles.singerName, { color: fg(singerNameColor(singerGender)) }]}>{singerTitle}</Text>
+                      {singerCenters.map((center) => (
+                        <CenterBadge key={center.id} name={center.name} color={center.badgeTextColor} />
+                      ))}
+                      {entry.pitch ? (
+                        <View style={styles.pitchBadgeInline}>
+                          <Text style={styles.pitchBadgeInlineText}>{formatReferencePitch(entry.pitch) || entry.pitch}</Text>
+                        </View>
+                      ) : null}
                     </View>
                   </Pressable>
                   {canEditThisSession ? (
@@ -804,7 +818,7 @@ export default function PresentationScreen() {
                         onPress={() => void runSessionItemAction(topKey, item, moveSessionItem(item, idx, 'top'))}
                         style={[styles.detailJumpButton, !isWideLayout && styles.detailIconButtonMobile, (isFirst || pendingItemAction !== null) && styles.disabledAction]}
                       >
-                        {pendingItemAction === topKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUpToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {pendingItemAction === topKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowUpToLine color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                         {isWideLayout ? <Text style={styles.detailJumpLabel}>{t('live.top')}</Text> : null}
                       </Pressable>
                       <Pressable
@@ -815,7 +829,7 @@ export default function PresentationScreen() {
                         onPress={() => void runSessionItemAction(upKey, item, moveSessionItem(item, idx, -1))}
                         style={[styles.detailIconButton, !isWideLayout && styles.detailIconButtonMobile, (isFirst || pendingItemAction !== null) && styles.disabledAction]}
                       >
-                        {pendingItemAction === upKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowUp color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {pendingItemAction === upKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowUp color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                         {isWideLayout ? <Text style={styles.detailActionLabel}>{t('live.up')}</Text> : null}
                       </Pressable>
                       <Pressable
@@ -826,7 +840,7 @@ export default function PresentationScreen() {
                         onPress={() => void runSessionItemAction(downKey, item, moveSessionItem(item, idx, 1))}
                         style={[styles.detailIconButton, !isWideLayout && styles.detailIconButtonMobile, (isLastItem || pendingItemAction !== null) && styles.disabledAction]}
                       >
-                        {pendingItemAction === downKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDown color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {pendingItemAction === downKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowDown color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                         {isWideLayout ? <Text style={styles.detailActionLabel}>{t('live.down')}</Text> : null}
                       </Pressable>
                       <Pressable
@@ -837,7 +851,7 @@ export default function PresentationScreen() {
                         onPress={() => void runSessionItemAction(bottomKey, item, moveSessionItem(item, idx, 'bottom'))}
                         style={[styles.detailJumpButton, !isWideLayout && styles.detailIconButtonMobile, (isLastItem || pendingItemAction !== null) && styles.disabledAction]}
                       >
-                        {pendingItemAction === bottomKey ? <ActivityIndicator color={colors.ink} size="small" /> : <ArrowDownToLine color={isWideLayout ? colors.forest : colors.muted} size={17} strokeWidth={1.3} />}
+                        {pendingItemAction === bottomKey ? <ActivityIndicator color={fg(colors.ink)} size="small" /> : <ArrowDownToLine color={fg(isWideLayout ? colors.forest : colors.muted)} size={17} strokeWidth={1.3} />}
                         {isWideLayout ? <Text style={styles.detailJumpLabel}>{t('live.bottom')}</Text> : null}
                       </Pressable>
                       <Pressable
@@ -861,7 +875,7 @@ export default function PresentationScreen() {
                         })}
                         style={[styles.detailRemoveButton, !isWideLayout && styles.detailIconButtonMobile]}
                       >
-                        {pendingItemAction === removeKey ? <ActivityIndicator color={colors.rose} size="small" /> : <Trash2 color={colors.rose} size={17} strokeWidth={1.3} />}
+                        {pendingItemAction === removeKey ? <ActivityIndicator color={fg(colors.rose)} size="small" /> : <Trash2 color={fg(colors.rose)} size={17} strokeWidth={1.3} />}
                         {isWideLayout ? <Text numberOfLines={1} style={styles.detailRemoveLabel}>{t('common.remove')}</Text> : null}
                       </Pressable>
                     </View>
@@ -875,7 +889,7 @@ export default function PresentationScreen() {
         }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            {isLoading ? <ActivityIndicator color={colors.forest} /> : <ArrowRight color={colors.saffron} size={22} />}
+            {isLoading ? <ActivityIndicator color={fg(colors.forest)} /> : <ArrowRight color={fg(colors.saffron)} size={22} />}
             <Text style={styles.emptyTitle}>
               {error ? t('presentations.unableToLoadTitle') : isLoading ? t('presentations.loadingSessions') : t('presentations.noSessionsTitle')}
             </Text>
@@ -889,7 +903,7 @@ export default function PresentationScreen() {
           </View>
         }
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadSessions()} tintColor={colors.forest} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void loadSessions()} tintColor={fg(colors.forest)} />}
         showsVerticalScrollIndicator={false}
       />
 
@@ -919,7 +933,7 @@ export default function PresentationScreen() {
                 onPress={closeEditSession}
                 style={styles.editCloseButton}
               >
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
 
@@ -929,7 +943,7 @@ export default function PresentationScreen() {
                 editable={!isSavingEdit}
                 onChangeText={setEditName}
                 placeholder={t('presentations.namePlaceholder')}
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={fg(colors.muted)}
                 style={styles.fieldInput}
                 value={editName}
               />
@@ -939,7 +953,7 @@ export default function PresentationScreen() {
                 editable={!isSavingEdit}
                 onChangeText={setEditDescription}
                 placeholder={t('presentations.descriptionPlaceholder')}
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={fg(colors.muted)}
                 style={styles.fieldInput}
                 value={editDescription}
               />
@@ -1002,7 +1016,7 @@ export default function PresentationScreen() {
                 style={[styles.saveButton, isSavingEdit && styles.disabledAction]}
               >
                 {isSavingEdit ? (
-                  <ActivityIndicator color={colors.white} size="small" />
+                  <ActivityIndicator color={fg(colors.white)} size="small" />
                 ) : (
                   <Text style={styles.saveButtonText}>{t('common.save')}</Text>
                 )}
@@ -1033,7 +1047,7 @@ export default function PresentationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   sessionList: { flex: 1 },
   listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
@@ -1045,12 +1059,13 @@ const styles = StyleSheet.create({
   sessionDetailRowWide: { flexDirection: 'row', alignItems: 'center' },
   sessionDetailDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   sessionDetailContent: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  sessionDetailTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  sessionDetailTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sessionDetailPosition: { width: 26, color: colors.saffron, fontSize: 11, lineHeight: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  sessionDetailBody: { flexDirection: 'row', alignItems: 'center', paddingLeft: 26 },
-  sessionDetailSong: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '400' },
-  sessionDetailMeta: { color: colors.muted, fontSize: 9, lineHeight: 12, marginTop: 2, flexShrink: 1 },
-  pitchPill: { backgroundColor: '#4B5563', color: '#FFFFFF', paddingHorizontal: 4, borderRadius: 3, fontWeight: '600' },
+  sessionDetailBody: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2, paddingLeft: 26 },
+  sessionDetailSong: { flexShrink: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '400' },
+  singerName: { color: colors.ink, fontSize: 12, fontWeight: '400', lineHeight: 16 },
+  pitchBadgeInline: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5, backgroundColor: '#4B5563', alignItems: 'center', justifyContent: 'center' },
+  pitchBadgeInlineText: { color: '#FFFFFF', fontSize: 10, fontWeight: '400', lineHeight: 14 },
   sessionDetailActions: { flexDirection: 'row', alignItems: 'flex-start' },
   sessionDetailActionsRight: { flexShrink: 0, marginLeft: 8, gap: 6 },
   sessionDetailActionsBelow: { marginTop: 2, gap: 0, paddingLeft: 26 },
@@ -1225,4 +1240,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-});
+}));

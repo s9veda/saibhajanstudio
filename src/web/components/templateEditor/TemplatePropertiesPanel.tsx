@@ -32,6 +32,7 @@ import {
 import { CollapsiblePanel } from './CollapsiblePanel';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 type ElementBox = {
   x: number;
@@ -201,7 +202,7 @@ export function TemplatePropertiesPanel({
               onPress={onClearSelection}
               style={styles.chipButton}
             >
-              <X size={13} color={colors.forestDeep} />
+              <X size={13} color={fg(colors.forestDeep)} />
             </Pressable>
           </View>
 

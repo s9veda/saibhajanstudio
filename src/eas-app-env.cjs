@@ -12,6 +12,7 @@ if (!['ios', 'android'].includes(platform)) {
   process.exit(1);
 }
 const name = `SAIBHAJANSTUDIO_${platform.toUpperCase()}_APP_CONFIG`;
+// eslint-disable-next-line expo/no-dynamic-env-var -- Node build hook, not bundled app code.
 const rawConfig = process.env[name];
 let config;
 if (rawConfig) {
@@ -33,9 +34,6 @@ const keys = [
   'EXPO_PUBLIC_SAICOMMONS_API_KEY',
   'EXPO_PUBLIC_ENABLE_REVIEW_LOGIN',
 ];
-if (config && typeof config === 'object' && !config.EXPO_PUBLIC_API_URL && typeof config.EXPO_PUBLIC_API_BASE_URL === 'string') {
-  config.EXPO_PUBLIC_API_URL = config.EXPO_PUBLIC_API_BASE_URL;
-}
 if (!config || typeof config !== 'object' || keys.some((key) => typeof config[key] !== 'string')) {
   console.error(`${name} contains invalid app configuration.`);
   process.exit(1);

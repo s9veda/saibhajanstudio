@@ -1,13 +1,42 @@
 # Requirements
 
-Functional scope migrated from `saisongs` into one Expo + Cloudflare Workers application across web, iOS, and Android.
+Functional scope of Sai Bhajan Studio: one Expo app for iOS, Android, and web, with a Cloudflare Workers API. Architecture is in `ARCHITECTURE.md`, UI rules in `DESIGN.md`.
 
-1. **Bhajan Library** - browse, search, filter, sort, A–Z quick-scroll, and favorite bhajans (stored locally). View formatted lyrics (HTML/line breaks, title as first line) and metadata, launch single-bhajan reference-pitch slides from any row, and create/edit/delete for editors and admins (admins may delete any bhajan; editors may delete bhajans they created). Admins also get JSON bhajan import with comparison/diff preview and duplicate detection, plus a dedupe/merge tool.
-2. **Singers** - There is no dedicated Singers tab. Admins and editors manage singers as Sai Commons users in the shared profile drawer. The app still shows singer names, genders, and center badges in pitches and presentations, and admins can import singers and pitch assignments from CSV.
-3. **Pitches Catalog** - bhajan-to-singer pitch assignments with `My`, center, and all scopes; sorting grouped by Song→Singer or Singer→Song; center badges; infinite scroll; direct presentation launch; CRUD with pitch normalization and notation validation (`C`, `C# major`, `Bb3`, `1 Madhyam`, `4 m`, etc.); pitch export.
-4. **Live Sessions & Sharing** - build an ordered live bhajan queue (persisted on device), search, reorder, move to top/bottom, remove, clear, and share a link (`/import-live?q=...`) that opens the queue in the app. Save/load queue files (CSV or JSON), save the queue as a named presentation with centers and a template (editors/admins), and present the queue full-screen.
-5. **Presentations & Template Editor** - manage named presentation sessions with center visibility and per-session or global default template; present full-screen slides with keyboard navigation, swipe/tap on mobile, Escape exit on web; take presentations offline (songs and media) and manage/remove cached downloads; share `/s/:sessionId`; export PPTX; load a saved session back to the live queue. Templates support a visual slide sidebar, drag/drop canvas, properties panel, text WYSIWYG controls, images/audio/video, background/cross-slide audio, reference gents/ladies dual pitch when no singer is chosen, center scoping, default/duplicate/delete, PPTX import and export, and R2 media storage.
-6. **Accounts, Centers & SSO** - Sai Commons email OTP sign-in/up, optional App Store review login (`EXPO_PUBLIC_ENABLE_REVIEW_LOGIN`), shared login state across Sai apps via Sai Commons SSO (web, iOS Keychain group `org.s9veda.shared`, Android ContentProvider), language selection, and center/user management in the shared profile drawer (`@saicommons/drawer`). Admin-only profile drawer sections open the import/dedupe tools.
-7. **Localization** - 8 locales (`en, es, hi, fr, it, ru, te, ta`) with device-language detection and a saved preference; all locale files must keep key and placeholder parity with English.
-8. **Offline-Friendly Caching & Performance** - local read-through cache with stale-while-revalidate and API ETag/304 conditional responses across web, iOS, and Android; IndexedDB storage on web with legacy localStorage migration; web service worker caches the app shell and static assets; offline presentation download for sessions and media.
-9. **Platforms & Hosting** - iOS, Android, and web from one Expo Router codebase in `src/web`. Web is served as static assets by Cloudflare Worker `saibhajanstudio-web` at `saibhajanstudio.s9veda.org/*` with SPA fallback. The API is Cloudflare Worker `saibhajanstudio-api` backed by Turso and R2 bucket `saibhajanstudio-media`. Native builds and submissions use EAS.
+## Roles
+
+Roles come from Sai Commons. The app shows only the actions a role allows, and the API enforces the same rules on writes.
+
+| Capability | Signed out | Viewer | Editor | Admin |
+|---|---|---|---|---|
+| Choose bottom tabs or left navigation (header icon) | Yes | Yes | Yes | Yes |
+| Browse, favorite, and present bhajans; live queue | Yes | Yes | Yes | Yes |
+| View, present, download, and export presentations | Public only | Public and own centers | Public and own centers | All |
+| Pitches tab | No | Own pitches editable | All pitches editable | All pitches editable |
+| Create bhajans; edit any bhajan | No | No | Yes | Yes |
+| Delete bhajans | No | No | Own | Any |
+| Save the live queue as a presentation | No | No | Yes | Yes |
+| Edit presentations | No | No | Public and `editorFor` centers | All |
+| Delete presentations | No | Own | Public and `editorFor` centers | All |
+| Templates tab (create, edit, delete) | No | No | Public and `editorFor` centers | All |
+| Manage users and centers (drawer) | No | No | Scoped users | All |
+| Import and dedupe tools | No | No | No | Yes |
+
+"Public" means no center is assigned.
+
+## Features
+
+1. **Bhajan library** - search, filter, sort, A–Z quick scroll, and favorites stored on the device. Lyrics with metadata, audio playback that continues in the background, and single-bhajan reference-pitch slides from any row. Admins get JSON import with diff preview and duplicate detection, and a dedupe/merge tool.
+2. **Singers** - no Singers tab. Singers are Sai Commons users, managed by admins and editors in the profile drawer. Pitches and presentations show singer name, gender, and center badges. Admins can import singers and pitches from CSV.
+3. **Pitches** - bhajan-to-singer pitch assignments with `My`, center, and all scopes; grouping by Song→Singer or Singer→Song; infinite scroll; direct presentation launch; create/edit/delete with pitch normalization and validation (`C`, `C# major`, `Bb3`, `1 Madhyam`, `4 m`); CSV export.
+4. **Live queue and sharing** - ordered queue saved on the device: search, reorder, move to top or bottom, remove, clear. Entries show deity and language and gents and ladies reference pitches as on the Bhajans tab, then the singer, center badges, and singer pitch as on the Pitches tab sorted by bhajan. Share as a link (`/import-live?q=...`), save or load CSV/JSON files, present full-screen, and save as a named presentation with centers and a template.
+5. **Presentations** - named sessions with center visibility and a per-session or global default template. Full-screen slides with keyboard, swipe, and tap navigation (Escape exits on web). Offline download of bhajans and media, with cache removal. Singer names on slides, exports, and loaded queues come from the singer list, so they need sign-in. Share `/s/:sessionId`, export PPTX, and load back into the live queue.
+6. **Templates** - slide sidebar, drag-and-drop canvas, properties panel, WYSIWYG text with 12 bundled fonts, images, audio, video, and background or cross-slide audio. Gents and ladies reference pitches when no singer pitch is set, for both the current and next bhajan. Center scoping, default, duplicate, delete, PPTX import and export, a JSON view (tree, or text with find and replace), and media stored in R2.
+7. **Accounts** - Sai Commons email one-time-code sign-in and sign-up, shared sign-in across Sai apps (web cookies, iOS Keychain group `org.s9veda.shared`, Android ContentProvider), optional app-store review login (`EXPO_PUBLIC_ENABLE_REVIEW_LOGIN`), and the shared profile drawer (`@saicommons/drawer`), which links to the privacy policy and lets users delete their account. Deleting an account, from any Sai app or website, keeps its data so it can be restored; permanent deletion by an administrator removes the user's pitches and singer links.
+8. **Localization** - `en, es, hi, fr, it, ru, te, ta`, device-language detection, and a saved preference. All locales keep key and placeholder parity with English.
+9. **Caching and offline** - stale-while-revalidate read cache with ETag/304; IndexedDB on web and AsyncStorage on native; web service worker for the app shell; offline presentation downloads.
+10. **Platforms and hosting** - iOS (iPhone and iPad), Android, and web from `src/web`. Web at `saibhajanstudio.s9veda.org` (Worker `saibhajanstudio-web`); API Worker `saibhajanstudio-api` with Turso and R2 bucket `saibhajanstudio-media`; native builds and submissions with EAS.
+
+## Known gaps
+
+- A deleted (not yet permanently deleted) singer's pitches remain, but the singer is left out of singer lists.
+- Reads of bhajans, pitches, presentations, templates, and media files are public: anyone with the API address can fetch them without signing in. Only admins see other people's email addresses in `createdBy`/`updatedBy`.

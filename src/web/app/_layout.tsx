@@ -1,41 +1,35 @@
-import { Stack } from 'expo-router';
+import { ThemeRoot, useAppearance, bg } from '@saicommons/drawer';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  Inter_900Black,
-  useFonts,
-} from '@expo-google-fonts/inter';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AlertDialogHost } from '../components/AlertDialogHost';
 import { AppHeader } from '../components/AppHeader';
+import { PinnedSideNav } from '../components/SideNav';
 import { ShareFeedbackHost } from '../components/ShareFeedbackHost';
 import { WebTooltipHost } from '../components/WebTooltipHost';
 import { AuthProvider } from '../contexts/AuthContext';
 import { LiveSessionProvider } from '../contexts/LiveSessionContext';
 import { SongsProvider } from '../contexts/SongsContext';
 import { LocaleProvider } from '../i18n';
+import { PINNED_NAV_MIN_WIDTH, useNavLayout } from '../lib/navLayout';
 import { colors } from '../lib/theme';
 import { installWebFocusRingSuppression } from '../lib/webFocusRing';
 import { registerWebServiceWorker } from '../lib/webServiceWorker';
+import { APP_FONT_DEFINITIONS } from '../lib/templateFontAssets';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
-    Inter_900Black,
-  });
+  // Colors used here must follow the light or dark mode too.
+  useAppearance();
+  const isLeftNav = useNavLayout() === 'left';
+  const isWideWindow = useWindowDimensions().width >= PINNED_NAV_MIN_WIDTH;
+  const isPresenting = usePathname().startsWith('/presentation/');
+  const [fontsLoaded, fontError] = useFonts(APP_FONT_DEFINITIONS);
 
   useEffect(() => {
     registerWebServiceWorker();
@@ -55,18 +49,25 @@ export default function RootLayout() {
           <LiveSessionProvider>
             <SongsProvider>
               <StatusBar style="light" />
-              <View style={{ flex: 1 }}>
-                <AppHeader />
-                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="song/[id]" />
-                  <Stack.Screen name="presentation/[id]" />
-                  <Stack.Screen name="saved" />
-                </Stack>
-                <ShareFeedbackHost />
-                <AlertDialogHost />
-                <WebTooltipHost />
-              </View>
+              <ThemeRoot>
+                <View style={{ flex: 1 }}>
+                  <AppHeader />
+                  <View style={{ flex: 1, flexDirection: 'row' }}>
+                    {isLeftNav && isWideWindow && !isPresenting ? <PinnedSideNav /> : null}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: bg(colors.paper) } }}>
+                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="song/[id]" />
+                        <Stack.Screen name="presentation/[id]" />
+                        <Stack.Screen name="saved" />
+                      </Stack>
+                    </View>
+                  </View>
+                  <ShareFeedbackHost />
+                  <AlertDialogHost />
+                  <WebTooltipHost />
+                </View>
+              </ThemeRoot>
             </SongsProvider>
           </LiveSessionProvider>
         </AuthProvider>

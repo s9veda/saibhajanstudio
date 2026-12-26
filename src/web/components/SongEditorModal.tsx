@@ -7,6 +7,7 @@ import { useTranslation } from '../i18n';
 import type { Song, SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface SongEditorModalProps {
   visible: boolean;
@@ -87,7 +88,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
           multiline={options.multiline}
           onChangeText={setValue}
           placeholder={options.placeholder || label}
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={fg(colors.muted)}
           style={[styles.input, options.multiline && styles.multilineInput]}
           textAlignVertical={options.multiline ? 'top' : 'center'}
           value={value}
@@ -103,7 +104,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
         <Text style={styles.fieldLabel}>{label}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value || t('songs.notSet')}`} onPress={() => setPitchPicker(which)} style={[styles.input, styles.selectInput]}>
           <Text numberOfLines={1} style={[styles.selectText, !value && styles.selectPlaceholder]}>{value ? pitchOptionLabel(value) : t('songs.selectPitch')}</Text>
-          <ChevronDown color={colors.muted} size={16} />
+          <ChevronDown color={fg(colors.muted)} size={16} />
         </Pressable>
         <Text style={styles.hint}>{hint}</Text>
       </View>
@@ -150,7 +151,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
             </View>
             {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <Pressable accessibilityRole="button" disabled={isSaving} onPress={() => void submit()} style={[styles.submitButton, isSaving && styles.disabled]}>
-              {isSaving ? <ActivityIndicator color={colors.white} size="small" /> : null}
+              {isSaving ? <ActivityIndicator color={fg(colors.white)} size="small" /> : null}
               <Text style={styles.submitLabel}>{isSaving ? t('common.saving') : song ? t('common.saveChanges') : t('songs.addBhajan')}</Text>
             </Pressable>
           </ScrollView>
@@ -182,7 +183,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
               style={[styles.optionRow, selected && styles.optionSelected]}
             >
               <Text style={styles.optionLabel}>{pitchOptionLabel(option)}</Text>
-              {selected ? <Check color={colors.forest} size={16} /> : null}
+              {selected ? <Check color={fg(colors.forest)} size={16} /> : null}
             </Pressable>
           );
         })}
@@ -192,7 +193,7 @@ export function SongEditorModal({ visible, song, onClose, onSubmit }: SongEditor
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   sourceNotice: { color: '#765321', fontSize: 11, lineHeight: 16, padding: 9, marginBottom: 6, backgroundColor: '#F5EBD8', borderRadius: 6 },
   field: { marginBottom: 9 },
   fieldFlex: { flex: 1 },
@@ -214,4 +215,4 @@ const styles = StyleSheet.create({
   submitButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 8, borderRadius: 8, backgroundColor: colors.forest },
   submitLabel: { color: colors.white, fontSize: 13, fontWeight: '700' },
   disabled: { opacity: 0.55 },
-});
+}));

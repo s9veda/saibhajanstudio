@@ -80,8 +80,11 @@ import {
 } from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
 import { singerNameColor } from '../../lib/singerColors';
+import { withSingerDetails } from '../../lib/sessionSingers';
+import { fetchSingers, getCachedSingersSync, type Singer } from '../../lib/singers';
 import { hasOpenModalDialog, useWebKeyEvents } from '../../lib/webKeyboard';
 import { Text } from '../../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 type PresentationDeckSlide =
   | { kind: 'song'; songIndex: number }
@@ -163,6 +166,25 @@ export default function SessionPresentationScreen() {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [loadedSong, setLoadedSong] = useState<{ id: string; song: Song } | null>(
     () => (songId && initialSong ? { id: songId, song: initialSong } : null),
+  );
+  const [loadedNextSong, setLoadedNextSong] = useState<Song | null>(null);
+  const [singers, setSingers] = useState<Singer[]>(() => getCachedSingersSync() ?? []);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || id === 'live' || isSingleSong) return;
+    let isActive = true;
+    void fetchSingers()
+      .then((loaded) => {
+        if (isActive) setSingers(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      isActive = false;
+    };
+  }, [userId, id, isSingleSong]);
+  const namedSession = useMemo(
+    () => (session && userId ? withSingerDetails(session, singers) : session),
+    [session, singers, userId],
   );
   const [index, setIndex] = useState(0);
   const [lyricsZoom, setLyricsZoom] = useState(1);
@@ -281,7 +303,7 @@ export default function SessionPresentationScreen() {
           ],
         }
       : null;
-  const activeSession = id === 'live' ? liveSession : isSingleSong ? singleSongSession : session;
+  const activeSession = id === 'live' ? liveSession : isSingleSong ? singleSongSession : namedSession;
   const deck: PresentationDeckSlide[] = (() => {
     if (!activeSession?.items.length) return [];
     if (isSingleSong) {
@@ -311,7 +333,9 @@ export default function SessionPresentationScreen() {
   const currentSongId = currentItem?.songId;
   const song = currentSongId && loadedSong?.id === currentSongId ? loadedSong.song : null;
   const nextSongId = nextItem?.songId;
-  const nextSong = nextSongId ? getCachedSongSync(nextSongId) : null;
+  const nextSong = !nextSongId
+    ? null
+    : loadedNextSong?.id === nextSongId ? loadedNextSong : getCachedSongSync(nextSongId);
   const templateSlide = deckSlide?.kind === 'static' ? deckSlide.templateSlide : referenceSlide;
   const templateBackground = templateSlide?.background || selectedTemplate?.background;
   const stageColor = templateBackground?.type === 'color'
@@ -519,15 +543,10 @@ export default function SessionPresentationScreen() {
   useEffect(() => {
     if (!nextSongId || isSingleSong) return;
     let isActive = true;
-    const cachedSnapshot = getCachedSongSync(nextSongId);
-    if (cachedSnapshot) {
-      // Song already in cache, no need to fetch
-    }
     void fetchSong(nextSongId)
       .then((loaded) => {
-        if (isActive) {
-          // Just fetch to populate cache; UI reads from getCachedSongSync
-        }
+        // Re-render so the next-bhajan tag picks up the name and reference pitches.
+        if (isActive) setLoadedNextSong(loaded);
       })
       .catch(() => {
         // Silently fail for next song
@@ -608,13 +627,13 @@ export default function SessionPresentationScreen() {
 
   const requestExitPresentation = useCallback(() => {
     confirmAction({
-      title: tRef.current('presentations.confirmExitTitle'),
-      message: tRef.current('presentations.confirmExitMessage'),
+      title: tRef.current(id === 'live' ? 'live.confirmExitTitle' : 'presentations.confirmExitTitle'),
+      message: tRef.current(id === 'live' ? 'live.confirmExitMessage' : 'presentations.confirmExitMessage'),
       confirmLabel: tRef.current('common.close'),
       cancelLabel: tRef.current('presentations.confirmExitStay'),
       onConfirm: exitPresentation,
     });
-  }, [exitPresentation]);
+  }, [exitPresentation, id]);
 
   useWebKeyEvents((event) => {
     if (!showTemplatePickerRef.current && hasOpenModalDialog()) return false;
@@ -816,7 +835,7 @@ export default function SessionPresentationScreen() {
   if (isPresentationLoading || !activeSession) {
     return (
       <SafeAreaView style={styles.loadingScreen}>
-        {error ? <Text style={styles.errorTitle}>{t('presentations.unableToPresentTitle')}</Text> : <ActivityIndicator color={colors.saffronLight} />}
+        {error ? <Text style={styles.errorTitle}>{t('presentations.unableToPresentTitle')}</Text> : <ActivityIndicator color={fg(colors.saffronLight)} />}
         {error ? <Text style={styles.errorText}>{error}</Text> : <Text style={styles.loadingText}>{t('presentations.preparing')}</Text>}
         <Pressable accessibilityRole="button" onPress={exitPresentation} style={styles.exitLoading}>
           <Text style={styles.exitLoadingLabel}>{t('presentations.backToSessions')}</Text>
@@ -842,6 +861,16 @@ export default function SessionPresentationScreen() {
         ladiesLabel: t('common.ladies'),
       })
     : {};
+  const nextPitchDisplay = nextItem
+    ? formatSongSlidePitchDisplay({
+        singerName: nextItem.singerName,
+        pitch: nextItem.pitch,
+        refGents: nextSong?.refGents,
+        refLadies: nextSong?.refLadies,
+        gentsLabel: t('common.gents'),
+        ladiesLabel: t('common.ladies'),
+      })
+    : {};
   const detailsParts = deckSlide?.kind === 'song' && currentItem
     ? [
         song?.name || currentItem.songName,
@@ -861,7 +890,7 @@ export default function SessionPresentationScreen() {
           disabled={lyricsZoom <= 0.5}
           onPress={() => setLyricsZoom((current) => adjustLyricsZoom(current, -0.1))}
           style={[styles.zoomButton, lyricsZoom <= 0.5 && styles.disabledControl]}>
-          <ZoomOut color={isFullscreen ? colors.white : colors.ink} size={16} />
+          <ZoomOut color={fg(isFullscreen ? colors.white : colors.ink)} size={16} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -877,7 +906,7 @@ export default function SessionPresentationScreen() {
           disabled={lyricsZoom >= 1.5}
           onPress={() => setLyricsZoom((current) => adjustLyricsZoom(current, 0.1))}
           style={[styles.zoomButton, lyricsZoom >= 1.5 && styles.disabledControl]}>
-          <ZoomIn color={isFullscreen ? colors.white : colors.ink} size={16} />
+          <ZoomIn color={fg(isFullscreen ? colors.white : colors.ink)} size={16} />
         </Pressable>
       </View>
       {hasMeaning && (
@@ -890,7 +919,7 @@ export default function SessionPresentationScreen() {
             disabled={meaningZoom <= 0.5}
             onPress={() => setMeaningZoom((current) => adjustLyricsZoom(current, -0.1))}
             style={[styles.zoomButton, meaningZoom <= 0.5 && styles.disabledControl]}>
-            <ZoomOut color={isFullscreen ? colors.white : colors.ink} size={16} />
+            <ZoomOut color={fg(isFullscreen ? colors.white : colors.ink)} size={16} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -906,7 +935,7 @@ export default function SessionPresentationScreen() {
             disabled={meaningZoom >= 1.5}
             onPress={() => setMeaningZoom((current) => adjustLyricsZoom(current, 0.1))}
             style={[styles.zoomButton, meaningZoom >= 1.5 && styles.disabledControl]}>
-            <ZoomIn color={isFullscreen ? colors.white : colors.ink} size={16} />
+            <ZoomIn color={fg(isFullscreen ? colors.white : colors.ink)} size={16} />
           </Pressable>
         </View>
       )}
@@ -947,14 +976,14 @@ export default function SessionPresentationScreen() {
               onPress={() => setShowTemplatePicker(true)}
               style={[styles.templateButton, isCompact && styles.templateButtonCompact]}
             >
-              <Layers3 color={colors.white} size={14} strokeWidth={1.9} />
+              <Layers3 color={fg(colors.white)} size={14} strokeWidth={1.9} />
               <View style={styles.templateTextGroup}>
                 <Text numberOfLines={1} style={styles.templateButtonKicker}>{t('presentations.playerTemplateLabel')}</Text>
                 <Text numberOfLines={1} style={styles.templateButtonText}>
                   {selectedTemplate?.name || (isLoadingTemplates ? t('common.loadingShort') : t('presentations.defaultTemplate'))}
                 </Text>
               </View>
-              <ChevronDown color={colors.white} size={14} strokeWidth={1.9} />
+              <ChevronDown color={fg(colors.white)} size={14} strokeWidth={1.9} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -977,8 +1006,8 @@ export default function SessionPresentationScreen() {
               style={styles.headerIconButton}
             >
               {isExportingPptx
-                ? <ActivityIndicator color={colors.ink} size="small" />
-                : <Download color={colors.ink} size={17} strokeWidth={1.8} />}
+                ? <ActivityIndicator color={fg(colors.ink)} size="small" />
+                : <Download color={fg(colors.ink)} size={17} strokeWidth={1.8} />}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -986,7 +1015,7 @@ export default function SessionPresentationScreen() {
               onPress={() => setIsChromeHidden(true)}
               style={styles.headerIconButton}
             >
-              <Crop color={colors.ink} size={17} strokeWidth={1.8} />
+              <Crop color={fg(colors.ink)} size={17} strokeWidth={1.8} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -994,10 +1023,10 @@ export default function SessionPresentationScreen() {
               onPress={toggleFullscreen}
               style={styles.headerIconButton}
             >
-              <Maximize2 color={colors.ink} size={17} strokeWidth={1.8} />
+              <Maximize2 color={fg(colors.ink)} size={17} strokeWidth={1.8} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={styles.headerIconButton}>
-              <X color={colors.ink} size={19} strokeWidth={1.8} />
+              <X color={fg(colors.ink)} size={19} strokeWidth={1.8} />
             </Pressable>
           </View>
         </View>
@@ -1022,7 +1051,7 @@ export default function SessionPresentationScreen() {
                 onPress={() => setIndex((current) => Math.max(0, current - 1))}
                 style={[styles.slideNavButtonLeft, { opacity: slideNavVisible ? 1 : 0 }]}
               >
-                <ChevronLeft color={colors.white} size={16} strokeWidth={2} />
+                <ChevronLeft color={fg(colors.white)} size={16} strokeWidth={2} />
               </Pressable>
             )}
             {!isFullscreen && Platform.OS !== 'web' && canGoForward && (
@@ -1032,7 +1061,7 @@ export default function SessionPresentationScreen() {
                 onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
                 style={[styles.slideNavButtonRight, { opacity: slideNavVisible ? 1 : 0 }]}
               >
-                <ChevronRight color={colors.white} size={16} strokeWidth={2} />
+                <ChevronRight color={fg(colors.white)} size={16} strokeWidth={2} />
               </Pressable>
             )}
             <SlideTemplateLayers
@@ -1081,7 +1110,7 @@ export default function SessionPresentationScreen() {
                   ) : error ? (
                     <Text style={styles.slideError}>{error}</Text>
                   ) : (
-                    <ActivityIndicator color={colors.saffronLight} />
+                    <ActivityIndicator color={fg(colors.saffronLight)} />
                   )}
                 </ScrollView>
                 {hasMeaning && (
@@ -1186,8 +1215,12 @@ export default function SessionPresentationScreen() {
                   >
                     <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
                       {t('presentations.nextPrefix')} {nextSong?.name || nextItem.songName}
-                      {nextItem.singerName ? <Text style={{ color: singerNameColor(nextItem.singerGender) }}> - {nextItem.singerName}</Text> : null}
-                      {nextItem.pitch ? ` - ${nextItem.pitch}` : ''}
+                      {nextPitchDisplay.singerLabel ? (
+                        <Text style={nextItem.singerName ? { color: singerNameColor(nextItem.singerGender) } : undefined}>
+                          {' '}- {nextPitchDisplay.singerLabel}
+                        </Text>
+                      ) : null}
+                      {nextPitchDisplay.pitchLabel ? ` - ${nextPitchDisplay.pitchLabel}` : ''}
                     </Text>
                   </View>
                 ) : null}
@@ -1219,7 +1252,7 @@ export default function SessionPresentationScreen() {
                 onPress={() => setIndex((current) => Math.max(0, current - 1))}
                 style={[styles.navArrowButton, !canGoBack && styles.disabledControl]}
               >
-                <ChevronLeft color={colors.ink} size={18} strokeWidth={2} />
+                <ChevronLeft color={fg(colors.ink)} size={18} strokeWidth={2} />
               </Pressable>
               {total > 0 ? (
                 <ScrollView
@@ -1252,7 +1285,7 @@ export default function SessionPresentationScreen() {
                 onPress={() => setIndex((current) => Math.min(total - 1, current + 1))}
                 style={[styles.navArrowButton, !canGoForward && styles.disabledControl]}
               >
-                <ChevronRight color={colors.ink} size={18} strokeWidth={2} />
+                <ChevronRight color={fg(colors.ink)} size={18} strokeWidth={2} />
               </Pressable>
               <Text numberOfLines={1} style={styles.slideLabelText}>
                 {t('presentations.slideLabel', { current: index + 1, total })}
@@ -1288,7 +1321,7 @@ export default function SessionPresentationScreen() {
             }}
             style={[styles.fullscreenExit, { top: Math.max(12, insets.top + 10), right: Math.max(12, insets.right + 10) }]}
           >
-            <Minimize2 color={colors.white} size={20} strokeWidth={1.8} />
+            <Minimize2 color={fg(colors.white)} size={20} strokeWidth={1.8} />
           </Pressable>
           {presentationAudio.activeTrack ? (
             <View
@@ -1319,7 +1352,7 @@ export default function SessionPresentationScreen() {
               onPress={() => setIndex((current) => Math.max(0, current - 1))}
               style={[styles.controlButton, !canGoBack && styles.disabledControl]}
             >
-              <ArrowLeft color={colors.white} size={20} />
+              <ArrowLeft color={fg(colors.white)} size={20} />
               <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
             </Pressable>
             {lyricZoomControls}
@@ -1331,7 +1364,7 @@ export default function SessionPresentationScreen() {
               style={[styles.controlButton, styles.nextButton, !canGoForward && styles.disabledControl]}
             >
               <Text style={styles.controlLabel}>{canGoForward ? t('presentations.next') : t('presentations.end')}</Text>
-              <ArrowRight color={colors.white} size={20} />
+              <ArrowRight color={fg(colors.white)} size={20} />
             </Pressable>
           </View>
         </View>
@@ -1352,12 +1385,12 @@ export default function SessionPresentationScreen() {
                   <Text style={styles.pickerTitle}>{t('presentations.chooseTemplateTitle')}</Text>
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.closeTemplatePicker')} onPress={() => setShowTemplatePicker(false)} style={styles.pickerClose}>
-                  <X color={colors.ink} size={19} strokeWidth={1.8} />
+                  <X color={fg(colors.ink)} size={19} strokeWidth={1.8} />
                 </Pressable>
               </View>
               <ScrollView contentContainerStyle={styles.templateList} showsVerticalScrollIndicator={false}>
                 {isLoadingTemplates ? (
-                  <ActivityIndicator color={colors.forest} style={styles.templateLoader} />
+                  <ActivityIndicator color={fg(colors.forest)} style={styles.templateLoader} />
                 ) : templates.length ? templates.map((template) => {
                   const selected = template.id === selectedTemplateId;
                   const slideCount = template.slides?.length || 1;
@@ -1384,7 +1417,7 @@ export default function SessionPresentationScreen() {
                           {template.aspectRatio || '16:9'}  ·  {t(slideCount === 1 ? 'presentations.slideCountOne' : 'presentations.slideCountMany', { count: slideCount })}
                         </Text>
                       </View>
-                      {selected ? <Layers3 color={colors.forest} size={18} /> : null}
+                      {selected ? <Layers3 color={fg(colors.forest)} size={18} /> : null}
                     </Pressable>
                   );
                 }) : (
@@ -1401,7 +1434,7 @@ export default function SessionPresentationScreen() {
 
 const dividerHitHeight = 44;
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#111827' },
   stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#111827' },
   slideCanvas: { position: 'relative', overflow: 'hidden' },
@@ -1537,4 +1570,4 @@ const styles = StyleSheet.create({
   templateDescription: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4 },
   templateMeta: { color: colors.saffron, fontSize: 10, fontWeight: '600', marginTop: 5 },
   emptyTemplates: { color: colors.muted, fontSize: 13, textAlign: 'center', paddingVertical: 26 },
-});
+}));

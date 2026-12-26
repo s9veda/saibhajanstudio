@@ -101,6 +101,7 @@ export class DataCache {
   private readonly inflight = new Map<string, Promise<unknown>>();
   private readonly epochs = new Map<string, number>();
   private readonly listeners = new Map<string, Set<(entry: CacheEntry<unknown> | null) => void>>();
+  private readonly expired = new Map<string, number>();
   private storage: CacheStorageAdapter | null;
   private readonly prefix: string;
   private readonly version: number;
@@ -166,6 +167,24 @@ export class DataCache {
   isFresh(entry: CacheEntry<unknown> | null, ttlMs: number = DEFAULT_TTL_MS): boolean {
     if (!entry) return false;
     return Date.now() - entry.updatedAt < ttlMs;
+  }
+
+  /**
+   * Makes entries under a key prefix revalidate on their next fetch, keeping their values for offline use.
+   * Responses still in flight are not stored.
+   */
+  expire(prefix: string): void {
+    this.expired.set(prefix, Date.now());
+    for (const key of Array.from(this.inflight.keys())) {
+      if (!key.startsWith(prefix)) continue;
+      this.bumpEpoch(key);
+      this.inflight.delete(key);
+    }
+  }
+
+  private isUsable(key: string, entry: CacheEntry<unknown> | null, ttlMs: number): boolean {
+    if (!this.isFresh(entry, ttlMs)) return false;
+    return !Array.from(this.expired).some(([prefix, at]) => key.startsWith(prefix) && entry!.updatedAt <= at);
   }
 
   /** Reads from memory first, then hydrates from persistent storage if needed. */
@@ -258,7 +277,7 @@ export class DataCache {
     const persist = options.persist !== false;
 
     const cachedSync = this.getSync<T>(key);
-    if (!options.forceRefresh && cachedSync && this.isFresh(cachedSync, ttlMs)) {
+    if (!options.forceRefresh && cachedSync && this.isUsable(key, cachedSync, ttlMs)) {
       return cachedSync.value;
     }
 
@@ -272,7 +291,7 @@ export class DataCache {
     const startEpoch = this.currentEpoch(key);
     const runPromise = (async () => {
       const cached = cachedSync ?? (await this.get<T>(key));
-      if (!options.forceRefresh && cached && this.isFresh(cached, ttlMs) && this.currentEpoch(key) === startEpoch) {
+      if (!options.forceRefresh && cached && this.isUsable(key, cached, ttlMs) && this.currentEpoch(key) === startEpoch) {
         return cached.value;
       }
 

@@ -5,6 +5,7 @@ import type { AspectRatio } from '../../lib/templateLayout';
 import { colors } from '../../lib/theme';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 export const BG_SWATCHES = ['#152D33', '#1A1A2E', '#008080', '#21483B', '#4A2C2A', '#1E293B'];
 export const TEXT_SWATCHES = ['#ffffff', '#F7F4EC', '#FB7832', '#E6C08B', '#97A338', '#CCCCCC'];
@@ -60,8 +61,8 @@ export function MediaUrlInput({
         style={[styles.uploadUrlButton, isDisabled && styles.disabledButton]}
       >
         {isBusy
-          ? <ActivityIndicator size="small" color={colors.white} />
-          : <Upload size={13} color={colors.white} />}
+          ? <ActivityIndicator size="small" color={fg(colors.white)} />
+          : <Upload size={13} color={fg(colors.white)} />}
         <Text style={styles.uploadUrlButtonText}>
           {isBusy ? uploadingLabel : uploadLabel}
         </Text>

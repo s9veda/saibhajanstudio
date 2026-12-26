@@ -1,5 +1,5 @@
 import type { Env } from '../env';
-import { query, type SqlParam } from '../turso';
+import { query, transaction, type SqlParam } from '../turso';
 import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { PresentationTemplate } from '../types';
 import { deleteUnreferencedTemplateMedia } from './media';
@@ -7,9 +7,9 @@ import { deleteUnreferencedTemplateMedia } from './media';
 function extractLayoutCenterIds(rawLayout: unknown): number[] {
   if (typeof rawLayout !== 'string' || !rawLayout.trim()) return [];
   try {
-    const parsed = JSON.parse(rawLayout) as { centerIds?: unknown; center_ids?: unknown } | null;
+    const parsed = JSON.parse(rawLayout) as { centerIds?: unknown } | null;
     if (!parsed || typeof parsed !== 'object') return [];
-    return normalizeCenterIds(parsed.centerIds ?? parsed.center_ids);
+    return normalizeCenterIds(parsed.centerIds);
   } catch {
     return [];
   }
@@ -34,19 +34,6 @@ function serializeTemplateRow(obj: unknown): unknown {
     : extractLayoutCenterIds(camelCased.layout ?? camelCased.templateJson);
   camelCased.centerIds = centerIds;
   return camelCased;
-}
-
-async function runWithCenterIdsColumn<T>(fn: () => Promise<T>, env: Env): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!/no such column.*center_ids/i.test(message)) {
-      throw error;
-    }
-    await query("ALTER TABLE presentation_templates ADD COLUMN center_ids TEXT DEFAULT '[]'", [], env);
-    return await fn();
-  }
 }
 
 function isDuplicateNameError(error: unknown): boolean {
@@ -103,32 +90,18 @@ export async function createTemplate(req: Request, env: Env) {
     const createdBy = body.createdBy || 'system';
     const isDefault = Boolean(body.isDefault);
     const rawBody = body as Record<string, unknown>;
-    const centerIds = normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids);
+    const centerIds = normalizeCenterIds(rawBody.centerIds);
 
-    if (isDefault) {
-      await query('UPDATE presentation_templates SET is_default = 0', [], env);
-    }
-
-    await runWithCenterIdsColumn(
-      () =>
-        query(
-          `INSERT INTO presentation_templates (id, name, description, template_json, is_default, center_ids, created_at, updated_at, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            id,
-            body.name!.trim(),
-            body.description || null,
-            body.layout || null,
-            isDefault ? 1 : 0,
-            JSON.stringify(centerIds),
-            now,
-            now,
-            createdBy,
-          ],
-          env,
-        ),
-      env,
-    );
+    // A rejected insert (for example a duplicate name) must not clear the current default.
+    await transaction([
+          ...(isDefault ? [{ sql: 'UPDATE presentation_templates SET is_default = 0', params: [] }] : []),
+          {
+            sql: `INSERT INTO presentation_templates (id, name, description, template_json, is_default, center_ids, created_at, updated_at, created_by)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            params: [id, body.name!.trim(), body.description || null, body.layout || null, isDefault ? 1 : 0,
+              JSON.stringify(centerIds), now, now, createdBy],
+          },
+        ], env);
 
     return json(201, {
       id,
@@ -187,16 +160,13 @@ export async function updateTemplate(req: Request, env: Env, routeId?: string) {
       updateParams.push(body.layout);
     }
     if (body.isDefault !== undefined) {
-      if (body.isDefault) {
-        await query('UPDATE presentation_templates SET is_default = 0 WHERE id != ?', [id], env);
-      }
       updateFields.push('is_default = ?');
       updateParams.push(body.isDefault ? 1 : 0);
     }
     const rawBody = body as Record<string, unknown>;
-    if (rawBody.centerIds !== undefined || rawBody.center_ids !== undefined) {
+    if (rawBody.centerIds !== undefined) {
       updateFields.push('center_ids = ?');
-      updateParams.push(JSON.stringify(normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids)));
+      updateParams.push(JSON.stringify(normalizeCenterIds(rawBody.centerIds)));
     }
 
     if (updateFields.length === 0) {
@@ -210,15 +180,10 @@ export async function updateTemplate(req: Request, env: Env, routeId?: string) {
     updateParams.push(body.updatedBy || 'system');
     updateParams.push(id);
 
-    await runWithCenterIdsColumn(
-      () =>
-        query(
-          `UPDATE presentation_templates SET ${updateFields.join(', ')} WHERE id = ?`,
-          updateParams,
-          env,
-        ),
-      env,
-    );
+    await transaction([
+          ...(body.isDefault ? [{ sql: 'UPDATE presentation_templates SET is_default = 0 WHERE id != ?', params: [id] }] : []),
+          { sql: `UPDATE presentation_templates SET ${updateFields.join(', ')} WHERE id = ?`, params: updateParams },
+        ], env);
 
     const result = await query('SELECT * FROM presentation_templates WHERE id = ?', [id], env) as unknown[];
     return json(200, serializeTemplateRow(result[0]));
@@ -252,12 +217,10 @@ export async function setDefaultTemplate(req: Request, env: Env, routeId?: strin
     }
 
     const now = new Date().toISOString();
-    await query('UPDATE presentation_templates SET is_default = 0 WHERE id != ?', [id], env);
-    await query(
-      'UPDATE presentation_templates SET is_default = 1, updated_at = ?, updated_by = ? WHERE id = ?',
-      [now, updatedBy, id],
-      env,
-    );
+    await transaction([
+      { sql: 'UPDATE presentation_templates SET is_default = 0 WHERE id != ?', params: [id] },
+      { sql: 'UPDATE presentation_templates SET is_default = 1, updated_at = ?, updated_by = ? WHERE id = ?', params: [now, updatedBy, id] },
+    ], env);
 
     const result = await query('SELECT * FROM presentation_templates WHERE id = ?', [id], env) as unknown[];
     return json(200, {
@@ -287,7 +250,6 @@ export async function duplicateTemplate(req: Request, env: Env, routeId?: string
       description?: string;
       createdBy?: string;
       centerIds?: unknown;
-      center_ids?: unknown;
     };
     const name = body.name?.trim();
     if (!name) {
@@ -297,9 +259,9 @@ export async function duplicateTemplate(req: Request, env: Env, routeId?: string
     const source = existing[0];
     const layout = String(source.template_json ?? source.layout ?? '');
     const description = body.description !== undefined ? (body.description || null) : (source.description as string | null ?? null);
-    const hasExplicitCenterIds = body.centerIds !== undefined || body.center_ids !== undefined;
+    const hasExplicitCenterIds = body.centerIds !== undefined;
     const centerIds = hasExplicitCenterIds
-      ? normalizeCenterIds(body.centerIds ?? body.center_ids)
+      ? normalizeCenterIds(body.centerIds)
       : source.center_ids !== undefined && source.center_ids !== null
         ? normalizeCenterIds(source.center_ids)
         : extractLayoutCenterIds(layout);
@@ -307,16 +269,12 @@ export async function duplicateTemplate(req: Request, env: Env, routeId?: string
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
 
-    await runWithCenterIdsColumn(
-      () =>
-        query(
+    await query(
           `INSERT INTO presentation_templates (id, name, description, template_json, is_default, center_ids, created_at, updated_at, created_by)
            VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`,
           [newId, name, description, layout, JSON.stringify(centerIds), now, now, createdBy],
           env,
-        ),
-      env,
-    );
+        );
 
     return json(201, {
       id: newId,

@@ -2,9 +2,9 @@ import type { Env } from '../env';
 import { query } from '../turso';
 import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { Song } from '../types';
+import { fetchPublicUrl } from '../publicFetch';
 
-// Accept both the database field names (raaga, referenceGentsPitch) and app field names (raga, refGents).
-type SongBody = Partial<Song> & {
+type SongBody = Omit<Partial<Song>, 'raaga' | 'referenceGentsPitch' | 'referenceLadiesPitch'> & {
   raga?: string;
   refGents?: string;
   refLadies?: string;
@@ -41,43 +41,39 @@ export async function getSong(req: Request, env: Env, routeId?: string) {
   }
 }
 
+const REQUIRED_FIELDS = [
+  ['name', 'Song name is required'],
+  ['language', 'Language is required'],
+  ['deity', 'Deity is required'],
+  ['lyrics', 'Lyrics are required'],
+] as const;
+
+const isFilled = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+
 export async function createSong(req: Request, env: Env) {
   try {
     const body = await req.json() as SongBody;
 
     // Enforce required fields to match saisongs contract
-    if (!body.name || !body.name.trim()) {
-      return json(400, { error: 'Song name is required' });
-    }
-
-    if (!body.language || !body.language.trim()) {
-      return json(400, { error: 'Language is required' });
-    }
-
-    if (!body.deity || !body.deity.trim()) {
-      return json(400, { error: 'Deity is required' });
-    }
-
-    if (!body.lyrics || !body.lyrics.trim()) {
-      return json(400, { error: 'Lyrics are required' });
-    }
+    const missing = REQUIRED_FIELDS.find(([field]) => !isFilled(body[field]));
+    if (missing) return json(400, { error: missing[1] });
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
-    const raaga = body.raaga ?? body.raga;
-    const referenceGentsPitch = body.referenceGentsPitch ?? body.refGents;
-    const referenceLadiesPitch = body.referenceLadiesPitch ?? body.refLadies;
+    const raaga = body.raga;
+    const referenceGentsPitch = body.refGents;
+    const referenceLadiesPitch = body.refLadies;
 
     await query(
       `INSERT INTO songs (id, name, deity, language, lyrics, created_at, updated_at, created_by, external_source_url, meaning, tempo, beat, raaga, level, song_tags, audio_link, video_link, golden_voice, reference_gents_pitch, reference_ladies_pitch)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        body.name.trim(),
-        body.deity.trim(),
-        body.language.trim(),
-        body.lyrics.trim(),
+        body.name!.trim(),
+        body.deity!.trim(),
+        body.language!.trim(),
+        body.lyrics!.trim(),
         now,
         now,
         createdBy,
@@ -99,10 +95,10 @@ export async function createSong(req: Request, env: Env) {
 
     return json(201, {
       id,
-      name: body.name.trim(),
-      deity: body.deity.trim(),
-      language: body.language.trim(),
-      lyrics: body.lyrics.trim(),
+      name: body.name!.trim(),
+      deity: body.deity!.trim(),
+      language: body.language!.trim(),
+      lyrics: body.lyrics!.trim(),
       externalSourceUrl: body.externalSourceUrl || null,
       meaning: body.meaning || null,
       tempo: body.tempo || null,
@@ -130,9 +126,9 @@ export async function updateSong(req: Request, env: Env, routeId?: string) {
   try {
     const id = resolveRouteParam(req, 'songs', 1, routeId);
     const body = await req.json() as SongBody;
-    const raaga = body.raaga ?? body.raga;
-    const referenceGentsPitch = body.referenceGentsPitch ?? body.refGents;
-    const referenceLadiesPitch = body.referenceLadiesPitch ?? body.refLadies;
+    const raaga = body.raga;
+    const referenceGentsPitch = body.refGents;
+    const referenceLadiesPitch = body.refLadies;
 
     if (!id) {
       return json(400, { error: 'Song ID is required' });
@@ -143,6 +139,9 @@ export async function updateSong(req: Request, env: Env, routeId?: string) {
     if (existing.length === 0) {
       return json(404, { error: 'Song not found' });
     }
+
+    const blanked = REQUIRED_FIELDS.find(([field]) => body[field] !== undefined && !isFilled(body[field]));
+    if (blanked) return json(400, { error: blanked[1] });
 
     // Build update query
     const updates: string[] = [];
@@ -245,8 +244,8 @@ export async function mergeSongs(req: Request, env: Env) {
     if (!body || typeof body !== 'object') {
       return json(400, { error: 'Invalid JSON request body' });
     }
-    const rawTarget = body.targetSongId ?? body.target_song_id;
-    const rawDuplicate = body.duplicateSongId ?? body.duplicate_song_id;
+    const rawTarget = body.targetSongId;
+    const rawDuplicate = body.duplicateSongId;
     const targetSongId = typeof rawTarget === 'string' ? rawTarget.trim() : '';
     const duplicateSongId = typeof rawDuplicate === 'string' ? rawDuplicate.trim() : '';
     if (!targetSongId || !duplicateSongId) {
@@ -320,6 +319,7 @@ export async function extractPitches(req: Request): Promise<Response> {
     } catch {
       return json(400, { error: 'Invalid URL' });
     }
+
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return json(400, { error: 'URL must use http or https' });
     }
@@ -327,7 +327,8 @@ export async function extractPitches(req: Request): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const page = await fetch(parsed.toString(), { signal: controller.signal });
+      const page = await fetchPublicUrl(parsed, { signal: controller.signal });
+      if (!page) return json(400, { error: 'Blocked target URL.' });
       if (!page.ok) return json(200, { refGents: null, refLadies: null });
       const html = await page.text();
       const extract = (label: 'Gents' | 'Ladies'): string | null => {
@@ -358,7 +359,12 @@ export async function deleteSong(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Song ID is required' });
     }
 
-    await query('DELETE FROM songs WHERE id = ?', [id], env);
+    // Explicit, so no orphaned pitches remain if the database does not enforce foreign keys.
+    const { transaction } = await import('../turso');
+    await transaction([
+      { sql: 'DELETE FROM song_singer_pitches WHERE song_id = ?', params: [id] },
+      { sql: 'DELETE FROM songs WHERE id = ?', params: [id] },
+    ], env);
     return json(200, { success: true });
   } catch (error) {
     console.error('Error deleting song:', error);

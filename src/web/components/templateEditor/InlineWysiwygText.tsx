@@ -15,6 +15,7 @@ import {
   type WysiwygEditorHandle,
   type WysiwygSelectionState,
 } from '../../lib/wysiwygHtml';
+import { themed } from '@saicommons/drawer';
 
 interface InlineWysiwygTextProps {
   overlayId: string;
@@ -344,7 +345,7 @@ export function InlineWysiwygText({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   webContainer: {
     flex: 1,
     width: '100%',
@@ -359,4 +360,4 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     textAlignVertical: 'top',
   },
-});
+}));

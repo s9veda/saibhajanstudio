@@ -10,6 +10,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useTranslation } from '../i18n';
+import { useAuth } from './AuthContext';
 import {
   fetchSongs,
   getCachedSongs,
@@ -46,6 +47,16 @@ export function SongsProvider({ children }: PropsWithChildren) {
   const savedSongIdsRef = useRef<string[]>([]);
   const [isLoading, setIsLoading] = useState(() => !initialCachedSongs);
   const [error, setError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const accountId = user?.id ?? null;
+  const loadedAccountRef = useRef<string | null>(null);
+
+  // The catalog marks which bhajans the account created, so read it again when the account changes.
+  useEffect(() => {
+    if (loadedAccountRef.current === accountId) return;
+    loadedAccountRef.current = accountId;
+    void fetchSongs().then(setSongs).catch(() => {});
+  }, [accountId]);
 
   useEffect(() => {
     songsCountRef.current = songs.length;

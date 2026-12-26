@@ -7,6 +7,7 @@ import { showAlert } from '../lib/alerts';
 import { parseLiveShare } from '../lib/liveShare';
 import { colors } from '../lib/theme';
 import { Text } from '../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 export default function ImportLiveScreen() {
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -54,7 +55,7 @@ export default function ImportLiveScreen() {
             ))}
           </ScrollView>
           <Pressable accessibilityRole="button" disabled={isWorking} onPress={() => void load('replace')} style={styles.primary}>
-            {isWorking ? <ActivityIndicator color={colors.white} size="small" /> : null}
+            {isWorking ? <ActivityIndicator color={fg(colors.white)} size="small" /> : null}
             <Text style={styles.primaryLabel}>{t('live.replaceQueue')}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={isWorking} onPress={() => void load('add')} style={styles.secondary}>
@@ -69,7 +70,7 @@ export default function ImportLiveScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper, padding: 20 },
   title: { color: colors.ink, fontSize: 22 },
   body: { color: colors.muted, fontSize: 13, marginTop: 6, marginBottom: 12 },
@@ -81,4 +82,4 @@ const styles = StyleSheet.create({
   secondaryLabel: { color: colors.forest, fontSize: 13, fontWeight: '700' },
   cancel: { minHeight: 40, marginTop: 4, alignItems: 'center', justifyContent: 'center' },
   cancelLabel: { color: colors.muted, fontSize: 13 },
-});
+}));

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import type { PresentationTextOverlay } from './presentation';
-import { nativeHtml } from './presentationHtml';
+import { nativeHtml, sanitizeSlideHtml } from './presentationHtml';
 import type { MeasuredTextSize } from './templateEditorOps';
 import { SLIDE_OVERLAY_TEXT_LINE_HEIGHT_RATIO, templateTextStyle } from './templateLayout';
 
@@ -51,7 +51,7 @@ export function measureTextOverlayInDom(
   host.style.margin = '0';
   host.style.padding = '0';
 
-  host.innerHTML = nativeHtml(overlay.content);
+  host.innerHTML = sanitizeSlideHtml(nativeHtml(overlay.content));
   for (const paragraph of host.querySelectorAll('p')) {
     paragraph.style.marginTop = '0';
     paragraph.style.marginBottom = '0';

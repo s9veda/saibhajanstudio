@@ -16,6 +16,7 @@ import {
   type PresentationTemplate,
   type TemplateAccessUser,
 } from './presentation';
+import { fetchSingers } from './singers';
 import { apiBaseUrl, fetchSong } from './songs';
 
 const OFFLINE_PRESENTATIONS_INDEX_KEY = 'sai-bhajans:offline:presentations:v1';
@@ -76,6 +77,8 @@ export async function takePresentationOffline(
   onProgress?.({ sessionId, phase: 'session', completed: 0, total: 1 });
   const session = await fetchPresentationSession(sessionId, { forceRefresh: true });
   void fetchPresentationSessions().catch(() => undefined);
+  // Singer names are not part of the session, so cache the singer list for offline slides.
+  await fetchSingers().catch(() => undefined);
   onProgress?.({ sessionId, phase: 'session', completed: 1, total: 1 });
 
   const songIds = Array.from(new Set(session.items.map((item) => item.songId).filter(Boolean)));

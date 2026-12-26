@@ -1,4 +1,5 @@
-import { api as drawerApi, getSession, getToken, loadToken } from '@saicommons/drawer';
+import { apiAuthHeaders } from './apiAuth';
+import { api as drawerApi } from '@saicommons/drawer';
 import {
   appCache,
   CACHE_KEYS,
@@ -7,7 +8,7 @@ import {
   getActiveCacheScope,
 } from './cache';
 import { asRecord, extractHttpErrorMessage } from './httpErrors';
-import { SAICOMMONS_API_KEY, type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
+import { type SaiCommonsCenter, type SaiCommonsUser } from './saicommons';
 import { apiBaseUrl } from './songs';
 
 export type SingerRole = 'viewer' | 'editor' | 'admin';
@@ -79,11 +80,9 @@ function toAccountCenter(center: SaiCommonsCenter): AccountCenter {
 }
 
 async function buildAuthHeaders(extraHeaders?: HeadersInit): Promise<Record<string, string>> {
-  const token = getToken() ?? (await loadToken());
   return {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(SAICOMMONS_API_KEY ? { 'X-API-Key': SAICOMMONS_API_KEY } : {}),
+    ...(await apiAuthHeaders()),
     ...(extraHeaders as Record<string, string> | undefined),
   };
 }
@@ -106,14 +105,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 function normalizeSinger(value: unknown): Singer {
   const row = asRecord(value);
-  const id = row.id ?? row.ID;
-  const name = row.name ?? row.NAME;
-  const gender = row.gender ?? row.GENDER;
-  const pitchCount = row.pitchCount ?? row.pitch_count ?? row.PITCH_COUNT;
-  const email = row.email ?? row.EMAIL;
-  const centerIds = row.centerIds ?? row.center_ids ?? row.CENTER_IDS;
-  const editorFor = row.editorFor ?? row.editor_for ?? row.EDITOR_FOR;
-  const isAdmin = row.isAdmin ?? row.is_admin ?? row.IS_ADMIN;
+  const id = row.id;
+  const name = row.name;
+  const gender = row.gender;
+  const pitchCount = row.pitchCount;
+  const email = row.email;
+  const centerIds = row.centerIds;
+  const editorFor = row.editorFor;
+  const isAdmin = row.isAdmin;
 
   if (typeof id !== 'string' || typeof name !== 'string') {
     throw new Error('The singers service returned an invalid record.');
@@ -133,13 +132,13 @@ function normalizeSinger(value: unknown): Singer {
 
 function normalizePitch(value: unknown): SingerSongPitch {
   const row = asRecord(value);
-  const singerId = row.singerId ?? row.singer_id ?? row.SINGER_ID;
-  const songId = row.songId ?? row.song_id ?? row.SONG_ID;
-  const pitch = row.pitch ?? row.PITCH;
-  const id = row.id ?? row.ID;
-  const singerName = row.singerName ?? row.singer_name ?? row.SINGER_NAME;
-  const singerGender = row.singerGender ?? row.singer_gender ?? row.SINGER_GENDER;
-  const songName = row.songName ?? row.song_name ?? row.SONG_NAME;
+  const singerId = row.singerId;
+  const songId = row.songId;
+  const pitch = row.pitch;
+  const id = row.id;
+  const singerName = row.singerName;
+  const singerGender = row.singerGender;
+  const songName = row.songName;
 
   if (typeof singerId !== 'string' || typeof songId !== 'string' || pitch == null) {
     throw new Error('The pitch service returned an invalid association.');
@@ -184,14 +183,6 @@ export async function fetchAccountCenters(options?: CacheReadOptions): Promise<A
   );
 }
 
-export async function fetchEditableCenters(editorFor?: number[], options?: CacheReadOptions): Promise<AccountCenter[]> {
-  const [centers, allowedIds] = await Promise.all([
-    fetchAccountCenters(options),
-    editorFor ? Promise.resolve(editorFor) : getSession().then((result) => result.user.editor_for),
-  ]);
-  return centers.filter((center) => allowedIds.includes(center.id));
-}
-
 export async function fetchSingers(options?: CacheReadOptions): Promise<Singer[]> {
   const scope = getActiveCacheScope();
   return appCache.fetch<Singer[]>(
@@ -221,16 +212,6 @@ export async function createSingerProfile(input: SingerInput): Promise<Singer> {
   const singer = normalizeSinger(await request<unknown>('/singers', { method: 'POST', body: JSON.stringify(input) }));
   await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
   return singer;
-}
-
-export async function updateSingerProfile(singerId: string, input: SingerInput): Promise<void> {
-  await request(`/singers/${encodeURIComponent(singerId)}`, { method: 'PUT', body: JSON.stringify(input) });
-  await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
-}
-
-export async function deleteSingerProfile(singerId: string): Promise<void> {
-  await request(`/singers/${encodeURIComponent(singerId)}`, { method: 'DELETE' });
-  await appCache.invalidate(CACHE_KEYS.singersAll(getActiveCacheScope()));
 }
 
 export interface MergeSingersResult {

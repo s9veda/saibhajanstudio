@@ -2,12 +2,9 @@
   "name": "saibhajanstudio-api",
   "version": "1.0.0",
   "type": "module",
-  "dependencies": {
-    "@libsql/client": "^0.6.0"
-  },
   "devDependencies": {
     "typescript": "^5.9.3",
-    "wrangler": "^3.60.0"
+    "wrangler": "^4.177.0"
   },
   "scripts": {
     "dev": "wrangler dev",

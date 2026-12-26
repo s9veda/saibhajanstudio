@@ -28,6 +28,7 @@ import { findBestSingerMatch, findBestSongMatch } from '../lib/songMatcher';
 import { fetchSongs, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from '../components/AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface CsvPitchRow {
   songName: string;
@@ -558,7 +559,7 @@ export default function AdminImportPitchesScreen() {
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => navigateBackOrReplace('/')} style={styles.backButton}>
-          <ArrowLeft color={colors.ink} size={22} />
+          <ArrowLeft color={fg(colors.ink)} size={22} />
         </Pressable>
         <Text style={styles.headerTitle}>Import Singers and Pitches</Text>
       </View>
@@ -605,15 +606,15 @@ export default function AdminImportPitchesScreen() {
           <>
             <View style={styles.summaryRow}>
               <View style={styles.summaryBox}>
-                <Text style={[styles.summaryValue, { color: '#15803D' }]}>{readyCount}</Text>
+                <Text style={[styles.summaryValue, { color: fg('#15803D') }]}>{readyCount}</Text>
                 <Text style={styles.summaryLabel}>Ready</Text>
               </View>
               <View style={styles.summaryBox}>
-                <Text style={[styles.summaryValue, { color: '#B45309' }]}>{needsSongCount}</Text>
+                <Text style={[styles.summaryValue, { color: fg('#B45309') }]}>{needsSongCount}</Text>
                 <Text style={styles.summaryLabel}>Needs bhajan</Text>
               </View>
               <View style={styles.summaryBox}>
-                <Text style={[styles.summaryValue, { color: '#B45309' }]}>{needsPitchCount}</Text>
+                <Text style={[styles.summaryValue, { color: fg('#B45309') }]}>{needsPitchCount}</Text>
                 <Text style={styles.summaryLabel}>Needs pitch</Text>
               </View>
               <View style={styles.summaryBox}>
@@ -621,7 +622,7 @@ export default function AdminImportPitchesScreen() {
                 <Text style={styles.summaryLabel}>Already exists</Text>
               </View>
               <View style={styles.summaryBox}>
-                <Text style={[styles.summaryValue, { color: '#6B7280' }]}>{droppedCount}</Text>
+                <Text style={[styles.summaryValue, { color: fg('#6B7280') }]}>{droppedCount}</Text>
                 <Text style={styles.summaryLabel}>Dropped</Text>
               </View>
             </View>
@@ -785,7 +786,7 @@ export default function AdminImportPitchesScreen() {
             <Text style={styles.doneLine}>Already existed (skipped): {summary.skipped}</Text>
             {summary.errors.length > 0 ? (
               <>
-                <Text style={[styles.doneLine, { color: '#B91C1C', fontWeight: '700' }]}>
+                <Text style={[styles.doneLine, { color: fg('#B91C1C'), fontWeight: '700' }]}>
                   Errors ({summary.errors.length})
                 </Text>
                 {summary.errors.map((message, index) => (
@@ -809,7 +810,7 @@ export default function AdminImportPitchesScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Pick a song</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSongPickerRowId(null)} style={styles.modalClose}>
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
             {songPickerTarget ? (
@@ -848,7 +849,7 @@ export default function AdminImportPitchesScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Set pitch</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setPitchRowId(null)} style={styles.modalClose}>
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
             {pitchTarget ? <Text style={styles.modalHint}>CSV pitch: {pitchTarget.rawPitch} (applies to all rows with this pitch)</Text> : null}
@@ -882,7 +883,7 @@ export default function AdminImportPitchesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
   header: {
     minHeight: 52,
@@ -980,4 +981,4 @@ const styles = StyleSheet.create({
   modalList: { maxHeight: 320 },
   modalOption: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
   modalOptionText: { color: colors.ink, fontSize: 13 },
-});
+}));

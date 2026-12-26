@@ -30,10 +30,15 @@ import {
   parseTemplateLayoutJson,
   scaledBottomTagPadding,
   serializeTemplateLayout,
+  templateTextStyle,
   templateVerticalJustify,
 } from '../src/web/lib/templateLayout.ts';
 import {
   TEMPLATE_FONT_GROUPS,
+  resolveTemplateFontFamily,
+  resolveTemplateFontValue,
+} from '../src/web/lib/templateFonts.ts';
+import {
   adjustElementZIndex,
   applyElementAlignment,
   applyGroupAlignment,
@@ -50,7 +55,6 @@ import {
   moveElementsByDelta,
   pasteClipboardItems,
   reorderSlidesKeepRef,
-  resolveTemplateFontValue,
   setElementsLocked,
   trimTextOverlaysToContent,
   updateElementBounds,
@@ -436,7 +440,7 @@ describe('presentation template layout and draft helpers', () => {
     });
   });
 
-  it('groups template fonts by category including Indic languages and resolves stored font families', () => {
+  it('groups bundled template fonts by category and resolves stored font families to loaded fonts', () => {
     const categories = TEMPLATE_FONT_GROUPS.map((group) => group.label);
     assert.deepEqual(categories, [
       'Default',
@@ -444,29 +448,66 @@ describe('presentation template layout and draft helpers', () => {
       'Serif',
       'Display',
       'Handwriting',
-      'Indic Languages',
     ]);
 
-    const indicGroup = TEMPLATE_FONT_GROUPS.find((group) => group.label === 'Indic Languages');
-    assert.ok(indicGroup);
-    assert.deepEqual(
-      indicGroup.options.map((opt) => opt.label),
-      ['Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Tamil'],
-    );
+    const bundledLabels = TEMPLATE_FONT_GROUPS
+      .flatMap((group) => group.options)
+      .map((opt) => opt.label);
+    for (const label of [
+      'Inter',
+      'Lato',
+      'Montserrat',
+      'Poppins',
+      'Roboto',
+      'Playfair Display',
+      'Lora',
+      'Merriweather',
+      'Oswald',
+      'Bebas Neue',
+      'Pacifico',
+      'Dancing Script',
+    ]) {
+      assert.ok(bundledLabels.includes(label), `${label} should be offered`);
+    }
 
     assert.equal(resolveTemplateFontValue(undefined), '');
     assert.equal(resolveTemplateFontValue(''), '');
-    assert.equal(resolveTemplateFontValue('Arial, sans-serif'), 'Arial, sans-serif');
-    assert.equal(resolveTemplateFontValue('Arial'), 'Arial, sans-serif');
+    assert.equal(resolveTemplateFontValue('Inter, sans-serif'), 'Inter, sans-serif');
+    assert.equal(resolveTemplateFontValue('Montserrat'), 'Montserrat, sans-serif');
     assert.equal(
-      resolveTemplateFontValue('"Times New Roman", serif'),
-      '"Times New Roman", Times, serif',
+      resolveTemplateFontValue('"Playfair Display", serif'),
+      '"Playfair Display", serif',
     );
-    assert.equal(
-      resolveTemplateFontValue('Noto Sans Devanagari'),
-      '"Noto Sans Devanagari", sans-serif',
+    // Legacy system and unavailable fonts fall back to Inter.
+    assert.equal(resolveTemplateFontValue('Arial, sans-serif'), 'Inter, sans-serif');
+    assert.equal(resolveTemplateFontValue('Arial'), 'Inter, sans-serif');
+    assert.equal(resolveTemplateFontValue('"Times New Roman", serif'), 'Inter, sans-serif');
+    assert.equal(resolveTemplateFontValue('Noto Sans Devanagari'), 'Inter, sans-serif');
+    assert.equal(resolveTemplateFontValue('CustomFont, sans-serif'), 'Inter, sans-serif');
+
+    assert.equal(resolveTemplateFontFamily(undefined), 'Inter');
+    assert.equal(resolveTemplateFontFamily(''), 'Inter');
+    assert.equal(resolveTemplateFontFamily('Inter, sans-serif'), 'Inter');
+    assert.equal(resolveTemplateFontFamily('Montserrat, sans-serif'), 'Montserrat');
+    assert.equal(resolveTemplateFontFamily('Dancing Script'), 'Dancing Script');
+    assert.equal(resolveTemplateFontFamily('Georgia, serif'), 'Inter');
+    assert.equal(resolveTemplateFontFamily('Noto Sans Telugu, sans-serif'), 'Inter');
+
+    const resolved = templateTextStyle(
+      { fontFamily: '"Playfair Display", serif', fontWeight: 'bold', fontSize: '36px', color: '#ffffff' },
+      { fontSize: 24, color: '#ffffff' },
+      2,
     );
-    assert.equal(resolveTemplateFontValue('CustomFont, sans-serif'), 'CustomFont, sans-serif');
+    assert.equal(resolved.fontFamily, 'Playfair Display');
+    assert.equal(resolved.fontWeight, '700');
+    assert.equal(resolved.fontSize, 72);
+
+    const fallback = templateTextStyle(
+      { fontFamily: 'Calibri, Arial, sans-serif' },
+      { fontSize: 24, color: '#ffffff' },
+      1,
+    );
+    assert.equal(fallback.fontFamily, 'Inter');
   });
 
   it('maps verticalAlign values to flex justifyContent and preserves them across layout JSON round-trips', () => {
@@ -973,6 +1014,24 @@ describe('presentation template layout and draft helpers', () => {
     assert.ok(cleaned.includes('<b>Hello</b>'));
     assert.ok(cleaned.includes('<span style="color: #f00">World</span>'));
     assert.ok(!/script|iframe|onclick|javascript:/i.test(cleaned));
+  });
+
+  it('lets no script or event handler through, however the markup is written', () => {
+    const attacks = [
+      '<img src=x onerror=alert(1)>', '<img/src=x/onerror=alert(1)>', '<img src="x"onerror=alert(1)>',
+      '<details/open/ontoggle=alert(1)>', '<b/onmouseover=alert(1)>x</b>', '<span style="color:red" onclick=alert(1)>x</span>',
+      '<scr<script></script>ipt>alert(1)</script>', '<img src=x onerror=alert(1)', '<a href="jav&#x61;script:alert(1)">x</a>',
+      '<div style="background-image:url(https://evil.test/x)">x</div>', '<svg><g onload=alert(1)></svg>',
+    ];
+    for (const attack of attacks) {
+      const cleaned = sanitizeSlideHtml(attack);
+      // Whatever still looks like a tag must be bare formatting, with at most a style.
+      for (const tag of cleaned.match(/<[^>]*>?/g) ?? []) {
+        assert.match(tag, /^<\/?(b|span|div)( style="color:red")?>$/, `${attack} -> ${cleaned}`);
+      }
+    }
+    assert.equal(sanitizeSlideHtml('1 < 2 and <3'), '1 &lt; 2 and &lt;3');
+    assert.equal(sanitizeSlideHtml('<c:FF0000>Om</c>'), 'Om');
   });
 
   it('computes 8-direction resized bounds with opposite-edge pinning and clamping', () => {

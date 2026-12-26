@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { MultiSelectDropdown, type MultiSelectOption } from '@saicommons/drawer';
+import { MultiSelectDropdown, type MultiSelectOption, themed } from '@saicommons/drawer';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from '../i18n';
 import type { AccountCenter } from '../lib/singers';
@@ -127,7 +127,7 @@ export function TemplateCenterPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: {
     gap: 6,
   },
@@ -164,4 +164,4 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
-});
+}));

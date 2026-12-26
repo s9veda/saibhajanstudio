@@ -1,6 +1,6 @@
 # Database
 
-`database/schema.sql` creates a fresh Turso/SQLite database for the Bhajan Studio API. It is a full reset script: it drops existing tables before creating them. Back up data before you run it on an existing database.
+`database/schema.sql` creates a fresh Turso/SQLite database for the Bhajan Studio API. It is safe to re-run: it creates only what is missing and never drops tables or data. Back up data before you run it on an existing database.
 
 ## Tables
 
@@ -10,7 +10,7 @@
 - `song_session_items` - ordered items (`sequence_order`) referencing a session, with nullable `song_id`, `singer_id`, `pitch`. Cascades on session delete. Trigger updates `updated_at`.
 - `presentation_templates` - named templates (unique name); `template_json` stores layout JSON (exposed as `layout` by the API), `is_default` flag, `center_ids` JSON array. Trigger updates `updated_at`.
 
-Users, centers, and OTP authentication are owned by Sai Commons. `created_by`, `updated_by`, and `singer_id` values are Sai Commons user IDs; foreign keys for them are enforced in application code. `schema.sql` also inserts one default template.
+Users, centers, and OTP authentication are owned by Sai Commons. `singer_id` is a Sai Commons user ID; `created_by` and `updated_by` hold the signed-in user's email (ID if none). There are no foreign keys to Sai Commons. `schema.sql` also inserts one default template.
 
 ## Apply
 
@@ -23,4 +23,4 @@ turso db create saibhajanstudio
 turso db shell saibhajanstudio < database/schema.sql
 ```
 
-There is no migrations folder. Some API routes add newer columns lazily on first use: `song_sessions.center_ids`, `song_sessions.template_id`, and `presentation_templates.center_ids`. If you add a column to `schema.sql`, add a lazy migration in the route or a manual migration note here.
+`schema.sql` describes the current tables. There are no migrations, and the API does not add columns at runtime.

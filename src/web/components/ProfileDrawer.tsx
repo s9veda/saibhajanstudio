@@ -9,6 +9,7 @@ import {
   setToken,
   type DrawerSection,
   type User as DrawerUser,
+  fg,
 } from '@saicommons/drawer';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
@@ -27,6 +28,8 @@ function toDrawerUser(user: ReturnType<typeof useAuth>['user']): DrawerUser | nu
     is_admin: user.role === 'admin',
     editor_for: user.editorFor,
     role: user.role,
+    // Only approved accounts can be signed in.
+    approval_status: 'approved',
   };
 }
 
@@ -95,9 +98,9 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
                 {item.icon}
                 <View style={{ flex: 1 }}>
                   <Text style={ctx.styles.sectionTitle}>{item.label}</Text>
-                  <Text style={{ color: ctx.colors.muted, fontSize: 10, marginTop: 4 }}>{item.hint}</Text>
+                  <Text style={{ color: fg(ctx.colors.muted), fontSize: 10, marginTop: 4 }}>{item.hint}</Text>
                 </View>
-                <ArrowRight color={ctx.colors.muted} size={16} />
+                <ArrowRight color={fg(ctx.colors.muted)} size={16} />
               </Pressable>
             ))}
           </>

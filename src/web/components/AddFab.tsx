@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react-native';
 import { Pressable, StyleSheet } from 'react-native';
+import { themed } from '@saicommons/drawer';
 
 export function AddFab({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -14,7 +15,7 @@ export function AddFab({ label, onPress }: { label: string; onPress: () => void 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   fab: {
     position: 'absolute',
     top: 4,
@@ -28,4 +29,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.72 },
-});
+}));

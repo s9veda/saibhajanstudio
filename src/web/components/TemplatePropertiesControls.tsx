@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 export interface SelectOption {
   label: string;
@@ -53,8 +54,6 @@ const WEB_SELECT_STYLE: CSSProperties = {
   fontSize: 13,
   border: '1px solid #D1D5DB',
   borderRadius: 6,
-  backgroundColor: '#FFFFFF',
-  color: '#111827',
   boxSizing: 'border-box',
 };
 
@@ -64,7 +63,6 @@ const WEB_COLOR_INPUT_STYLE: CSSProperties = {
   padding: 2,
   border: '1px solid #D1D5DB',
   borderRadius: 6,
-  backgroundColor: '#FFFFFF',
   cursor: 'pointer',
   flexShrink: 0,
   boxSizing: 'border-box',
@@ -482,7 +480,7 @@ export function PropertyCheckbox({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   controlDisabled: {
     opacity: 0.5,
   },
@@ -696,4 +694,4 @@ const styles = StyleSheet.create({
     color: '#374151',
     fontSize: 13,
   },
-});
+}));

@@ -66,9 +66,9 @@ export interface Env {
   TURSO_AUTH_TOKEN: string;
   saibhajanstudio_media?: R2BucketLike;
   MEDIA_PUBLIC_BASE_URL?: string;
+  ACCOUNT_CLEANUP_SECRET?: string;
   SAICOMMONS_API_URL?: string;
   SAICOMMONS_API_KEY?: string;
-  SAICOMMONS_ADMIN_KEY?: string;
   EXPO_PUBLIC_SAICOMMONS_API_URL?: string;
   EXPO_PUBLIC_SAICOMMONS_API_KEY?: string;
 }

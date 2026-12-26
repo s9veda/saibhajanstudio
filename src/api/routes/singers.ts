@@ -67,21 +67,14 @@ async function fetchFromSaiCommons(
   ).replace(/\/+$/, '');
   const authorization = req?.headers.get('authorization');
   const apiKey = req?.headers.get('x-api-key') || env?.SAICOMMONS_API_KEY || env?.EXPO_PUBLIC_SAICOMMONS_API_KEY;
-  const adminKey = env?.SAICOMMONS_ADMIN_KEY;
 
+  // Only ever act as the signed-in caller; this Worker holds no Sai Commons admin access.
+  if (!authorization) throw new SaiCommonsHttpError('Sign in to continue', 401);
   const headers: Record<string, string> = {
     'content-type': 'application/json',
+    authorization,
+    ...(apiKey ? { 'x-api-key': apiKey } : {}),
   };
-  if (authorization) {
-    headers.authorization = authorization;
-    if (apiKey) headers['x-api-key'] = apiKey;
-  } else if (adminKey) {
-    headers['x-admin-key'] = adminKey;
-  } else if (apiKey) {
-    headers['x-api-key'] = apiKey;
-  } else {
-    throw new SaiCommonsHttpError('SAICOMMONS_API_KEY is not set', 500);
-  }
 
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -277,13 +270,13 @@ export async function mergeSingers(req: Request, env: Env): Promise<Response> {
       return json(400, { error: 'Invalid JSON request body' });
     }
 
-    const rawTargetId = body.targetSingerId ?? body.target_singer_id;
+    const rawTargetId = body.targetSingerId;
     const targetSingerId = typeof rawTargetId === 'string' ? rawTargetId.trim() : '';
     if (!targetSingerId) {
       return json(400, { error: 'targetSingerId is required' });
     }
 
-    const rawSources = body.singerIdsToMerge ?? body.singer_ids_to_merge;
+    const rawSources = body.singerIdsToMerge;
     if (!Array.isArray(rawSources)) {
       return json(400, { error: `singerIdsToMerge must be a non-empty array of 1-${MAX_MERGE_SOURCES} singer IDs` });
     }

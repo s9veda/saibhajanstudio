@@ -142,6 +142,28 @@ describe('DataCache (in-memory + AsyncStorage SWR layer)', () => {
     assert.equal(await cache.get('songs:all'), null);
   });
 
+  it('revalidates expired entries, keeps them for offline use, and drops reads already in flight', async () => {
+    const cache = new DataCache(createMemoryStorage().adapter);
+    await cache.set('songs:all', 'old view');
+    await cache.set('templates:all', 'untouched');
+    let release;
+    const inFlight = cache.fetch('sessions:all', () => new Promise((resolve) => { release = resolve; }));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    cache.expire('songs:');
+    cache.expire('sessions:');
+    release({ value: 'previous account' });
+    await inFlight;
+    assert.equal(cache.getSync('sessions:all'), null);
+
+    const offline = async () => { throw new Error('offline'); };
+    assert.equal(await cache.fetch('songs:all', offline), 'old view');
+    assert.equal(await cache.fetch('templates:all', offline), 'untouched');
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    assert.equal(await cache.fetch('songs:all', async () => ({ value: 'new view' })), 'new view');
+    assert.equal(await cache.fetch('songs:all', offline), 'new view');
+  });
+
   it('invalidates only matching prefix keys and tolerates storage quota errors', async () => {
     const { adapter } = createMemoryStorage({ throwOnSet: true });
     const cache = new DataCache(adapter);

@@ -47,6 +47,7 @@ import {
 } from '../lib/templateEditorOps';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 interface InteractiveTemplateCanvasProps {
   slide: PresentationTemplateSlide;
@@ -1051,7 +1052,7 @@ const webImageNoDragStyle: ImageStyle = Platform.OS === 'web'
   ? ({ userSelect: 'none', WebkitUserDrag: 'none' } as unknown as ImageStyle)
   : {};
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   frame: {
     width: '100%',
     alignItems: 'center',
@@ -1218,4 +1219,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-});
+}));

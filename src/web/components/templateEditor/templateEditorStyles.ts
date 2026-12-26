@@ -1,7 +1,8 @@
 import { Platform, StyleSheet } from 'react-native';
 import { colors } from '../../lib/theme';
+import { themed } from '@saicommons/drawer';
 
-export const templateEditorStyles = StyleSheet.create({
+export const templateEditorStyles = themed(StyleSheet.create({
   modalShell: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -477,10 +478,87 @@ export const templateEditorStyles = StyleSheet.create({
   textContentInput: {
     minHeight: 64,
   },
-  jsonInput: {
+  jsonEditorScroll: {
+    maxHeight: 420,
+  },
+  jsonEditorBox: {
     minHeight: 340,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+  },
+  jsonEditorLayer: {
+    minHeight: 338,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    margin: 0,
+  },
+  jsonEditorLine: {
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
     fontSize: 12,
+    lineHeight: 18,
+    color: 'transparent',
+  },
+  jsonEditorInput: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    fontSize: 12,
+    lineHeight: 18,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    margin: 0,
+    color: '#111827',
+    backgroundColor: 'transparent',
+  },
+  jsonHighlightMatch: {
+    backgroundColor: '#FEF08A',
+  },
+  jsonHighlightCurrent: {
+    backgroundColor: '#FDBA74',
+  },
+  jsonFindPanel: {
+    gap: 6,
+    marginBottom: 8,
+  },
+  jsonFindRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  jsonFindInput: {
+    flex: 1,
+    minWidth: 120,
+    paddingVertical: 5,
+    fontSize: 12,
+  },
+  jsonFindButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#FFFFFF',
+  },
+  jsonFindButtonPrimary: {
+    borderColor: '#2563EB',
+    backgroundColor: '#EFF6FF',
+  },
+  jsonFindButtonText: {
+    color: '#4B5563',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  jsonFindButtonTextPrimary: {
+    color: '#2563EB',
+  },
+  jsonFindCount: {
+    color: '#6B7280',
+    fontSize: 11,
   },
   jsonViewToggleRow: {
     flexDirection: 'row',
@@ -949,4 +1027,4 @@ export const templateEditorStyles = StyleSheet.create({
     color: '#6B7280',
     fontSize: 12,
   },
-});
+}));

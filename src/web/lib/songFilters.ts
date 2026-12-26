@@ -43,17 +43,6 @@ export interface SongFilterOption {
   selected: boolean;
 }
 
-export const EMPTY_SONG_FILTERS: SongFilters = {
-  language: [],
-  deity: [],
-  raga: [],
-  tempo: [],
-  beat: [],
-  level: [],
-  songTags: [],
-  goldenVoiceOnly: false,
-};
-
 export function createEmptySongFilters(): SongFilters {
   return {
     language: [],

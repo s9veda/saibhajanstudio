@@ -17,6 +17,7 @@ import type { Song } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { singerNameColor } from '../lib/singerColors';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface PitchEditorModalProps {
   visible: boolean;
@@ -90,13 +91,13 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
             <>
               {pickerMode !== 'pitch' ? (
                 <View style={styles.searchBox}>
-                  <Search color={colors.muted} size={17} />
+                  <Search color={fg(colors.muted)} size={17} />
                   <TextInput
                     accessibilityLabel={pickerMode === 'song' ? t('search.songs') : t('search.singers')}
                     autoFocus
                     onChangeText={setPickerSearch}
                     placeholder={pickerMode === 'song' ? t('search.songs') : t('search.singers')}
-                    placeholderTextColor={colors.muted}
+                    placeholderTextColor={fg(colors.muted)}
                     style={styles.searchInput}
                     value={pickerSearch}
                   />
@@ -135,7 +136,7 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                       style={styles.optionRow}
                     >
                       <Text numberOfLines={2} style={[styles.optionLabel, pickerMode === 'singer' && typeof item !== 'string' && 'gender' in item ? { color: singerNameColor(item.gender) } : null]}>{label}</Text>
-                      {selected ? <Check color={colors.forest} size={17} /> : null}
+                      {selected ? <Check color={fg(colors.forest)} size={17} /> : null}
                     </Pressable>
                   );
                 }}
@@ -163,7 +164,7 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                 style={[styles.fieldButton, isEditing && styles.disabledField]}
               >
                 <Text numberOfLines={2} style={[styles.fieldValue, !selectedSong && styles.placeholder]}>{selectedSong?.name || pitch?.songName || t('pitches.chooseSong')}</Text>
-                {!isEditing ? <ChevronDown color={colors.muted} size={17} /> : null}
+                {!isEditing ? <ChevronDown color={fg(colors.muted)} size={17} /> : null}
               </Pressable>
 
               <Text style={styles.fieldLabel}>{t('pitches.singerLabel')}</Text>
@@ -176,7 +177,7 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                 style={[styles.fieldButton, (scope === 'mine' || isEditing) && styles.disabledField]}
               >
                 <Text numberOfLines={2} style={[styles.fieldValue, !singerLabel && !pitch?.singerName && styles.placeholder, { color: singerNameColor(selectedSinger?.gender) }]}>{singerLabel || pitch?.singerName || t('pitches.chooseSinger')}</Text>
-                {scope === 'all' && !isEditing ? <ChevronDown color={colors.muted} size={17} /> : null}
+                {scope === 'all' && !isEditing ? <ChevronDown color={fg(colors.muted)} size={17} /> : null}
               </Pressable>
               {scope === 'mine' && !isEditing ? <Text style={styles.helperText}>{t('pitches.savedUnderYourProfile')}</Text> : null}
 
@@ -205,12 +206,12 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
               <Text style={styles.fieldLabel}>{t('pitches.pitchLabel')}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={`${t('pitches.selectPitchTitle')}${pitchValue ? `, ${pitchOptionLabel(pitchValue)}` : ''}`} onPress={() => openPicker('pitch')} style={styles.fieldButton}>
                 <Text style={[styles.fieldValue, !pitchValue && styles.placeholder]}>{pitchValue ? pitchOptionLabel(pitchValue) : t('pitches.choosePitch')}</Text>
-                <ChevronDown color={colors.muted} size={17} />
+                <ChevronDown color={fg(colors.muted)} size={17} />
               </Pressable>
 
               {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
               <Pressable accessibilityRole="button" disabled={isSubmitting} onPress={() => void submit()} style={[styles.submitButton, isSubmitting && styles.disabledSubmit]}>
-                {isSubmitting ? <ActivityIndicator color={colors.white} size="small" /> : null}
+                {isSubmitting ? <ActivityIndicator color={fg(colors.white)} size="small" /> : null}
                 <Text style={styles.submitLabel}>{isSubmitting ? t('common.saving') : isEditing ? t('pitches.updatePitch') : t('pitches.addPitch')}</Text>
               </Pressable>
             </ScrollView>
@@ -230,7 +231,7 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   searchBox: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.surface },
   searchInput: { flex: 1, minHeight: 44, color: colors.ink, fontSize: 14 },
   optionsListScroll: { flexShrink: 1, minHeight: 0 },
@@ -253,4 +254,4 @@ const styles = StyleSheet.create({
   submitButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 18, borderRadius: 8, backgroundColor: colors.forest },
   disabledSubmit: { opacity: 0.55 },
   submitLabel: { color: colors.white, fontSize: 14, fontWeight: '700' },
-});
+}));

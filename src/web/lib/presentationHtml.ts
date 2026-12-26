@@ -126,22 +126,60 @@ export function buildSlideLyricsHtml(options: {
   return `${safeTitle}<br />${bodyHtml}`;
 }
 
-const DANGEROUS_BLOCK_TAGS_RE = /<(script|style|iframe|object|embed|svg|form|textarea|button)\b[\s\S]*?<\/\1\s*>/gi;
-const DANGEROUS_VOID_TAGS_RE = /<\/?(?:script|style|iframe|object|embed|svg|form|textarea|button|input|link|meta|base)\b[^>]*>/gi;
-const INLINE_EVENT_ATTR_RE = /\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
-const SRCDOC_ATTR_RE = /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
-const DANGEROUS_URL_ATTR_RE = /\s+(href|src|action|formaction|xlink:href)\s*=\s*(?:"\s*(?:javascript:|vbscript:|data:text\/html)[^"]*"|'\s*(?:javascript:|vbscript:|data:text\/html)[^']*'|[^\s>]*(?:javascript:|vbscript:|data:text\/html)[^\s>]*)/gi;
+/** Elements whose contents are dropped along with the tag. */
+const DROPPED_BLOCK_RE = /<(script|style|iframe|object|embed|svg|math|template|form|textarea|button|select)\b[\s\S]*?<\/\1\s*>/gi;
+const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)|<[!?][^>]*>/g;
+const TAG_RE = /<(\/?)([a-z][a-z0-9:-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^<>"'])*)>/gi;
+const ALLOWED_TAGS = new Set([
+  'p', 'div', 'span', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'sub', 'sup', 'small',
+]);
+const ALLOWED_STYLES = new Set([
+  'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'font-style',
+  'text-align', 'text-decoration', 'line-height',
+]);
+const STYLE_ATTR_RE = /(?:^|[\s/"'])style\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+
+function safeStyle(attributes: string): string {
+  const match = STYLE_ATTR_RE.exec(attributes);
+  if (!match) return '';
+  return decodeBasicEntities(match[1] ?? match[2] ?? match[3] ?? '')
+    .split(';')
+    .map((declaration) => declaration.trim())
+    .filter((declaration) => {
+      const separator = declaration.indexOf(':');
+      const property = declaration.slice(0, separator).trim().toLowerCase();
+      const value = declaration.slice(separator + 1).trim();
+      return separator > 0 && ALLOWED_STYLES.has(property)
+        && /^[#\w\s.,%()'"!-]+$/.test(value) && !/url\s*\(|expression/i.test(value);
+    })
+    .join('; ')
+    .replace(/"/g, "'");
+}
 
 /**
- * Strips scripts, embedded active content, inline event handlers, and unsafe URLs
- * while keeping benign formatting markup (`b`, `i`, `u`, `p`, `div`, `span`, `br`, inline styles).
+ * Keeps known formatting tags (with a restricted `style`) and nothing else. Every tag in the result
+ * is rebuilt here and any other `<` is escaped, so user content cannot add scripts or handlers.
  */
 export function sanitizeSlideHtml(html: string): string {
   if (!html) return '';
-  return html
-    .replace(DANGEROUS_BLOCK_TAGS_RE, '')
-    .replace(DANGEROUS_VOID_TAGS_RE, '')
-    .replace(INLINE_EVENT_ATTR_RE, '')
-    .replace(SRCDOC_ATTR_RE, '')
-    .replace(DANGEROUS_URL_ATTR_RE, '');
+  const source = html.replace(DROPPED_BLOCK_RE, '').replace(COMMENT_RE, '');
+  let result = '';
+  let textStart = 0;
+  for (const match of source.matchAll(TAG_RE)) {
+    const [tag, slash, rawName, attributes] = match;
+    result += source.slice(textStart, match.index).replace(/</g, '&lt;');
+    textStart = match.index + tag.length;
+    const name = rawName.toLowerCase();
+    if (!ALLOWED_TAGS.has(name)) continue;
+    if (slash) {
+      result += `</${name}>`;
+    } else if (name === 'br') {
+      result += attributes.trim().endsWith('/') ? '<br />' : '<br>';
+    } else {
+      const style = safeStyle(attributes);
+      result += style ? `<${name} style="${style}">` : `<${name}>`;
+    }
+  }
+  return result + source.slice(textStart).replace(/</g, '&lt;');
 }

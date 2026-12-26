@@ -34,7 +34,12 @@ export const CACHE_TTLS = {
 let activeCacheScope = 'public';
 
 export function setActiveCacheScope(userId: string | null | undefined): void {
-  activeCacheScope = userId?.trim() || 'public';
+  const next = userId?.trim() || 'public';
+  if (next === activeCacheScope) return;
+  activeCacheScope = next;
+  // Bhajan and presentation responses mark what the account created, so read them again.
+  appCache.expire('songs:');
+  appCache.expire('sessions:');
 }
 
 export function getActiveCacheScope(): string {

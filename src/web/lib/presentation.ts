@@ -1,3 +1,4 @@
+import { apiAuthHeaders, readHeaders } from './apiAuth';
 import { appCache, CACHE_KEYS, CACHE_TTLS, fetchConditionalJson } from './cache';
 import { asRecord as toRecord, extractHttpErrorMessage } from './httpErrors';
 import { apiBaseUrl, getCachedSongSync, fetchSong } from './songs';
@@ -178,16 +179,16 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function normalizeItem(value: unknown, index: number): PresentationItem {
   const row = asRecord(value);
-  const id = row.id ?? row.ID;
-  const songId = row.songId ?? row.song_id ?? row.SONG_ID;
-  const songName = row.songName ?? row.song_name ?? row.SONG_NAME;
-  const singerId = row.singerId ?? row.singer_id ?? row.SINGER_ID;
-  const singerName = row.singerName ?? row.singer_name ?? row.SINGER_NAME;
-  const singerGender = row.singerGender ?? row.singer_gender ?? row.SINGER_GENDER;
-  const pitch = row.pitch ?? row.PITCH;
-  const language = row.songLanguage ?? row.song_language ?? row.SONG_LANGUAGE ?? row.language ?? row.LANGUAGE;
-  const deity = row.songDeity ?? row.song_deity ?? row.SONG_DEITY ?? row.deity ?? row.DEITY;
-  const sequenceOrder = row.sequenceOrder ?? row.sequence_order ?? row.SEQUENCE_ORDER;
+  const id = row.id;
+  const songId = row.songId;
+  const songName = row.songName;
+  const singerId = row.singerId;
+  const singerName = row.singerName;
+  const singerGender = row.singerGender;
+  const pitch = row.pitch;
+  const language = row.songLanguage ?? row.language;
+  const deity = row.songDeity ?? row.deity;
+  const sequenceOrder = row.sequenceOrder;
 
   if (typeof songId !== 'string') {
     throw new Error('A session item is missing its bhajan.');
@@ -209,13 +210,13 @@ function normalizeItem(value: unknown, index: number): PresentationItem {
 
 function normalizeSession(value: unknown): PresentationSession {
   const row = asRecord(value);
-  const id = row.id ?? row.ID;
-  const name = row.name ?? row.NAME;
-  const description = row.description ?? row.DESCRIPTION;
-  const centerIds = row.centerIds ?? row.center_ids ?? row.CENTER_IDS;
-  const templateId = row.templateId ?? row.template_id ?? row.TEMPLATE_ID;
-  const createdBy = row.createdBy ?? row.created_by ?? row.CREATED_BY;
-  const items = row.items ?? row.ITEMS;
+  const id = row.id;
+  const name = row.name;
+  const description = row.description;
+  const centerIds = row.centerIds;
+  const templateId = row.templateId;
+  const createdBy = row.createdBy;
+  const items = row.items;
 
   if (typeof id !== 'string' || typeof name !== 'string') {
     throw new Error('The sessions service returned an invalid session.');
@@ -238,7 +239,7 @@ async function sendSessionData(path: string, method: 'POST' | 'PUT' | 'DELETE', 
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method,
     credentials: 'include',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(await apiAuthHeaders()) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const payload: unknown = await response.json().catch(() => null);
@@ -262,11 +263,11 @@ export interface PresentationTemplateInput {
 
 function normalizeTemplate(value: unknown): PresentationTemplate | null {
   const row = asRecord(value);
-  const id = row.id ?? row.ID;
-  const name = row.name ?? row.NAME;
+  const id = row.id;
+  const name = row.name;
   if (typeof id !== 'string' || typeof name !== 'string') return null;
   let parsedLayout: Record<string, unknown> = {};
-  const rawLayout = row.layout ?? row.templateJson ?? row.template_json;
+  const rawLayout = row.layout ?? row.templateJson;
   if (typeof rawLayout === 'string' && rawLayout.trim()) {
     try {
       const parsed: unknown = JSON.parse(rawLayout);
@@ -277,14 +278,14 @@ function normalizeTemplate(value: unknown): PresentationTemplate | null {
       // Ignore malformed layout JSON and fall back to top-level properties.
     }
   }
-  const rawCenters = row.centerIds ?? row.center_ids ?? parsedLayout.centerIds;
+  const rawCenters = row.centerIds ?? parsedLayout.centerIds;
   return {
     ...parsedLayout,
     ...row,
     id,
     name,
     centerIds: parseCenterIds(rawCenters),
-    isDefault: row.isDefault === true || row.isDefault === 1 || row.is_default === 1,
+    isDefault: row.isDefault === true || row.isDefault === 1,
   } as unknown as PresentationTemplate;
 }
 
@@ -370,7 +371,7 @@ export async function fetchPresentationSessions(options?: PresentationFetchOptio
     async ({ cached }) => {
       const result = await fetchConditionalJson<unknown>({
         url: `${apiBaseUrl}/sessions`,
-        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        init: { credentials: 'include', headers: await readHeaders() },
         etag: cached?.etag,
         fallbackError: 'The sessions service returned',
       });
@@ -396,7 +397,7 @@ export async function fetchPresentationSession(
     async ({ cached }) => {
       const result = await fetchConditionalJson<unknown>({
         url: `${apiBaseUrl}/sessions/${encodeURIComponent(sessionId)}`,
-        init: { credentials: 'include', headers: { Accept: 'application/json' } },
+        init: { credentials: 'include', headers: await readHeaders() },
         etag: cached?.etag,
         fallbackError: 'The sessions service returned',
       });

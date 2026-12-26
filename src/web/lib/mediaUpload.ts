@@ -1,8 +1,7 @@
+import { apiAuthHeaders } from './apiAuth';
 import { Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import { getToken, loadToken } from '@saicommons/drawer';
-import { SAICOMMONS_API_KEY } from './saicommons';
 import { apiBaseUrl } from './songs';
 import { buildTemplateMediaFolder, normalizeDownloadableMediaUrl } from './offlineMediaUtils';
 export { buildTemplateMediaFolder };
@@ -55,14 +54,6 @@ export function resolveMediaUrl(
   return normalizeDownloadableMediaUrl(url, baseUrl, publicMediaBaseUrl);
 }
 
-async function buildUploadAuthHeaders(): Promise<Record<string, string>> {
-  const token = getToken() ?? (await loadToken());
-  return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(SAICOMMONS_API_KEY ? { 'X-API-Key': SAICOMMONS_API_KEY } : {}),
-  };
-}
-
 /**
  * Prompts the user to pick an image, video, or audio file and uploads it to the API Worker's R2 bucket.
  * Returns `null` if the user cancels the picker.
@@ -113,7 +104,7 @@ async function postUploadFormData(
   fallbackSize: number,
   fallbackMimeType: string,
 ): Promise<UploadedMediaResult> {
-  const headers = await buildUploadAuthHeaders();
+  const headers = await apiAuthHeaders();
   const response = await fetch(`${apiBaseUrl}/upload-media`, {
     method: 'POST',
     credentials: 'include',

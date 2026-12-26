@@ -50,7 +50,6 @@ if (platform) {
 }
 const publicNames = [
   'EXPO_PUBLIC_API_URL',
-  'EXPO_PUBLIC_API_BASE_URL',
   'EXPO_PUBLIC_MEDIA_BASE_URL',
   'EXPO_PUBLIC_SAICOMMONS_API_URL',
   'EXPO_PUBLIC_SAICOMMONS_API_KEY',
@@ -60,9 +59,6 @@ const publicNames = [
 const env = { ...process.env, EXPO_NO_DOTENV: '1' };
 for (const name of publicNames) {
   if (vars[name] !== undefined) env[name] = vars[name];
-}
-if (!env.EXPO_PUBLIC_API_URL && vars.EXPO_PUBLIC_API_BASE_URL) {
-  env.EXPO_PUBLIC_API_URL = vars.EXPO_PUBLIC_API_BASE_URL;
 }
 const missing = requiredVars.filter((name) => !env[name] || !String(env[name]).trim());
 if (missing.length) {

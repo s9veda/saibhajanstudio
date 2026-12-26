@@ -20,6 +20,7 @@ import { colors } from '../lib/theme';
 import { SlideHtmlText } from './SlideHtmlText';
 import { SlideVideoPlayer } from './SlideVideoPlayer';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 export interface SlideTemplateLayersProps {
   background?: PresentationBackground;
@@ -221,7 +222,7 @@ export const SlideTemplateLayers = memo(function SlideTemplateLayers({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   fill: {
     position: 'absolute',
     top: 0,
@@ -251,4 +252,4 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
   },
-});
+}));

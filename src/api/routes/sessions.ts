@@ -1,35 +1,7 @@
 import type { Env } from '../env';
-import { query, type SqlParam } from '../turso';
+import { query, transaction, type SqlParam } from '../turso';
 import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { SongSession, SongSessionItem } from '../types';
-
-const SESSION_LAZY_COLUMNS: Record<string, string> = {
-  center_ids: "ALTER TABLE song_sessions ADD COLUMN center_ids TEXT DEFAULT '[]'",
-  template_id: 'ALTER TABLE song_sessions ADD COLUMN template_id TEXT',
-};
-
-/** Runs a song_sessions query, lazily adding newer columns (center_ids, template_id) when missing. */
-async function runWithSessionColumns<T>(fn: () => Promise<T>, env: Env): Promise<T> {
-  const added = new Set<string>();
-  for (;;) {
-    try {
-      return await fn();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const column = Object.keys(SESSION_LAZY_COLUMNS).find(
-        (name) => !added.has(name) && new RegExp(`no such column.*${name}`, 'i').test(message),
-      );
-      if (!column) throw error;
-      added.add(column);
-      try {
-        await query(SESSION_LAZY_COLUMNS[column], [], env);
-      } catch (alterError) {
-        const alterMessage = alterError instanceof Error ? alterError.message : String(alterError);
-        if (!/duplicate column/i.test(alterMessage)) throw alterError;
-      }
-    }
-  }
-}
 
 function normalizeTemplateId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -128,19 +100,15 @@ export async function createSession(req: Request, env: Env) {
     const now = new Date().toISOString();
     const createdBy = body.createdBy || 'system';
     const rawBody = body as Record<string, unknown>;
-    const centerIds = normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids);
-    const templateId = normalizeTemplateId(rawBody.templateId ?? rawBody.template_id);
+    const centerIds = normalizeCenterIds(rawBody.centerIds);
+    const templateId = normalizeTemplateId(rawBody.templateId);
 
-    await runWithSessionColumns(
-      () =>
-        query(
+    await query(
           `INSERT INTO song_sessions (id, name, description, center_ids, template_id, created_by, updated_by)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [id, body.name!.trim(), body.description ?? null, JSON.stringify(centerIds), templateId, createdBy, createdBy],
           env
-        ),
-      env
-    );
+        );
 
     return json(201, {
       id,
@@ -179,21 +147,24 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
     const updateParams: SqlParam[] = [];
 
     if (body.name !== undefined) {
+      if (!body.name?.trim()) {
+        return json(400, { error: 'Session name is required' });
+      }
       updateFields.push('name = ?');
-      updateParams.push(body.name ? body.name.trim() : null);
+      updateParams.push(body.name.trim());
     }
     if (body.description !== undefined) {
       updateFields.push('description = ?');
       updateParams.push(body.description ?? null);
     }
     const rawBody = body as Record<string, unknown>;
-    if (rawBody.centerIds !== undefined || rawBody.center_ids !== undefined) {
+    if (rawBody.centerIds !== undefined) {
       updateFields.push('center_ids = ?');
-      updateParams.push(JSON.stringify(normalizeCenterIds(rawBody.centerIds ?? rawBody.center_ids)));
+      updateParams.push(JSON.stringify(normalizeCenterIds(rawBody.centerIds)));
     }
-    if (rawBody.templateId !== undefined || rawBody.template_id !== undefined) {
+    if (rawBody.templateId !== undefined) {
       updateFields.push('template_id = ?');
-      updateParams.push(normalizeTemplateId(rawBody.templateId ?? rawBody.template_id));
+      updateParams.push(normalizeTemplateId(rawBody.templateId));
     }
 
     if (updateFields.length === 0 && body.updatedBy === undefined) {
@@ -207,15 +178,11 @@ export async function updateSession(req: Request, env: Env, routeId?: string) {
     updateParams.push(body.updatedBy || 'system');
     updateParams.push(id);
 
-    await runWithSessionColumns(
-      () =>
-        query(
+    await query(
           `UPDATE song_sessions SET ${updateFields.join(', ')} WHERE id = ?`,
           updateParams,
           env
-        ),
-      env
-    );
+        );
 
     const result = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as any[];
 
@@ -244,11 +211,10 @@ export async function deleteSession(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Session ID is required' });
     }
 
-    // Delete session items first
-    await query('DELETE FROM song_session_items WHERE session_id = ?', [id], env);
-    
-    // Delete session
-    await query('DELETE FROM song_sessions WHERE id = ?', [id], env);
+    await transaction([
+      { sql: 'DELETE FROM song_session_items WHERE session_id = ?', params: [id] },
+      { sql: 'DELETE FROM song_sessions WHERE id = ?', params: [id] },
+    ], env);
 
     return json(200, { success: true });
   } catch (error) {
@@ -278,20 +244,16 @@ export async function updateSessionItems(req: Request, env: Env, routeId?: strin
       return json(400, { error: 'Items array is required' });
     }
 
-    // Delete existing items for this session
-    await query('DELETE FROM song_session_items WHERE session_id = ?', [id], env);
-
-    // Insert new items in order
+    // Replace the list atomically so a failed insert keeps the previous items.
     const now = new Date().toISOString();
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      await query(
-        `INSERT INTO song_session_items (id, session_id, song_id, singer_id, pitch, sequence_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [crypto.randomUUID(), id, item.songId, item.singerId ?? null, item.pitch ?? null, i + 1, now, now],
-        env
-      );
-    }
+    await transaction([
+      { sql: 'DELETE FROM song_session_items WHERE session_id = ?', params: [id] },
+      ...items.map((item, index) => ({
+        sql: `INSERT INTO song_session_items (id, session_id, song_id, singer_id, pitch, sequence_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [crypto.randomUUID(), id, item.songId ?? null, item.singerId ?? null, item.pitch ?? null, index + 1, now, now],
+      })),
+    ], env);
 
     // Fetch the updated session with items
     const result = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as any[];
@@ -306,9 +268,7 @@ export async function updateSessionItems(req: Request, env: Env, routeId?: strin
       items: convertSnakeToCamel(itemsResult),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error('Error updating session items:', message);
-    console.error('Error stack:', error instanceof Error ? error.stack : '');
-    return json(500, { error: 'Failed to update session items', detail: message });
+    console.error('Error updating session items:', error);
+    return json(500, { error: 'Failed to update session items' });
   }
 }

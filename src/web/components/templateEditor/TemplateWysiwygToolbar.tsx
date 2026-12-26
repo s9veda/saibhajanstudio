@@ -37,8 +37,8 @@ import type { PresentationTextOverlay, PresentationTextStyle } from '../../lib/p
 import {
   TEMPLATE_FONT_GROUPS,
   resolveTemplateFontValue,
-  type SlideAlignment,
-} from '../../lib/templateEditorOps';
+} from '../../lib/templateFonts';
+import type { SlideAlignment } from '../../lib/templateEditorOps';
 import {
   cssColorToHex6,
   type WysiwygEditorHandle,
@@ -48,6 +48,7 @@ import { PropertySelect } from '../TemplatePropertiesControls';
 import { TEXT_SWATCHES } from './TemplateEditorControls';
 import { templateEditorStyles as styles } from './templateEditorStyles';
 import { Text } from '../AppText';
+import { fg } from '@saicommons/drawer';
 
 interface TemplateWysiwygToolbarProps {
   activeTextStyle: PresentationTextStyle | null;
@@ -74,7 +75,6 @@ const WEB_COLOR_SWATCH_INPUT_STYLE: CSSProperties = {
   padding: 1,
   border: '1px solid #D1D5DB',
   borderRadius: 5,
-  backgroundColor: '#FFFFFF',
   boxSizing: 'border-box',
   flexShrink: 0,
 };
@@ -115,7 +115,7 @@ export function TemplateWysiwygToolbar({
         options: group.options.map((opt) => ({
           label: opt.label,
           value: opt.value,
-          fontFamily: opt.value || undefined,
+          fontFamily: opt.value ? opt.label : undefined,
         })),
       })),
     [],
@@ -261,7 +261,7 @@ export function TemplateWysiwygToolbar({
               !hasTextStyle && styles.disabledButton,
             ]}
           >
-            <Bold size={13} color={isBoldActive ? '#FFFFFF' : '#374151'} />
+            <Bold size={13} color={fg(isBoldActive ? '#FFFFFF' : '#374151')} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -276,7 +276,7 @@ export function TemplateWysiwygToolbar({
               !hasTextStyle && styles.disabledButton,
             ]}
           >
-            <Italic size={13} color={isItalicActive ? '#FFFFFF' : '#374151'} />
+            <Italic size={13} color={fg(isItalicActive ? '#FFFFFF' : '#374151')} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -291,7 +291,7 @@ export function TemplateWysiwygToolbar({
               !canEditSelectionRich && styles.disabledButton,
             ]}
           >
-            <Underline size={13} color={isUnderlineActive ? '#FFFFFF' : '#374151'} />
+            <Underline size={13} color={fg(isUnderlineActive ? '#FFFFFF' : '#374151')} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -380,7 +380,7 @@ export function TemplateWysiwygToolbar({
                   !hasTextStyle && styles.disabledButton,
                 ]}
               >
-                <Icon size={13} color={active ? '#FFFFFF' : '#374151'} />
+                <Icon size={13} color={fg(active ? '#FFFFFF' : '#374151')} />
               </Pressable>
             );
           })}
@@ -414,7 +414,7 @@ export function TemplateWysiwygToolbar({
                   !hasTextStyle && styles.disabledButton,
                 ]}
               >
-                <Icon size={13} color={active ? '#FFFFFF' : '#374151'} />
+                <Icon size={13} color={fg(active ? '#FFFFFF' : '#374151')} />
               </Pressable>
             );
           })}

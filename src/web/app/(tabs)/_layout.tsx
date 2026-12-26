@@ -4,29 +4,33 @@ import { AudioLines, Layers3, ListMusic, Music2, Presentation } from 'lucide-rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTranslation } from '../../i18n';
+import { useNavLayout } from '../../lib/navLayout';
 import { colors } from '../../lib/theme';
+import { bg, fg, line } from '@saicommons/drawer';
 
 export default function TabLayout() {
   const { user, isLoading } = useAuth();
   const { t, locale } = useTranslation();
   const insets = useSafeAreaInsets();
+  const isLeftNav = useNavLayout() === 'left';
   const bottomPadding = Math.max(insets.bottom, 6);
   const canManageTemplates = !isLoading && (user?.role === 'editor' || user?.role === 'admin');
 
   const screenOptions = useMemo(() => ({
     headerShown: false,
-    sceneStyle: { backgroundColor: colors.white },
-    tabBarActiveTintColor: colors.forest,
-    tabBarInactiveTintColor: colors.muted,
+    sceneStyle: { backgroundColor: bg(colors.white) },
+    tabBarActiveTintColor: fg(colors.forest),
+    tabBarInactiveTintColor: fg(colors.muted),
     tabBarStyle: {
+      display: isLeftNav ? 'none' as const : 'flex' as const,
       height: 50 + bottomPadding,
       paddingTop: 6,
       paddingBottom: bottomPadding,
-      borderTopColor: colors.line,
-      backgroundColor: colors.white,
+      borderTopColor: line(colors.line),
+      backgroundColor: bg(colors.white),
     },
     tabBarLabelStyle: { fontSize: 10, fontWeight: '600' as const, marginTop: 1 },
-  }), [bottomPadding]);
+  }), [bottomPadding, isLeftNav]);
 
   return (
     <Tabs screenOptions={screenOptions}>

@@ -164,14 +164,6 @@ export function normalizePitch(inputPitch: string): string | null {
   return null;
 }
 
-export function isRecognizedPitch(inputPitch: string): boolean {
-  return normalizePitch(inputPitch) !== null;
-}
-
 export function addPitchMapping(sourceFormat: string, normalizedFormat: string): void {
   PITCH_MAPPINGS[cleanPitchFormat(sourceFormat)] = normalizedFormat;
-}
-
-export function removePitchMapping(sourceFormat: string): void {
-  delete PITCH_MAPPINGS[cleanPitchFormat(sourceFormat)];
 }

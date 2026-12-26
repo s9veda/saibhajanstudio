@@ -6,6 +6,7 @@ import { subscribeShareFeedback } from '../lib/shareSong';
 import { colors } from '../lib/theme';
 import { copyTextWithWebApis } from '../lib/webShare';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 export function ShareFeedbackHost() {
   const { t } = useTranslation();
@@ -55,7 +56,7 @@ export function ShareFeedbackHost() {
       {toastMessage ? (
         <View pointerEvents="none" style={styles.toastWrap}>
           <View accessibilityRole="alert" style={styles.toast}>
-            <Check color={colors.white} size={15} strokeWidth={2.4} />
+            <Check color={fg(colors.white)} size={15} strokeWidth={2.4} />
             <Text style={styles.toastLabel}>{toastMessage}</Text>
           </View>
         </View>
@@ -72,7 +73,7 @@ export function ShareFeedbackHost() {
             <View style={styles.header}>
               <Text numberOfLines={1} style={styles.title}>{manualShare?.title || t('common.share')}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setManualShare(null)} style={styles.closeButton}>
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
             <Text style={styles.hint}>{t('common.shareUnavailableHint')}</Text>
@@ -87,7 +88,7 @@ export function ShareFeedbackHost() {
             </ScrollView>
             <View style={styles.actions}>
               <Pressable accessibilityRole="button" onPress={() => void retryCopy()} style={styles.copyButton}>
-                <Copy color={colors.white} size={15} />
+                <Copy color={fg(colors.white)} size={15} />
                 <Text style={styles.copyLabel}>{t('common.copy')}</Text>
               </Pressable>
             </View>
@@ -98,7 +99,7 @@ export function ShareFeedbackHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   toastWrap: {
     position: 'absolute',
     left: 16,
@@ -201,4 +202,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-});
+}));

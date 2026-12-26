@@ -7,6 +7,7 @@ import type {
   PresentationTextStyle,
   PresentationVideoOverlay,
 } from './presentation';
+import { resolveTemplateFontFamily } from './templateFonts.ts';
 
 export interface TemplateAccessUser {
   role: 'viewer' | 'editor' | 'admin';
@@ -308,13 +309,9 @@ export function parseTemplateLayoutJson(
 
   const record = parsed as Record<string, unknown>;
   const aspectRatio: AspectRatio = record.aspectRatio === '4:3' ? '4:3' : '16:9';
-  const rawSlides = Array.isArray(record.slides) && record.slides.length > 0
-    ? (record.slides as PresentationTemplateSlide[])
-    : record.background || record.images || record.text || record.songLyricsStyle
-      ? [record as unknown as PresentationTemplateSlide]
-      : null;
+  const rawSlides = Array.isArray(record.slides) ? (record.slides as PresentationTemplateSlide[]) : [];
 
-  if (!rawSlides || rawSlides.length === 0) {
+  if (rawSlides.length === 0) {
     throw new Error('Template layout must include a non-empty slides array.');
   }
 
@@ -398,7 +395,7 @@ export function templateTextStyle(
     fontWeight,
     fontStyle: style?.fontStyle || 'normal',
     textAlign: style?.textAlign || 'center',
-    ...(style?.fontFamily ? { fontFamily: style.fontFamily } : {}),
+    fontFamily: resolveTemplateFontFamily(style?.fontFamily),
   };
 }
 

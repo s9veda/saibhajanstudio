@@ -44,7 +44,8 @@ globalThis.__mockCacheQuery = async (sql, params = [], env) => {
 };
 
 const tursoMockUrl = `data:text/javascript,${encodeURIComponent(
-  'export async function query(...args) { return globalThis.__mockCacheQuery(...args); }',
+  'export async function query(...args) { return globalThis.__mockCacheQuery(...args); }'
+  + 'export async function transaction(statements, env) { for (const { sql, params } of statements) await globalThis.__mockCacheQuery(sql, params, env); }',
 )}`;
 registerHooks({
   resolve(specifier, context, nextResolve) {

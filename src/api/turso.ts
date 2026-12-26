@@ -93,14 +93,6 @@ function decodeHranaCell(cell: HranaCell): string | number | null {
   }
 }
 
-export function getTursoClient(env: Env) {
-  return {
-    execute: async ({ sql, args = [] }: { sql: string; args?: SqlParam[] }) => ({
-      rows: await query(sql, args, env),
-    }),
-  };
-}
-
 /**
  * Executes a parameterized SQL statement directly over Turso's Hrana v2 HTTP pipeline.
  * Avoids `@libsql/client@0.6.x`'s deprecated `/v1/jobs` schema-migration probe, which

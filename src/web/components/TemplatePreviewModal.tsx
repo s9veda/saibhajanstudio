@@ -34,6 +34,7 @@ import { useWebKeyEvents } from '../lib/webKeyboard';
 import { SlideAudioPlayerBar } from './SlideAudioPlayerBar';
 import { TemplateSlidePreview } from './TemplateSlidePreview';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface TemplatePreviewModalProps {
   visible: boolean;
@@ -147,8 +148,8 @@ export function TemplatePreviewModal({
 
   const requestClose = useCallback(() => {
     confirmAction({
-      title: t('presentations.confirmExitTitle'),
-      message: t('presentations.confirmExitMessage'),
+      title: t('templates.confirmExitTitle'),
+      message: t('templates.confirmExitMessage'),
       confirmLabel: t('common.close'),
       cancelLabel: t('presentations.confirmExitStay'),
       onConfirm: handleClose,
@@ -312,7 +313,7 @@ export function TemplatePreviewModal({
                 }}
                 style={styles.headerIconButton}
               >
-                <Crop color={colors.ink} size={17} strokeWidth={1.8} />
+                <Crop color={fg(colors.ink)} size={17} strokeWidth={1.8} />
               </Pressable>
 
               <Pressable
@@ -321,7 +322,7 @@ export function TemplatePreviewModal({
                 onPress={toggleFullscreen}
                 style={styles.headerIconButton}
               >
-                <Maximize2 color={colors.ink} size={17} strokeWidth={1.8} />
+                <Maximize2 color={fg(colors.ink)} size={17} strokeWidth={1.8} />
               </Pressable>
 
               <Pressable
@@ -330,7 +331,7 @@ export function TemplatePreviewModal({
                 onPress={requestClose}
                 style={styles.headerIconButton}
               >
-                <X color={colors.ink} size={19} strokeWidth={1.8} />
+                <X color={fg(colors.ink)} size={19} strokeWidth={1.8} />
               </Pressable>
             </View>
           </View>
@@ -373,7 +374,7 @@ export function TemplatePreviewModal({
               onPress={goPrevious}
               style={[styles.slideNavButtonLeft, { opacity: showOverlay ? 1 : 0 }]}
             >
-              <ChevronLeft color={colors.white} size={16} strokeWidth={2} />
+              <ChevronLeft color={fg(colors.white)} size={16} strokeWidth={2} />
             </Pressable>
           ) : null}
           {!isFullscreen && Platform.OS !== 'web' && canGoForward ? (
@@ -383,7 +384,7 @@ export function TemplatePreviewModal({
               onPress={goNext}
               style={[styles.slideNavButtonRight, { opacity: showOverlay ? 1 : 0 }]}
             >
-              <ChevronRight color={colors.white} size={16} strokeWidth={2} />
+              <ChevronRight color={fg(colors.white)} size={16} strokeWidth={2} />
             </Pressable>
           ) : null}
         </View>
@@ -411,7 +412,7 @@ export function TemplatePreviewModal({
                   onPress={goPrevious}
                   style={[styles.navArrowButton, !canGoBack && styles.disabledControl]}
                 >
-                  <ChevronLeft color={colors.ink} size={18} strokeWidth={2} />
+                  <ChevronLeft color={fg(colors.ink)} size={18} strokeWidth={2} />
                 </Pressable>
 
                 <ScrollView
@@ -454,7 +455,7 @@ export function TemplatePreviewModal({
                   onPress={goNext}
                   style={[styles.navArrowButton, !canGoForward && styles.disabledControl]}
                 >
-                  <ChevronRight color={colors.ink} size={18} strokeWidth={2} />
+                  <ChevronRight color={fg(colors.ink)} size={18} strokeWidth={2} />
                 </Pressable>
 
                 <Text numberOfLines={1} style={styles.slideLabelText}>
@@ -497,7 +498,7 @@ export function TemplatePreviewModal({
                 { top: Math.max(12, insets.top + 10), right: Math.max(12, insets.right + 10) },
               ]}
             >
-              <Minimize2 color={colors.white} size={20} strokeWidth={1.8} />
+              <Minimize2 color={fg(colors.white)} size={20} strokeWidth={1.8} />
             </Pressable>
 
             {activeAudioTrack && onTogglePlayPauseAudio && onSeekAudioTo && onSeekAudioBy ? (
@@ -540,7 +541,7 @@ export function TemplatePreviewModal({
                 onPress={goPrevious}
                 style={[styles.controlButton, !canGoBack && styles.disabledControl]}
               >
-                <ArrowLeft color={colors.white} size={20} />
+                <ArrowLeft color={fg(colors.white)} size={20} />
                 <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
               </Pressable>
 
@@ -554,7 +555,7 @@ export function TemplatePreviewModal({
                 <Text style={styles.controlLabel}>
                   {canGoForward ? t('presentations.next') : t('presentations.end')}
                 </Text>
-                <ArrowRight color={colors.white} size={20} />
+                <ArrowRight color={fg(colors.white)} size={20} />
               </Pressable>
             </View>
           </View>
@@ -564,7 +565,7 @@ export function TemplatePreviewModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#111827' },
   screenFullscreen: { backgroundColor: '#111827' },
   topBar: {
@@ -745,4 +746,4 @@ const styles = StyleSheet.create({
   nextButton: { backgroundColor: '#426756' },
   controlLabel: { color: colors.white, fontSize: 13, fontWeight: '600' },
   disabledControl: { opacity: 0.38 },
-});
+}));

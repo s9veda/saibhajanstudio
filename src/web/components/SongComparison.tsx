@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Song, SongInput } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 interface SongComparisonProps {
   before: Song;
@@ -90,7 +91,7 @@ export function SongComparison({ before, after, beforeLabel = 'Database', afterL
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   wrap: { marginTop: 6, borderWidth: 1, borderColor: colors.line, borderRadius: 6, overflow: 'hidden' },
   headerRow: { flexDirection: 'row', gap: 8, backgroundColor: '#F9FAFB', paddingHorizontal: 8, paddingVertical: 6 },
   heading: { flex: 1, color: colors.ink, fontSize: 11, fontWeight: '700' },
@@ -100,4 +101,4 @@ const styles = StyleSheet.create({
   value: { flex: 1, fontSize: 11, lineHeight: 16 },
   sameText: { color: '#15803D' },
   changedText: { color: '#B91C1C', fontWeight: '600' },
-});
+}));

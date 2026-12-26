@@ -53,9 +53,8 @@ export function resolveRouteParam(
   segmentIndex = 1,
   routeValue?: string,
 ): string | undefined {
-  if (routeValue) return decodeURIComponent(routeValue);
+  if (routeValue) return routeValue;
   const parts = new URL(req.url).pathname
-    .replace(/^\/api(?=\/|$)/, '')
     .split('/')
     .filter(Boolean);
   if (parts[0] === resource && parts[segmentIndex]) {
@@ -147,4 +146,12 @@ export function corsHeaders(request: Request, _env?: unknown): Record<string, st
     'Access-Control-Expose-Headers': 'ETag, Content-Range, Accept-Ranges, Content-Length, Content-Type',
     'Access-Control-Max-Age': '86400',
   };
+}
+
+/** Compares two secrets without leaking their contents through timing. */
+export async function equalSecret(provided: string | null, expected: string): Promise<boolean> {
+  if (!provided) return false;
+  const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  const [a, b] = await Promise.all([digest(provided), digest(expected)]);
+  return a.reduce((diff, byte, index) => diff | (byte ^ b[index]), 0) === 0;
 }

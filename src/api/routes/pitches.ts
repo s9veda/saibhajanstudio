@@ -76,9 +76,7 @@ export async function createPitch(req: Request, env: Env) {
   try {
     const body = await req.json() as Partial<SongSingerPitch>;
 
-    // Accept both camelCase and snake_case for backward compatibility
-    const songId = body.songId || (body as any).song_id;
-    const singerId = body.singerId || (body as any).singer_id;
+    const { songId, singerId } = body;
     const pitch = typeof body.pitch === 'string' ? body.pitch.trim() : '';
 
     if (!songId || !singerId || !pitch) {

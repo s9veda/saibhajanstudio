@@ -7,6 +7,7 @@ import { isEscapeKey } from '../lib/presentationNavigation';
 import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 export function AlertDialogHost() {
   const { t } = useTranslation();
@@ -56,7 +57,7 @@ export function AlertDialogHost() {
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={dismiss} style={styles.closeButton}>
-              <X color={colors.ink} size={18} />
+              <X color={fg(colors.ink)} size={18} />
             </Pressable>
           </View>
           {message ? <Text style={styles.body}>{message}</Text> : null}
@@ -86,7 +87,7 @@ export function AlertDialogHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(26, 20, 14, 0.48)' },
   scrim: { ...StyleSheet.absoluteFill },
   card: { width: '100%', maxWidth: 420, alignSelf: 'center', backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, padding: 18, gap: 14 },
@@ -100,4 +101,4 @@ const styles = StyleSheet.create({
   confirmButton: { minHeight: 38, paddingHorizontal: 16, backgroundColor: colors.forest, alignItems: 'center', justifyContent: 'center' },
   destructiveButton: { backgroundColor: colors.rose },
   confirmLabel: { color: colors.white, fontSize: 13, fontWeight: '700' },
-});
+}));

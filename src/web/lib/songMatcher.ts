@@ -201,22 +201,6 @@ export async function findSimilarSongPairs(
   return pairs;
 }
 
-export function findTopSongMatches(searchName: string, songs: Song[], topN = 5): SongMatch[] {
-  if (!searchName || songs.length === 0) return [];
-  const matches = songs.map((song) => ({ song, similarity: calculateSimilarity(searchName, song.name), matched: false }));
-  matches.sort((a, b) => b.similarity - a.similarity);
-  return matches.slice(0, topN);
-}
-
-/** Normalized key for comparing/mapping CSV song names. */
-export function normalizeSongNameForMapping(songName: string): string {
-  let normalized = songName.trim().toLowerCase();
-  normalized = normalized.replace(/[,.\s]+$/, '');
-  normalized = normalizeVariations(normalized);
-  normalized = normalized.replace(/\s+/g, ' ');
-  return normalized;
-}
-
 function extractBodyWordSet(text: string): Set<string> {
   const raw = (text || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!raw) return new Set();

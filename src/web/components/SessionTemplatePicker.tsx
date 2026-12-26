@@ -13,6 +13,7 @@ import { useTranslation } from '../i18n';
 import type { PresentationTemplate } from '../lib/presentation';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 export interface SessionTemplatePickerProps {
   templates: PresentationTemplate[];
@@ -61,7 +62,7 @@ export function SessionTemplatePicker({
           {selectedLabel}
         </Text>
         <ChevronDown
-          color={colors.muted}
+          color={fg(colors.muted)}
           size={16}
           style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}
         />
@@ -95,7 +96,7 @@ export function SessionTemplatePicker({
                 onPress={() => setOpen(false)}
                 style={({ pressed }) => [styles.closeButton, pressed && styles.closePressed]}
               >
-                <X color={colors.ink} size={18} />
+                <X color={fg(colors.ink)} size={18} />
               </Pressable>
             </View>
             <Text style={styles.hint}>{t('presentations.templateHint')}</Text>
@@ -121,7 +122,7 @@ export function SessionTemplatePicker({
                     {t('presentations.useDefaultTemplate')}
                   </Text>
                   {selectedTemplateId === null ? (
-                    <Check color={colors.forest} size={18} strokeWidth={2.4} />
+                    <Check color={fg(colors.forest)} size={18} strokeWidth={2.4} />
                   ) : null}
                 </Pressable>
                 {templates.map((template, index) => {
@@ -151,7 +152,7 @@ export function SessionTemplatePicker({
                         ) : null}
                       </View>
                       {isSelected ? (
-                        <Check color={colors.forest} size={18} strokeWidth={2.4} />
+                        <Check color={fg(colors.forest)} size={18} strokeWidth={2.4} />
                       ) : null}
                     </Pressable>
                   );
@@ -174,7 +175,7 @@ export function SessionTemplatePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -335,4 +336,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
-});
+}));

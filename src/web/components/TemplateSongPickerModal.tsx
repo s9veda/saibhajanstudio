@@ -14,6 +14,7 @@ import { useTranslation } from '../i18n';
 import { fetchSong, type Song } from '../lib/songs';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { fg, themed } from '@saicommons/drawer';
 
 interface TemplateSongPickerModalProps {
   visible: boolean;
@@ -64,17 +65,17 @@ export function TemplateSongPickerModal({
           <View style={styles.header}>
             <Text style={styles.title}>{t('templates.importSongTitle')}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeButton}>
-              <X size={18} color={colors.ink} />
+              <X size={18} color={fg(colors.ink)} />
             </Pressable>
           </View>
 
           <View style={styles.searchRow}>
-            <Search size={16} color={colors.muted} />
+            <Search size={16} color={fg(colors.muted)} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder={t('templates.importSongPlaceholder')}
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={fg(colors.muted)}
               style={styles.searchInput}
               autoFocus
             />
@@ -84,7 +85,7 @@ export function TemplateSongPickerModal({
 
           {loadingSongId || (isLoading && songs.length === 0) ? (
             <View style={styles.loadingState}>
-              <ActivityIndicator size="small" color={colors.forest} />
+              <ActivityIndicator size="small" color={fg(colors.forest)} />
               <Text style={styles.loadingText}>{t('templates.loadingSong')}</Text>
             </View>
           ) : filteredSongs.length === 0 ? (
@@ -120,7 +121,7 @@ export function TemplateSongPickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(13, 31, 27, 0.5)',
@@ -221,4 +222,4 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
   },
-});
+}));

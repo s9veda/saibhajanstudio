@@ -12,6 +12,7 @@ import { useTranslation } from '../i18n';
 import { clampSeekTime, formatAudioTime } from '../lib/slideAudio';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
+import { themed } from '@saicommons/drawer';
 
 export interface SlideAudioPlayerBarProps {
   track: ActiveAudioPlaybackState;
@@ -276,7 +277,7 @@ export function SlideAudioPlayerBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -395,4 +396,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.38,
   },
-});
+}));
