@@ -82,6 +82,7 @@ import { TemplateSlidePanel } from './templateEditor/TemplateSlidePanel';
 import { templateEditorStyles as styles } from './templateEditor/templateEditorStyles';
 import { Text } from './AppText';
 import { fg } from '@saicommons/drawer';
+import { useLatestRef } from '../hooks/useLatestRef';
 
 interface TemplateEditorModalProps {
   visible: boolean;
@@ -211,26 +212,30 @@ export function TemplateEditorModal({
     return Array.from(new Set(locked));
   }, [isAdmin, draft.centerIds, editableCenterIds]);
 
-  useEffect(() => {
-    if (!visible) return;
-    setHistory({ items: [initialDraft], index: 0, source: initialDraft });
-    setSelectedSlideIndex(0);
-    setSelectedElements([]);
-    setMultiSelectMode(false);
-    setDebugMode(false);
-    setEditingTextId(null);
-    setElementMenu(null);
-    setSlideMenuIndex(null);
-    setShowDiscardConfirm(false);
-    setEditorMode('visual');
-    setJsonText(serializeTemplateLayout(initialDraft));
-    setJsonViewMode('tree');
-    setJsonFocusPath(null);
-    setShowSongPicker(false);
-    setDraftMediaFolderKey(newDraftMediaFolderKey());
-    setUploadingField(null);
-    setError(null);
-  }, [visible, initialDraft]);
+  // Start from a clean editor each time it opens or the template changes (adjusted during render).
+  const [openedWith, setOpenedWith] = useState<{ visible: boolean; draft: typeof initialDraft | null }>({ visible: false, draft: null });
+  if (openedWith.visible !== visible || openedWith.draft !== initialDraft) {
+    setOpenedWith({ visible, draft: initialDraft });
+    if (visible) {
+      setHistory({ items: [initialDraft], index: 0, source: initialDraft });
+      setSelectedSlideIndex(0);
+      setSelectedElements([]);
+      setMultiSelectMode(false);
+      setDebugMode(false);
+      setEditingTextId(null);
+      setElementMenu(null);
+      setSlideMenuIndex(null);
+      setShowDiscardConfirm(false);
+      setEditorMode('visual');
+      setJsonText(serializeTemplateLayout(initialDraft));
+      setJsonViewMode('tree');
+      setJsonFocusPath(null);
+      setShowSongPicker(false);
+      setDraftMediaFolderKey(newDraftMediaFolderKey());
+      setUploadingField(null);
+      setError(null);
+    }
+  }
 
   const mediaFolder = useMemo(
     () => buildTemplateMediaFolder(templateId, draftMediaFolderKey, draft.name),
@@ -596,7 +601,7 @@ export function TemplateEditorModal({
     [updateTextOverlay],
   );
 
-  const keyStateRef = useRef({
+  const keyStateRef = useLatestRef({
     draft,
     currentSlide,
     currentSlideIndex,
@@ -607,17 +612,6 @@ export function TemplateEditorModal({
     showDiscardConfirm,
     debugMode,
   });
-  keyStateRef.current = {
-    draft,
-    currentSlide,
-    currentSlideIndex,
-    validatedSelections,
-    editingTextId,
-    elementMenu,
-    slideMenuIndex,
-    showDiscardConfirm,
-    debugMode,
-  };
 
   useWebKeyEvents(
     (event) => {
@@ -948,7 +942,7 @@ export function TemplateEditorModal({
       }
     } else {
       const listKey = ref.kind === 'text' ? 'text' : ref.kind === 'image' ? 'images' : ref.kind === 'video' ? 'videos' : 'audios';
-      const list = (currentSlide as unknown as Record<string, Array<{ id: string }> | undefined>)[listKey] || [];
+      const list = (currentSlide as unknown as Record<string, { id: string }[] | undefined>)[listKey] || [];
       const index = list.findIndex((item) => item.id === ref.id);
       if (index >= 0) {
         path = `/slides/${currentSlideIndex}/${listKey}/${index}`;

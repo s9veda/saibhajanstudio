@@ -104,7 +104,7 @@ export function normalizeWysiwygHtml(rawHtml: string): string {
     .replace(/<\/\s*em\s*>/gi, '</i>');
 
   // Track open <font>/<span> tags so only colored ones emit </c>
-  const tagStack: Array<'color' | 'drop'> = [];
+  const tagStack: ('color' | 'drop')[] = [];
   html = html.replace(/<(\/?)\s*(font|span)(\b[^>]*)?>/gi, (_match, slash: string, _name: string, attrs = '') => {
     if (slash) {
       const kind = tagStack.pop();

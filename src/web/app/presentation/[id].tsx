@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 
-// Disable iOS system back gesture (swipe from left edge) to allow custom swipe navigation
-export const unstable_settings = {
-  ios: {
-    gestureEnabled: false,
-  },
-};
-
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Download, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
@@ -41,7 +34,6 @@ import {
   type PresentationSession,
   type PresentationTemplate,
   type PresentationTemplateSlide,
-  type PresentationTextStyle,
 } from '../../lib/presentation';
 import { confirmAction } from '../../lib/alerts';
 import { navigateBackOrReplace } from '../../lib/navigation';
@@ -85,6 +77,14 @@ import { fetchSingers, getCachedSingersSync, type Singer } from '../../lib/singe
 import { hasOpenModalDialog, useWebKeyEvents } from '../../lib/webKeyboard';
 import { Text } from '../../components/AppText';
 import { fg, themed } from '@saicommons/drawer';
+import { useLatestRef } from '../../hooks/useLatestRef';
+
+// Disable iOS system back gesture (swipe from left edge) to allow custom swipe navigation
+export const unstable_settings = {
+  ios: {
+    gestureEnabled: false,
+  },
+};
 
 type PresentationDeckSlide =
   | { kind: 'song'; songIndex: number }
@@ -148,8 +148,7 @@ export default function SessionPresentationScreen() {
   const { items: liveItems, isLoading: isLiveSessionLoading } = useLiveSession();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useLatestRef(t);
   const initialTemplates = getCachedPresentationTemplatesSync();
   const [rawTemplates, setRawTemplates] = useState<PresentationTemplate[]>(() => initialTemplates ?? []);
   const templates = useMemo(() => filterTemplatesForUser(rawTemplates, user), [rawTemplates, user]);
@@ -194,6 +193,7 @@ export default function SessionPresentationScreen() {
   const [isDraggingDivider, setIsDraggingDivider] = useState(false);
   const [isDividerVisible, setIsDividerVisible] = useState(false);
   const dividerVisibilityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDraggingDividerRef = useRef(false);
   const [slideNavVisible, setSlideNavVisible] = useState(true);
   const slideNavTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mouseStartYRef = useRef<number | null>(null);
@@ -239,15 +239,14 @@ export default function SessionPresentationScreen() {
   const [isLoadingSession, setIsLoadingSession] = useState(
     () => !(id === 'live' || (isSingleSong ? Boolean(initialSong) : Boolean(initialSession))),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
+  const isMissingSongId = isSingleSong && !songId;
+  const error = isMissingSongId ? t('presentations.unableToLoadLyrics') : loadError;
   const rawSelectedTemplate = templates.find((template) => template.id === selectedTemplateId) || null;
   const [resolvedSelectedTemplate, setResolvedSelectedTemplate] = useState<PresentationTemplate | null>(rawSelectedTemplate);
   useEffect(() => {
     let isActive = true;
-    if (!rawSelectedTemplate) {
-      setResolvedSelectedTemplate(null);
-      return undefined;
-    }
+    if (!rawSelectedTemplate) return undefined;
     void resolveTemplateForOffline(rawSelectedTemplate)
       .then((resolved) => {
         if (isActive) setResolvedSelectedTemplate(resolved);
@@ -331,7 +330,10 @@ export default function SessionPresentationScreen() {
     ? index < referenceIndex ? activeSession?.items[0] : undefined
     : activeSession?.items[currentSongIndex + 1];
   const currentSongId = currentItem?.songId;
-  const song = currentSongId && loadedSong?.id === currentSongId ? loadedSong.song : null;
+  // Show the cached copy of a bhajan while its latest version loads.
+  const song = !currentSongId
+    ? null
+    : loadedSong?.id === currentSongId ? loadedSong.song : isSingleSong ? null : getCachedSongSync(currentSongId);
   const nextSongId = nextItem?.songId;
   const nextSong = !nextSongId
     ? null
@@ -358,35 +360,18 @@ export default function SessionPresentationScreen() {
   const titleTextStyle = templateTextStyle(titleStyle, { fontSize: 48, color: colors.white, fontWeight: '700' }, canvasScale);
   const lyricsTextStyle = templateTextStyle(lyricsStyle, { fontSize: 36, color: '#F7F4EC', fontWeight: '700' }, canvasScale);
   const meaningTextStyle = templateTextStyle(translationStyle, { fontSize: 24, color: colors.white, fontWeight: '400' }, canvasScale);
-  const scaledLyricsTextStyle = useMemo(
-    () => ({ ...lyricsTextStyle, fontSize: lyricsTextStyle.fontSize * lyricsZoom }),
-    [lyricsTextStyle, lyricsZoom],
-  );
-  const scaledMeaningTextStyle = useMemo(
-    () => ({ ...meaningTextStyle, fontSize: meaningTextStyle.fontSize * meaningZoom }),
-    [meaningTextStyle, meaningZoom],
-  );
+  const scaledLyricsTextStyle = { ...lyricsTextStyle, fontSize: lyricsTextStyle.fontSize * lyricsZoom };
+  const scaledMeaningTextStyle = { ...meaningTextStyle, fontSize: meaningTextStyle.fontSize * meaningZoom };
   // Memoized RenderHtml props to prevent TRenderEngineProvider warnings
   const renderHtmlDefaultTextProps = useMemo(() => ({ selectable: false }), []);
-  const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as Array<'fontSize'>, []);
-  const lyricsBaseStyle = useMemo(
-    () => ({ ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * SLIDE_LYRICS_LINE_HEIGHT_RATIO }),
-    [scaledLyricsTextStyle],
-  );
-  const meaningBaseStyle = useMemo(
-    () => ({ ...scaledMeaningTextStyle, lineHeight: scaledMeaningTextStyle.fontSize * SLIDE_MEANING_LINE_HEIGHT_RATIO }),
-    [scaledMeaningTextStyle],
-  );
-  const lyricsSource = useMemo(
-    () => ({
-      html: buildSlideLyricsHtml({
-        title: song?.name || currentItem?.songName || '',
-        lyrics: song?.lyrics || '',
-        fallbackText: t('songs.noLyricsYet'),
-      }),
-    }),
-    [song?.name, song?.lyrics, currentItem?.songName, t],
-  );
+  const renderHtmlIgnoredStyles = useMemo(() => ['fontSize'] as 'fontSize'[], []);
+  const lyricsBaseStyle = { ...scaledLyricsTextStyle, lineHeight: scaledLyricsTextStyle.fontSize * SLIDE_LYRICS_LINE_HEIGHT_RATIO };
+  const meaningBaseStyle = { ...scaledMeaningTextStyle, lineHeight: scaledMeaningTextStyle.fontSize * SLIDE_MEANING_LINE_HEIGHT_RATIO };
+  const lyricsTitle = song?.name || currentItem?.songName || '';
+  const lyricsText = song?.lyrics || '';
+  const noLyricsText = t('songs.noLyricsYet');
+  const lyricsHtml = buildSlideLyricsHtml({ title: lyricsTitle, lyrics: lyricsText, fallbackText: noLyricsText });
+  const lyricsSource = useMemo(() => ({ html: lyricsHtml }), [lyricsHtml]);
   const meaningSource = useMemo(
     () => ({ html: nativeHtml(song?.meaning?.trim() || '') }),
     [song?.meaning],
@@ -450,21 +435,15 @@ export default function SessionPresentationScreen() {
   useEffect(() => {
     if (id === 'live') return;
     if (isSingleSong) {
-      if (!songId) {
-        setIsLoadingSession(false);
-        setError(tRef.current('presentations.unableToLoadLyrics'));
-        return;
-      }
-      if (!initialSong) {
-        setIsLoadingSession(true);
-      }
+      if (!songId) return;
+      const cachedSong = getCachedSongSync(songId);
       let isActive = true;
       void fetchSong(songId)
         .then((loaded) => {
           if (isActive) setLoadedSong({ id: songId, song: loaded });
         })
         .catch((cause: unknown) => {
-          if (isActive && !initialSong) {
+          if (isActive && !cachedSong) {
             setError(cause instanceof Error ? cause.message : tRef.current('presentations.unableToLoadLyrics'));
           }
         })
@@ -489,7 +468,7 @@ export default function SessionPresentationScreen() {
     return () => {
       isActive = false;
     };
-  }, [id, isSingleSong, songId]);
+  }, [id, isSingleSong, songId, tRef]);
 
   useEffect(() => {
     let isActive = true;
@@ -507,7 +486,7 @@ export default function SessionPresentationScreen() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [tRef]);
 
   const sessionTemplateId = !isSingleSong && id !== 'live' ? session?.templateId : undefined;
   useEffect(() => {
@@ -523,9 +502,6 @@ export default function SessionPresentationScreen() {
     if (!currentSongId || isSingleSong) return;
     let isActive = true;
     const cachedSnapshot = getCachedSongSync(currentSongId);
-    if (cachedSnapshot) {
-      setLoadedSong({ id: currentSongId, song: cachedSnapshot });
-    }
     void fetchSong(currentSongId)
       .then((loaded) => {
         if (isActive) setLoadedSong({ id: currentSongId, song: loaded });
@@ -538,7 +514,7 @@ export default function SessionPresentationScreen() {
     return () => {
       isActive = false;
     };
-  }, [currentSongId, isSingleSong]);
+  }, [currentSongId, isSingleSong, tRef]);
 
   useEffect(() => {
     if (!nextSongId || isSingleSong) return;
@@ -603,7 +579,6 @@ export default function SessionPresentationScreen() {
   const dividerCanvasScaleRef = useRef(0);
   const dividerYRef = useRef<number | null>(null);
   const dividerStartYRef = useRef<number | null>(null);
-  const isDraggingDividerRef = useRef(false);
   useEffect(() => {
     deckLength.current = deck.length;
     showTemplatePickerRef.current = showTemplatePicker;
@@ -633,7 +608,7 @@ export default function SessionPresentationScreen() {
       cancelLabel: tRef.current('presentations.confirmExitStay'),
       onConfirm: exitPresentation,
     });
-  }, [exitPresentation, id]);
+  }, [exitPresentation, id, tRef]);
 
   useWebKeyEvents((event) => {
     if (!showTemplatePickerRef.current && hasOpenModalDialog()) return false;
@@ -705,6 +680,8 @@ export default function SessionPresentationScreen() {
     ));
   }, []);
 
+  // Gesture callbacks read refs only while a gesture is running, never during render.
+  // eslint-disable-next-line react-hooks/refs
   const [swipeResponder] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onStartShouldSetPanResponderCapture: (_, gesture) => shouldCaptureHorizontalSwipe(gesture.dx, gesture.dy),
@@ -719,6 +696,8 @@ export default function SessionPresentationScreen() {
     onPanResponderTerminate: (_, gesture) => handleSwipeEnd(gesture.dx, gesture.dy, gesture.vx),
   }));
 
+  // Gesture callbacks read refs only while a gesture is running, never during render.
+  // eslint-disable-next-line react-hooks/refs
   const [dividerResponder] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => dividerHasMeaningRef.current && !isDraggingDividerRef.current,
     onMoveShouldSetPanResponderCapture: (_, gesture) => dividerHasMeaningRef.current && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 2,
@@ -792,7 +771,7 @@ export default function SessionPresentationScreen() {
       window.removeEventListener('mouseleave', handleDividerMouseUpRef.current);
       showDividerTemporarily();
     };
-  }, []);
+  }, [showDividerTemporarily]);
 
   const handleDividerMouseDown = (e: MouseEvent) => {
     e.preventDefault();
@@ -818,7 +797,7 @@ export default function SessionPresentationScreen() {
   const isPresentationLoading = id === 'live'
     ? isLiveSessionLoading
     : isSingleSong
-      ? isLoadingSession || loadedSong?.id !== songId
+      ? !isMissingSongId && (isLoadingSession || loadedSong?.id !== songId)
       : isLoadingSession || session?.id !== id;
   const presentationAudio = usePresentationAudio({
     enabled: !isPresentationLoading && Boolean(activeSession) && deck.length > 0,

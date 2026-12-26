@@ -265,19 +265,20 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
   const canManageSongs = user?.role === 'editor' || user?.role === 'admin';
   const userId = user?.id;
 
+  // Swap in the new account's cached data during render, so the previous account's is never painted.
+  const [pitchAccountId, setPitchAccountId] = useState(userId);
+  if (pitchAccountId !== userId) {
+    setPitchAccountId(userId);
+    const cached = userId ? getCachedSingerSongPitchesSync() : null;
+    setPitches(cached ?? []);
+    setHasLoadedPitches(Boolean(cached));
+    setSingers(userId ? (getCachedSingersSync() ?? []) : []);
+  }
+
   useEffect(() => {
-    if (!userId) {
-      setPitches([]);
-      setSingers([]);
-      setHasLoadedPitches(false);
-      return;
-    }
+    if (!userId) return;
     let isActive = true;
     const scope = getActiveCacheScope();
-    const cachedPitches = getCachedSingerSongPitchesSync();
-    setPitches(cachedPitches ?? []);
-    setHasLoadedPitches(Boolean(cachedPitches));
-    setSingers(getCachedSingersSync() ?? []);
     const unsubPitches = appCache.subscribe<SingerSongPitch[]>(CACHE_KEYS.pitchesAll(scope), (entry) => {
       if (isActive && entry?.value) {
         setPitches(entry.value);

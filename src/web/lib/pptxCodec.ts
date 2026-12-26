@@ -437,7 +437,7 @@ export function parseRichTextParagraphs(input: string, defaultColor: string): St
     .replace(/<div(?:\s[^>]*)?>/gi, '');
 
   const paragraphs: StyledTextRun[][] = [[]];
-  const stateStack: Array<{ bold: boolean; italic: boolean; color: string }> = [
+  const stateStack: { bold: boolean; italic: boolean; color: string }[] = [
     { bold: false, italic: false, color: baseColor },
   ];
 
@@ -519,7 +519,7 @@ export interface ExtractedPptxMedia {
 
 export interface ParsedPptxSlide {
   background?: { type: 'color'; value: string } | { type: 'image'; filename: string; opacity?: number };
-  images: Array<{
+  images: {
     id: string;
     filename: string;
     x: number;
@@ -529,8 +529,8 @@ export interface ParsedPptxSlide {
     rotation?: number;
     opacity?: number;
     zIndex: number;
-  }>;
-  textBoxes: Array<{
+  }[];
+  textBoxes: {
     id: string;
     content: string;
     x: number;
@@ -546,8 +546,8 @@ export interface ParsedPptxSlide {
     verticalAlign?: 'top' | 'middle' | 'bottom';
     rotation?: number;
     zIndex: number;
-  }>;
-  videos: Array<{
+  }[];
+  videos: {
     id: string;
     filename: string;
     x: number;
@@ -555,8 +555,8 @@ export interface ParsedPptxSlide {
     width: number;
     height: number;
     zIndex: number;
-  }>;
-  audios: Array<{
+  }[];
+  audios: {
     id: string;
     filename: string;
     x: number;
@@ -564,7 +564,7 @@ export interface ParsedPptxSlide {
     width: number;
     height: number;
     zIndex: number;
-  }>;
+  }[];
 }
 
 export interface ParsedPptxResult {
@@ -994,7 +994,7 @@ export async function parsePptxBytes(data: Uint8Array | ArrayBuffer): Promise<Pa
                 }
               }
 
-              const runs: Array<{ text: string; bold: boolean; italic: boolean; color?: string; br?: boolean }> = [];
+              const runs: { text: string; bold: boolean; italic: boolean; color?: string; br?: boolean }[] = [];
               for (const pChild of para.children) {
                 if (pChild.localName === 'br') {
                   runs.push({ text: '', bold: false, italic: false, br: true });
@@ -1345,7 +1345,7 @@ class PptxWriter {
   private mediaByUrl = new Map<string, { zipPath: string; mimeType: string; ext: string }>();
   private mediaCounter = 0;
   private usedExts = new Map<string, string>();
-  private slideXmls: Array<{ xml: string; rels: ExportRel[] }> = [];
+  private slideXmls: { xml: string; rels: ExportRel[] }[] = [];
   private title: string;
   private loadMedia?: PptxMediaLoader;
   private transparentPngPath: string | null = null;

@@ -10,7 +10,7 @@ import { fg } from '@saicommons/drawer';
 export const BG_SWATCHES = ['#152D33', '#1A1A2E', '#008080', '#21483B', '#4A2C2A', '#1E293B'];
 export const TEXT_SWATCHES = ['#ffffff', '#F7F4EC', '#FB7832', '#E6C08B', '#97A338', '#CCCCCC'];
 
-export const ASPECT_RATIO_OPTIONS: Array<{ label: string; value: AspectRatio }> = [
+export const ASPECT_RATIO_OPTIONS: { label: string; value: AspectRatio }[] = [
   { label: '16:9 (1920×1080)', value: '16:9' },
   { label: '4:3 (1600×1200)', value: '4:3' },
 ];

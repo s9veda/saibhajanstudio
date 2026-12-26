@@ -75,7 +75,7 @@ const SAMPLE_SONG_TITLE = 'Om Sai Ram';
 const SAMPLE_SONG_LYRICS = 'Anandadayi Sai Ram\nParameshwara Partheeshwara';
 const SAMPLE_SONG_MEANING = 'Lord Sai grants bliss to all.';
 
-const SONG_STYLE_ITEMS: Array<{ key: SongStyleKey; label: string }> = [
+const SONG_STYLE_ITEMS: { key: SongStyleKey; label: string }[] = [
   { key: 'songTitleStyle', label: 'Title' },
   { key: 'songLyricsStyle', label: 'Lyrics' },
   { key: 'songTranslationStyle', label: 'Meaning' },

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
@@ -36,6 +36,7 @@ import { colors } from '../../lib/theme';
 import { useWebEscape } from '../../lib/webKeyboard';
 import { Text } from '../../components/AppText';
 import { fg, themed } from '@saicommons/drawer';
+import { useLatestRef } from '../../hooks/useLatestRef';
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -51,13 +52,11 @@ export default function SongDetailScreen() {
   const { user } = useAuth();
   const { refreshSongs } = useSongs();
   const { t } = useTranslation();
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useLatestRef(t);
   const canEdit = user?.role === 'editor' || user?.role === 'admin';
   const [isEditing, setIsEditing] = useState(false);
   const [song, setSong] = useState<Song | null>(() => (id ? getCachedSongSync(id) : null));
-  const songRef = useRef<Song | null>(song);
-  songRef.current = song;
+  const songRef = useLatestRef<Song | null>(song);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [isFavoritePending, setIsFavoritePending] = useState(false);
   const { items: liveItems, isLoading: isLiveLoading, addSong, removeSong } = useLiveSession();
@@ -71,16 +70,28 @@ export default function SongDetailScreen() {
   const [singers, setSingers] = useState<Singer[]>(() => (user?.id ? (getCachedSingersSync() ?? []) : []));
   const [hasLoadedPitches, setHasLoadedPitches] = useState<boolean>(() => Boolean(user?.id && getCachedSingerSongPitchesSync()));
 
-  useEffect(() => {
-    if (!user?.id) {
+  // Reset during render when the account or bhajan changes, so stale data is never painted.
+  const [pitchAccountId, setPitchAccountId] = useState(user?.id);
+  if (pitchAccountId !== user?.id) {
+    setPitchAccountId(user?.id);
+    if (user?.id) {
+      setHasLoadedPitches(Boolean(getCachedSingerSongPitchesSync()));
+    } else {
       setPitches([]);
       setSingers([]);
       setHasLoadedPitches(false);
-      return;
     }
+  }
+  const [shownId, setShownId] = useState(id);
+  if (shownId !== id) {
+    setShownId(id);
+    const cached = id ? getCachedSongSync(id) : null;
+    if (cached) setSong(cached);
+  }
+
+  useEffect(() => {
+    if (!user?.id) return;
     let isActive = true;
-    const cachedPitches = getCachedSingerSongPitchesSync();
-    setHasLoadedPitches(Boolean(cachedPitches));
     void Promise.all([
       fetchSingerSongPitches().catch(() => null),
       fetchSingers().catch(() => null),
@@ -143,9 +154,6 @@ export default function SongDetailScreen() {
   useEffect(() => {
     let isActive = true;
     const cachedSnapshot = id ? getCachedSongSync(id) : null;
-    if (cachedSnapshot) {
-      setSong((current) => (current?.id === id ? current : cachedSnapshot));
-    }
     void fetchSong(id)
       .then((loadedSong) => {
         if (isActive) {
@@ -161,7 +169,7 @@ export default function SongDetailScreen() {
     return () => {
       isActive = false;
     };
-  }, [id]);
+  }, [id, songRef, tRef]);
 
   useEffect(() => {
     player.replace(song?.audioLink?.trim() || null);

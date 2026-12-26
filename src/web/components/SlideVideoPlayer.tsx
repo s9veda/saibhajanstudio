@@ -155,9 +155,7 @@ export function SlideVideoPlayer({
       return (
         <View style={[styles.container, styles.audioBarWrap, style, { opacity }]}>
           {createElement('audio', {
-            ref: (node: HTMLAudioElement | null) => {
-              mediaRef.current = node;
-            },
+            ref: mediaRef,
             src: resolvedUrl,
             autoPlay: effectiveAutoPlay,
             loop: effectiveLoop,
@@ -183,9 +181,7 @@ export function SlideVideoPlayer({
         ]}
       >
         {createElement('video', {
-          ref: (node: HTMLVideoElement | null) => {
-            mediaRef.current = node;
-          },
+          ref: mediaRef,
           src: resolvedUrl,
           autoPlay: effectiveAutoPlay,
           loop: effectiveLoop,

@@ -43,6 +43,7 @@ The app runs on Android, iOS, and Web through React Native Web and Expo Router.
 - `hooks/usePresentationAudio.ts` drives slide audio; `i18n/index.tsx` and `i18n/translations.ts` hold the locale provider and dictionaries.
 - Localization: 8 locales (`en, es, hi, fr, it, ru, te, ta`) under `i18n/translations/<locale>/app.ts`; preference key `@saibhajanstudio_locale`. Tests require key and placeholder parity with `en`.
 - Web service worker (`src/public/sw.js`): caches app shell for navigations and same-origin static assets; leaves API calls and range requests to the app cache/browser.
+- Web install: `src/public/index.html` (HTML template for the single-page export) links `src/public/manifest.json` and `apple-touch-icon.png`.
 
 ## Caching
 

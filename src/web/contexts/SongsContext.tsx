@@ -18,6 +18,7 @@ import {
   type Song,
 } from '../lib/songs';
 import { appCache, CACHE_KEYS } from '../lib/cache';
+import { useLatestRef } from '../hooks/useLatestRef';
 
 const SAVED_SONGS_KEY = 'sai-bhajans:saved-song-ids';
 
@@ -38,8 +39,7 @@ const FavoriteSongsContext = createContext<FavoriteSongsValue | null>(null);
 
 export function SongsProvider({ children }: PropsWithChildren) {
   const { t } = useTranslation();
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useLatestRef(t);
   const initialCachedSongs = getCachedSongsSync();
   const [songs, setSongs] = useState<Song[]>(() => initialCachedSongs ?? []);
   const songsCountRef = useRef(initialCachedSongs?.length ?? 0);
@@ -72,7 +72,7 @@ export function SongsProvider({ children }: PropsWithChildren) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [tRef]);
 
   const toggleSavedSong = useCallback(async (songId: string) => {
     const currentIds = savedSongIdsRef.current;
@@ -139,7 +139,7 @@ export function SongsProvider({ children }: PropsWithChildren) {
       isActive = false;
       unsubscribe();
     };
-  }, []);
+  }, [tRef]);
 
   const catalogValue = useMemo(
     () => ({ songs, isLoading, error, refreshSongs }),

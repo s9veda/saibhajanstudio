@@ -136,7 +136,7 @@ export function clearFormattingInSelection(
   let after = content.slice(end);
 
   // Peel immediately enclosing inline tag pairs around the selection
-  const peelPairs: Array<[RegExp, RegExp]> = [
+  const peelPairs: [RegExp, RegExp][] = [
     [COLOR_OPEN_END_RE, COLOR_CLOSE_START_RE],
     [/<(?:b|strong)\s*>$/i, /^<\/(?:b|strong)\s*>/i],
     [/<(?:i|em)\s*>$/i, /^<\/(?:i|em)\s*>/i],

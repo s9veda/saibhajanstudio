@@ -88,7 +88,7 @@ export function TemplatePropertiesPanel({
 }: TemplatePropertiesPanelProps) {
   const { t } = useTranslation();
 
-  const songStyleTabs: Array<{ key: SongStyleKey; label: string }> = [
+  const songStyleTabs: { key: SongStyleKey; label: string }[] = [
     { key: 'songTitleStyle', label: t('templates.styleTitle') },
     { key: 'songLyricsStyle', label: t('templates.styleLyrics') },
     { key: 'songTranslationStyle', label: t('templates.styleMeaning') },

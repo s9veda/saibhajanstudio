@@ -106,7 +106,7 @@ Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIRE
 - `npm test` - All Node tests (`tests/*.test.mjs`), covering API route contracts, cache contracts, Turso client, web API integration, i18n, cache/kv storage, live session files, pitch filters, presentation lyrics/navigation/PPTX/templates, singer merge, song filters, alerts, sharing.
 - `npm run typecheck` - Root typecheck (includes tests and scripts).
 - `npm run typecheck:app` - App typecheck from `src` (excludes API).
-- `npm run lint` - Expo lint in `src`; currently fails on existing rule errors across several files. Do not add new errors; fix touched files where practical.
+- `npm run lint` - Expo lint in `src`; passes with no errors or warnings, keep it that way. For a ref that mirrors the latest props/state, use `web/hooks/useLatestRef.ts` instead of assigning `ref.current` during render.
 - `node --test tests/<file>.test.mjs` - Run one test file.
 - Contract tests import real route handlers with a fake `query`/`env`; update them when route contracts, validation, or cache headers change.
 - Tests must not need live Turso, R2, Sai Commons, or network access.

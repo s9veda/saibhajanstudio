@@ -16,6 +16,7 @@ import {
   type WysiwygSelectionState,
 } from '../../lib/wysiwygHtml';
 import { themed } from '@saicommons/drawer';
+import { useLatestRef } from '../../hooks/useLatestRef';
 
 interface InlineWysiwygTextProps {
   overlayId: string;
@@ -87,12 +88,9 @@ export function InlineWysiwygText({
   const editorRef = useRef<HTMLDivElement | null>(null);
   const lastEmittedRef = useRef<string | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
-  const onChangeRef = useRef(onChangeContent);
-  const onSelectionRef = useRef(onSelectionStateChange);
-  const onEndRef = useRef(onEndEdit);
-  onChangeRef.current = onChangeContent;
-  onSelectionRef.current = onSelectionStateChange;
-  onEndRef.current = onEndEdit;
+  const onChangeRef = useLatestRef(onChangeContent);
+  const onSelectionRef = useLatestRef(onSelectionStateChange);
+  const onEndRef = useLatestRef(onEndEdit);
 
   // Hydrate contentEditable HTML on mount, overlay switch, or external change
   useEffect(() => {
@@ -140,6 +138,8 @@ export function InlineWysiwygText({
 
     return () => {
       cancelAnimationFrame(rafId);
+      // The latest callback is the one to notify, so read the ref at cleanup time.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       onSelectionRef.current?.(EMPTY_WYSIWYG_SELECTION);
     };
     // Intentionally run only when switching which overlay is edited
@@ -162,7 +162,7 @@ export function InlineWysiwygText({
     };
     document.addEventListener('selectionchange', handleSelectionChange);
     return () => document.removeEventListener('selectionchange', handleSelectionChange);
-  }, []);
+  }, [onSelectionRef]);
 
   // Expose imperative formatting commands to the WYSIWYG toolbar
   useEffect(() => {
@@ -243,7 +243,7 @@ export function InlineWysiwygText({
     return () => {
       editorHandleRef.current = null;
     };
-  }, [editorHandleRef, overlayId]);
+  }, [editorHandleRef, overlayId, onChangeRef, onSelectionRef]);
 
   if (Platform.OS !== 'web') {
     return (

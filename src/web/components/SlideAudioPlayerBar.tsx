@@ -13,6 +13,7 @@ import { clampSeekTime, formatAudioTime } from '../lib/slideAudio';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
 import { themed } from '@saicommons/drawer';
+import { useLatestRef } from '../hooks/useLatestRef';
 
 export interface SlideAudioPlayerBarProps {
   track: ActiveAudioPlaybackState;
@@ -57,24 +58,19 @@ export function SlideAudioPlayerBar({
   const sliderMax = duration > 0 ? duration : 1;
   const progressRatio = duration > 0 ? Math.min(1, Math.max(0, displayTime / duration)) : 0;
 
-  const scrubberStateRef = useRef({
+  const scrubberStateRef = useLatestRef({
     canSeek,
     duration,
     trackWidth,
     onSeekTo,
     onInteraction,
   });
-  scrubberStateRef.current = {
-    canSeek,
-    duration,
-    trackWidth,
-    onSeekTo,
-    onInteraction,
-  };
   const touchStartXRef = useRef(0);
 
   const nativeScrubResponder = useMemo(
     () =>
+      // Gesture callbacks read refs only while a gesture is running, never during render.
+      // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onStartShouldSetPanResponder: () => scrubberStateRef.current.canSeek,
         onStartShouldSetPanResponderCapture: () => scrubberStateRef.current.canSeek,
@@ -110,7 +106,7 @@ export function SlideAudioPlayerBar({
           setScrubValue(null);
         },
       }),
-    [],
+    [scrubberStateRef],
   );
 
   const containerVariantStyle =

@@ -1,8 +1,6 @@
 import {
-  createElement,
   useMemo,
   type CSSProperties,
-  type ChangeEvent,
   type MutableRefObject,
 } from 'react';
 import {
@@ -310,24 +308,22 @@ export function TemplateWysiwygToolbar({
 
         <View style={styles.wysiwygBtnGroup}>
           {Platform.OS === 'web'
-            ? createElement('input', {
-                type: 'color',
-                value: activeColor,
-                disabled: !hasTextStyle,
-                'aria-label': t('templates.formatSelectionColor'),
-                title: t('templates.formatSelectionColor'),
-                onInput: (event: ChangeEvent<HTMLInputElement>) => {
-                  handleColor(event.target.value);
-                },
-                onChange: (event: ChangeEvent<HTMLInputElement>) => {
-                  handleColor(event.target.value);
-                },
-                style: {
+            ? (
+              <input
+                type="color"
+                value={activeColor}
+                disabled={!hasTextStyle}
+                aria-label={t('templates.formatSelectionColor')}
+                title={t('templates.formatSelectionColor')}
+                onInput={(event) => handleColor(event.currentTarget.value)}
+                onChange={(event) => handleColor(event.target.value)}
+                style={{
                   ...WEB_COLOR_SWATCH_INPUT_STYLE,
                   cursor: hasTextStyle ? 'pointer' : 'not-allowed',
                   opacity: hasTextStyle ? 1 : 0.4,
-                },
-              })
+                }}
+              />
+            )
             : null}
           {TEXT_SWATCHES.map((swatch) => {
             const isMatch = hasTextStyle && activeColor.toLowerCase() === swatch.toLowerCase();

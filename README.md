@@ -13,6 +13,7 @@ Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhaj
   - `lib/` - API clients, cache, presentation, PPTX, media, sharing, and utility code
 - `src/api/` - Cloudflare Worker API: routes, Turso client, R2 media, and types
 - `src/public/sw.js` - Web service worker for the app shell and static assets
+- `src/public/manifest.json`, `index.html` - Web app manifest and HTML template (install icons: `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`)
 - `src/vendor/` - Packed `@saicommons/drawer` tarball
 - `src/ios/`, `src/android/` - Generated native projects (Expo CNG, gitignored; do not edit)
 - `database/` - `schema.sql` for a fresh Turso/SQLite database
@@ -122,7 +123,7 @@ npm test
 npm run lint
 ```
 
-`npm run lint` currently reports existing errors from React Compiler/Expo rules across several files; do not add new ones. The i18n parity test in `tests/i18n.localization.test.mjs` checks that all 8 locales have the same keys and placeholders as English.
+`npm run lint` passes with no errors or warnings; keep it that way. The i18n parity test in `tests/i18n.localization.test.mjs` checks that all 8 locales have the same keys and placeholders as English.
 
 ## Docs
 

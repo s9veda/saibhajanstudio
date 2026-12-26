@@ -35,6 +35,7 @@ import { SlideAudioPlayerBar } from './SlideAudioPlayerBar';
 import { TemplateSlidePreview } from './TemplateSlidePreview';
 import { Text } from './AppText';
 import { fg, themed } from '@saicommons/drawer';
+import { useLatestRef } from '../hooks/useLatestRef';
 
 interface TemplatePreviewModalProps {
   visible: boolean;
@@ -101,8 +102,7 @@ export function TemplatePreviewModal({
     height: Math.round(slideDims.height * canvasScale),
   };
 
-  const scheduleOverlayHide = useCallback(() => {
-    setShowOverlay(true);
+  const startOverlayHideTimer = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
@@ -110,19 +110,32 @@ export function TemplatePreviewModal({
     }, OVERLAY_HIDE_DELAY_MS);
   }, []);
 
+  const scheduleOverlayHide = useCallback(() => {
+    setShowOverlay(true);
+    startOverlayHideTimer();
+  }, [startOverlayHideTimer]);
+
+  // Show the overlay again on open, close, and slide change (adjusted during render).
+  const [overlayKey, setOverlayKey] = useState({ visible, safeSlideIndex });
+  if (overlayKey.visible !== visible || overlayKey.safeSlideIndex !== safeSlideIndex) {
+    setOverlayKey({ visible, safeSlideIndex });
+    setShowOverlay(true);
+    if (!visible) {
+      setIsChromeHidden(false);
+      setIsWebFullscreen(false);
+    }
+  }
+
   useEffect(() => {
     if (!visible) {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-      setIsChromeHidden(false);
-      setIsWebFullscreen(false);
-      setShowOverlay(true);
       return;
     }
-    scheduleOverlayHide();
+    startOverlayHideTimer();
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, [visible, safeSlideIndex, scheduleOverlayHide]);
+  }, [visible, safeSlideIndex, startOverlayHideTimer]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -225,11 +238,12 @@ export function TemplatePreviewModal({
     visible,
   );
 
-  const navStateRef = useRef({ goPrevious, goNext, scheduleOverlayHide });
-  navStateRef.current = { goPrevious, goNext, scheduleOverlayHide };
+  const navStateRef = useLatestRef({ goPrevious, goNext, scheduleOverlayHide });
 
   const swipeResponder = useMemo(
     () =>
+      // Gesture callbacks read refs only while a gesture is running, never during render.
+      // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_event, gesture) =>
@@ -244,7 +258,7 @@ export function TemplatePreviewModal({
           }
         },
       }),
-    [],
+    [navStateRef],
   );
 
   const resolvedTitle = name || draft?.name || t('templates.untitled');

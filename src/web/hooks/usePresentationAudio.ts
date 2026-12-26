@@ -173,10 +173,7 @@ export function usePresentationAudio({
   }, [enabled, tracks, isMuted, releaseAllPlayers]);
 
   useEffect(() => {
-    if (!enabled || !primaryActiveTrack) {
-      setActiveTrack(null);
-      return;
-    }
+    if (!enabled || !primaryActiveTrack) return;
 
     const syncFromPlayer = () => {
       const player = playersRef.current.get(primaryActiveTrack.key)?.player;
@@ -351,7 +348,9 @@ export function usePresentationAudio({
   return {
     hasAudioTracks,
     activeAudioCount,
-    activeTrack,
+    // Never report a snapshot left over from a track that is no longer the active one.
+    activeTrack:
+      enabled && primaryActiveTrack && activeTrack?.trackKey === primaryActiveTrack.key ? activeTrack : null,
     isMuted,
     toggleMute,
     playActiveTracks,

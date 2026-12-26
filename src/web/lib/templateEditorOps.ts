@@ -765,8 +765,8 @@ function getOrderedSlideLayerRefs(
   slide: PresentationTemplateSlide,
   isReferenceSlide: boolean,
   aspectRatio: AspectRatio,
-): Array<{ ref: CanvasElementRef; zIndex: number; paintOrder: number }> {
-  const entries: Array<{ ref: CanvasElementRef; zIndex: number; paintOrder: number }> = [];
+): { ref: CanvasElementRef; zIndex: number; paintOrder: number }[] {
+  const entries: { ref: CanvasElementRef; zIndex: number; paintOrder: number }[] = [];
   let paintOrder = 0;
 
   for (const img of slide.images || []) {
