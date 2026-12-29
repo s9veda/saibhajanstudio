@@ -4,6 +4,7 @@ import {
   adjustLyricsZoom,
   clampSlideIndex,
   isEditableEventTarget,
+  isPickerEventTarget,
   nextSlideIndex,
   previousSlideIndex,
   resolveSwipeDirection,
@@ -71,6 +72,15 @@ describe('presentation keyboard and swipe navigation', () => {
     assert.equal(isEditableEventTarget({ tagName: 'TEXTAREA' }), true);
     assert.equal(isEditableEventTarget({ isContentEditable: true }), true);
     assert.equal(isEditableEventTarget({ tagName: 'DIV', getAttribute: () => 'button' }), false);
+  });
+
+  it('tells pickers, which should not swallow Escape, apart from text fields', () => {
+    assert.equal(isPickerEventTarget({ tagName: 'SELECT' }), true);
+    assert.equal(isPickerEventTarget({ tagName: 'INPUT', type: 'color' }), true);
+    assert.equal(isPickerEventTarget({ tagName: 'INPUT', type: 'text' }), false);
+    assert.equal(isPickerEventTarget({ tagName: 'INPUT', type: 'number' }), false);
+    assert.equal(isPickerEventTarget({ tagName: 'TEXTAREA' }), false);
+    assert.equal(isPickerEventTarget(null), false);
   });
 
   it('captures horizontal mobile swipes without interfering with vertical scroll', () => {

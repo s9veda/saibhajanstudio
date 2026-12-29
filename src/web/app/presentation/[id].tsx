@@ -236,6 +236,23 @@ export default function SessionPresentationScreen() {
   const isWide = windowWidth >= 720;
   const isCompact = windowWidth < 480;
   const isFullscreen = isChromeHidden || isWebFullscreen;
+  // Entering or leaving full screen shows the controls again (adjusted during render).
+  const [controlsFullscreen, setControlsFullscreen] = useState(isFullscreen);
+  if (controlsFullscreen !== isFullscreen) {
+    setControlsFullscreen(isFullscreen);
+    setSlideNavVisible(true);
+  }
+  // In full screen the controls fade after a few seconds; moving the cursor brings them back.
+  useEffect(() => {
+    if (!isFullscreen) return;
+    slideNavTimeoutRef.current = setTimeout(() => setSlideNavVisible(false), 3000);
+    const hasWindow = Platform.OS === 'web' && typeof window !== 'undefined';
+    if (hasWindow) window.addEventListener('mousemove', showSlideNavTemporarily);
+    return () => {
+      if (slideNavTimeoutRef.current) clearTimeout(slideNavTimeoutRef.current);
+      if (hasWindow) window.removeEventListener('mousemove', showSlideNavTemporarily);
+    };
+  }, [isFullscreen, showSlideNavTemporarily]);
   const [isLoadingSession, setIsLoadingSession] = useState(
     () => !(id === 'live' || (isSingleSong ? Boolean(initialSong) : Boolean(initialSession))),
   );
@@ -1179,31 +1196,32 @@ export default function SessionPresentationScreen() {
                     </View>
                   );
                 })()}
-                {nextItem ? (
-                  <View
-                    style={[
-                      styles.templateTextBox,
-                      bottomRightBox,
-                      styles.bottomText,
-                      bottomTagPadding,
-                      {
-                        zIndex: (bottomRightConfig?.zIndex ?? 24) + 1,
-                        justifyContent: templateVerticalJustify(bottomRightConfig?.verticalAlign),
-                      },
-                    ]}
-                  >
-                    <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
-                      {t('presentations.nextPrefix')} {nextSong?.name || nextItem.songName}
-                      {nextPitchDisplay.singerLabel ? (
-                        <Text style={nextItem.singerName ? { color: singerNameColor(nextItem.singerGender) } : undefined}>
-                          {' '}- {nextPitchDisplay.singerLabel}
-                        </Text>
-                      ) : null}
-                      {nextPitchDisplay.pitchLabel ? ` - ${nextPitchDisplay.pitchLabel}` : ''}
-                    </Text>
-                  </View>
-                ) : null}
               </>
+            ) : null}
+            {/* Who sings next: on bhajan slides, and on the slide just before the first bhajan. */}
+            {nextItem && (deckSlide.kind === 'song' || index === referenceIndex - 1) ? (
+              <View
+                style={[
+                  styles.templateTextBox,
+                  bottomRightBox,
+                  styles.bottomText,
+                  bottomTagPadding,
+                  {
+                    zIndex: (bottomRightConfig?.zIndex ?? 24) + 1,
+                    justifyContent: templateVerticalJustify(bottomRightConfig?.verticalAlign),
+                  },
+                ]}
+              >
+                <Text style={[bottomRightTextStyle, { textAlign: bottomRightConfig?.textAlign || 'right' }]}>
+                  {t('presentations.nextPrefix')} {nextSong?.name || nextItem.songName}
+                  {nextPitchDisplay.singerLabel ? (
+                    <Text style={nextItem.singerName ? { color: singerNameColor(nextItem.singerGender) } : undefined}>
+                      {' '}- {nextPitchDisplay.singerLabel}
+                    </Text>
+                  ) : null}
+                  {nextPitchDisplay.pitchLabel ? ` - ${nextPitchDisplay.pitchLabel}` : ''}
+                </Text>
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -1323,7 +1341,9 @@ export default function SessionPresentationScreen() {
               />
             </View>
           ) : null}
-          <View style={[styles.controls, styles.fullscreenControls, { bottom: Math.max(12, insets.bottom + 10), opacity: slideNavVisible ? 1 : 0 }]}>
+          <View
+            pointerEvents={slideNavVisible ? 'auto' : 'none'}
+            style={[styles.controls, styles.fullscreenControls, { bottom: Math.max(12, insets.bottom + 10), opacity: slideNavVisible ? 1 : 0 }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.previousSlide')}

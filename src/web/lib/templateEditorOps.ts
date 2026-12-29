@@ -1143,6 +1143,34 @@ export function trimTextOverlaysToContent(
   return nextSlide;
 }
 
+/**
+ * Widens each text overlay to the full slide, trims it around its text, and centers it
+ * horizontally, so text wraps only when it cannot fit across the slide.
+ * Locked and empty overlays are left unchanged.
+ */
+export function trimAndCenterTextOverlays(
+  slide: PresentationTemplateSlide,
+  refs: CanvasElementRef[],
+  aspectRatio: AspectRatio,
+  measurer?: TextOverlayMeasurer,
+): PresentationTemplateSlide {
+  const { width: slideW } = getSlideDimensions(aspectRatio);
+  const targets = refs.filter((ref) => (
+    ref.kind === 'text'
+    && !isElementLocked(slide, ref)
+    && Boolean((slide.text || []).find((item) => item.id === ref.id)?.content?.trim())
+  ));
+  const widened = targets.reduce(
+    (acc, ref) => updateElementBounds(acc, ref, { x: 0, width: slideW }, aspectRatio),
+    slide,
+  );
+  const trimmed = trimTextOverlaysToContent(widened, targets, aspectRatio, measurer);
+  return targets.reduce(
+    (acc, ref) => applyElementAlignment(acc, ref, 'center', aspectRatio),
+    trimmed,
+  );
+}
+
 export type ResizeDirection = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 /**

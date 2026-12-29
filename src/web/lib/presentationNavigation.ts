@@ -135,6 +135,18 @@ export function resolveSwipeDirection(dx: number, dy: number, vx = 0): 'next' | 
   return dx < 0 ? 'next' : 'previous';
 }
 
+/**
+ * True for form controls with no text to edit (dropdowns, color swatches, sliders, checkboxes).
+ * They keep focus after use, so Escape should still reach the surrounding editor.
+ */
+export function isPickerEventTarget(target: unknown): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const element = target as { tagName?: string; type?: string };
+  const tagName = element.tagName?.toUpperCase();
+  if (tagName === 'SELECT') return true;
+  return tagName === 'INPUT' && ['color', 'range', 'checkbox', 'radio'].includes(element.type?.toLowerCase() ?? '');
+}
+
 export function isEditableEventTarget(target: unknown): boolean {
   if (!target || typeof target !== 'object') return false;
   const element = target as {

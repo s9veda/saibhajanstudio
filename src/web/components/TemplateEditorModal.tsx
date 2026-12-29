@@ -20,7 +20,7 @@ import type {
   PresentationTextStyle,
   PresentationVideoOverlay,
 } from '../lib/presentation';
-import { isEditableEventTarget, isEscapeKey } from '../lib/presentationNavigation';
+import { isEditableEventTarget, isPickerEventTarget, isEscapeKey } from '../lib/presentationNavigation';
 import { measureTextOverlayInDom } from '../lib/measureSlideText';
 import {
   EMPTY_WYSIWYG_SELECTION,
@@ -32,7 +32,6 @@ import { invalidateTemplateFolderMedia } from '../lib/templateFiles';
 import type { AccountCenter } from '../lib/singers';
 import type { Song } from '../lib/songs';
 import {
-  applyElementAlignment,
   applyGroupAlignment,
   buildImportedSongOverlays,
   cloneClipboardItems,
@@ -48,6 +47,7 @@ import {
   reorderSlidesKeepRef,
   resolveSongStyleForKey,
   setElementsLocked,
+  trimAndCenterTextOverlays,
   trimTextOverlaysToContent,
   updateElementBounds,
   type CanvasElementRef,
@@ -615,7 +615,11 @@ export function TemplateEditorModal({
 
   useWebKeyEvents(
     (event) => {
-      if (isEditableEventTarget(event.target)) {
+      const escapeFromPicker = isEscapeKey(event) && isPickerEventTarget(event.target);
+      if (escapeFromPicker) {
+        (event.target as HTMLElement).blur();
+      }
+      if (!escapeFromPicker && isEditableEventTarget(event.target)) {
         if (isEscapeKey(event) && keyStateRef.current.editingTextId) {
           setEditingTextId(null);
           return true;
@@ -1126,18 +1130,9 @@ export function TemplateEditorModal({
         if (textRefs.length === 0) return;
         setSelectedElements(textRefs);
         setEditingTextId(null);
-        updateSlideAt(currentSlideIndex, (slide) => {
-          const trimmed = trimTextOverlaysToContent(
-            slide,
-            textRefs,
-            draft.aspectRatio,
-            measureTextOverlayInDom,
-          );
-          return textRefs.reduce(
-            (acc, ref) => applyElementAlignment(acc, ref, 'center', draft.aspectRatio),
-            trimmed,
-          );
-        });
+        updateSlideAt(currentSlideIndex, (slide) =>
+          trimAndCenterTextOverlays(slide, textRefs, draft.aspectRatio, measureTextOverlayInDom),
+        );
       }}
       canvasMaxWidth={canvasMaxWidth}
       canvasMaxHeight={canvasMaxHeight}

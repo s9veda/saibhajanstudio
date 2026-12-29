@@ -312,10 +312,24 @@ export async function exportPresentationToPptx(
     }
   });
 
+  const nextText = (index: number): string | undefined => {
+    const item = session.items[index];
+    if (!item) return undefined;
+    const song = songsMap.get(item.songId);
+    const display = formatSongSlidePitchDisplay({
+      singerName: item.singerName,
+      pitch: item.pitch,
+      refGents: song?.refGents,
+      refLadies: song?.refLadies,
+      gentsLabel: options.labels.gentsLabel,
+      ladiesLabel: options.labels.ladiesLabel,
+    });
+    const parts = [song?.name || item.songName, display.singerLabel, display.pitchLabel].filter(Boolean);
+    return parts.length > 0 ? `${options.labels.nextPrefix} ${parts.join(' - ')}` : undefined;
+  };
+
   const songs: PptxSongSlideData[] = session.items.map((item, idx) => {
     const song = songsMap.get(item.songId);
-    const nextItem = session.items[idx + 1];
-    const nextSong = nextItem ? songsMap.get(nextItem.songId) : undefined;
     const pitchDisplay = formatSongSlidePitchDisplay({
       singerName: item.singerName,
       pitch: item.pitch,
@@ -329,22 +343,7 @@ export async function exportPresentationToPptx(
       ? `${options.labels.currentPrefix} ${currentParts.join(' - ')}`
       : undefined;
 
-    const nextPitchDisplay = nextItem
-      ? formatSongSlidePitchDisplay({
-          singerName: nextItem.singerName,
-          pitch: nextItem.pitch,
-          refGents: nextSong?.refGents,
-          refLadies: nextSong?.refLadies,
-          gentsLabel: options.labels.gentsLabel,
-          ladiesLabel: options.labels.ladiesLabel,
-        })
-      : {};
-    const nextParts = nextItem
-      ? [nextSong?.name || nextItem.songName, nextPitchDisplay.singerLabel, nextPitchDisplay.pitchLabel].filter(Boolean)
-      : [];
-    const bottomRightText = nextParts.length > 0
-      ? `${options.labels.nextPrefix} ${nextParts.join(' - ')}`
-      : undefined;
+    const bottomRightText = nextText(idx + 1);
 
     return {
       title: song?.name || item.songName || '',
@@ -363,6 +362,7 @@ export async function exportPresentationToPptx(
     sessionName: session.name || 'Presentation',
     template: options.template,
     songs,
+    openingText: nextText(0),
     loadMedia,
   });
   return savePptxFile(bytes, session.name || 'Presentation', options.labels.dialogTitle);

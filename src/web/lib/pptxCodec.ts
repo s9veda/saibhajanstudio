@@ -1509,6 +1509,8 @@ class PptxWriter {
       isReferencePreview?: boolean;
       song?: PptxSongSlideData;
       extraAudio?: PresentationAudioOverlay;
+      /** "Next" tag for a template slide that leads into the first bhajan. */
+      nextInfo?: { text: string; style?: PresentationTextStyle };
     },
   ): Promise<void> {
     const rels: ExportRel[] = [
@@ -1724,6 +1726,8 @@ class PptxWriter {
       pushStyledBox('Translation', slideTemplate?.songTranslationStyle, defaults.songTranslationStyle, options.song.meaning);
       pushStyledBox('Current Info', slideTemplate?.bottomLeftTextStyle, defaults.bottomLeftTextStyle, options.song.bottomLeftText, undefined, true);
       pushStyledBox('Next Info', slideTemplate?.bottomRightTextStyle, defaults.bottomRightTextStyle, options.song.bottomRightText, undefined, true);
+    } else if (options?.nextInfo) {
+      pushStyledBox('Next Info', options.nextInfo.style, defaults.bottomRightTextStyle, options.nextInfo.text, undefined, true);
     }
 
     const xml =
@@ -1951,6 +1955,8 @@ export async function buildPresentationPptxBytes(options: {
   sessionName: string;
   template: PresentationTemplate | null;
   songs: PptxSongSlideData[];
+  /** Shown bottom right on the slide before the first bhajan, when there is one. */
+  openingText?: string;
   loadMedia?: PptxMediaLoader;
 }): Promise<Uint8Array> {
   const aspectRatio: AspectRatio = options.template?.aspectRatio === '4:3' ? '4:3' : '16:9';
@@ -1964,8 +1970,12 @@ export async function buildPresentationPptxBytes(options: {
   const outroSlides = templateSlides.slice(refIdx + 1);
   let isFirst = true;
 
-  for (const intro of introSlides) {
+  for (const [introIndex, intro] of introSlides.entries()) {
+    const leadsIntoBhajans = introIndex === introSlides.length - 1 && options.songs.length > 0;
     await writer.addRenderedSlide(intro, {
+      nextInfo: leadsIntoBhajans && options.openingText
+        ? { text: options.openingText, style: referenceSlide?.bottomRightTextStyle || options.template?.bottomRightTextStyle }
+        : undefined,
       extraAudio: isFirst ? options.template?.backgroundAudio : undefined,
     });
     isFirst = false;

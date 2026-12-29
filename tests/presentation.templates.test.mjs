@@ -56,6 +56,7 @@ import {
   pasteClipboardItems,
   reorderSlidesKeepRef,
   setElementsLocked,
+  trimAndCenterTextOverlays,
   trimTextOverlaysToContent,
   updateElementBounds,
 } from '../src/web/lib/templateEditorOps.ts';
@@ -1272,5 +1273,30 @@ describe('presentation template layout and draft helpers', () => {
       nativeHtml(normalized),
       'Om <span style="color: #FB7832"><b>Sai</b></span><br /><span style="color: #E6C08B"><i><u>Ram</u></i></span> !',
     );
+  });
+});
+
+describe('trim and center all text', () => {
+  it('measures at full slide width before trimming, then centers', () => {
+    const slide = {
+      text: [
+        { id: 'title', content: 'A long welcome line', x: 100, y: 200, width: 120, height: 300 },
+        { id: 'empty', content: '  ', x: 10, y: 10, width: 120, height: 40 },
+      ],
+    };
+    const widths = [];
+    const result = trimAndCenterTextOverlays(
+      slide,
+      [{ kind: 'text', id: 'title' }, { kind: 'text', id: 'empty' }],
+      '16:9',
+      (_overlay, maxWidth) => {
+        widths.push(maxWidth);
+        return { width: 600, height: 80 };
+      },
+    );
+    assert.deepEqual(widths, [1920]);
+    const [title, empty] = result.text;
+    assert.deepEqual([title.x, title.y, title.width, title.height], ['660px', '200px', '600px', '80px']);
+    assert.deepEqual([empty.x, empty.width], [10, 120]);
   });
 });

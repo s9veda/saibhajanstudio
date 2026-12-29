@@ -166,6 +166,7 @@ describe('PPTX XML codec, template import/export, and presentation export', () =
     const bytes = await buildPresentationPptxBytes({
       sessionName: 'Thursday Bhajans',
       template,
+      openingText: 'Next: Ganesha Sharanam - Ravi - C',
       songs: [
         {
           title: 'Ganesha Sharanam',
@@ -193,6 +194,8 @@ describe('PPTX XML codec, template import/export, and presentation export', () =
     const s4 = await zip.file('ppt/slides/slide4.xml').async('string');
     assert.equal(zip.file('ppt/slides/slide5.xml'), null);
     assert.ok(s1.includes('Intro Slide'));
+    assert.ok(s1.includes('Next: Ganesha Sharanam - Ravi - C'));
+    assert.ok(!s4.includes('Next:'));
     assert.ok(s2.includes('Ganesha Sharanam'));
     assert.ok(s2.includes('Surrender to Lord Ganesha.'));
     assert.ok(s2.includes('Current: Ravi - C'));

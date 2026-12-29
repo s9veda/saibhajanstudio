@@ -137,6 +137,13 @@ export function TemplatePreviewModal({
     };
   }, [visible, safeSlideIndex, startOverlayHideTimer]);
 
+  // Moving the cursor brings the faded controls back.
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    window.addEventListener('mousemove', scheduleOverlayHide);
+    return () => window.removeEventListener('mousemove', scheduleOverlayHide);
+  }, [visible, scheduleOverlayHide]);
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const handleFsChange = () => {
