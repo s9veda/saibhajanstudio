@@ -45,7 +45,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - `src/web/` is the shared Expo Router app for web, iOS, and Android. The router root is `web/app` (set in `src/app.json`), so screens live in `src/web/app/`.
 - Keep non-route code outside `src/web/app/`: `components/`, `contexts/`, `hooks/`, `i18n/`, `lib/`.
 - `src/api/` is a Cloudflare Worker API (routes in `routes/`, dispatch in `index.ts`, Turso client in `turso.ts`, HTTP/cache/CORS in `http.ts`, R2 media in `routes/media.ts`).
-- `src/web/wrangler.jsonc` serves the static web export from `src/dist` on `saibhajanstudio.s9veda.org/*` with SPA fallback.
+- `src/web/cloudflare.config.ts` serves the static web export from `src/dist` on `saibhajanstudio.s9veda.org/*` with SPA fallback.
 - `database/schema.sql` creates missing tables and is safe to re-run. It describes the current tables; there are no migrations and no columns added at runtime.
 - Root `package.json` wraps scripts in `scripts/` with `scripts/app-env.mjs`. `src/package.json` has app scripts; `src/api/package.json` has API scripts.
 - Generated `src/ios` and `src/android` are gitignored. Do not edit them.
@@ -58,7 +58,7 @@ Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIRE
 - `scripts/app-env.mjs` loads `env/.dev.vars` or `env/.prod.vars`, then an optional `.<platform>` override (`.web`, `.ios`, `.android`). It forwards only whitelisted public variables.
 - Public app variables: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_MEDIA_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`, `EXPO_PUBLIC_ENABLE_REVIEW_LOGIN`, `EXPO_PUBLIC_ANDROID_SSO_SHA256`, and `EXPO_PUBLIC_EXTERNAL_SOURCE_URL` (admin song import).
 - API Worker secrets/vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `MEDIA_PUBLIC_BASE_URL`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `ACCOUNT_CLEANUP_SECRET`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `scripts/deploy-api.sh` also forwards `ALLOWED_ORIGINS`.
-- Local API: `npm run api:dev` starts `wrangler dev` on `http://localhost:8787` with `env/.dev.vars` and optional `env/.dev.vars.api`.
+- Local API: `npm run api:dev` starts `cf dev` on `http://localhost:8787` with `env/.dev.vars` and optional `env/.dev.vars.api`.
 - Deploy API: `bash scripts/deploy-api.sh` requires `env/.prod.vars` (+ optional `env/.prod.vars.api`) with non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, and uploads the listed vars as secrets. `npm run api:deploy` deploys without secret injection.
 - EAS production builds read `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` through `src/eas-app-env.cjs`. `scripts/upload-native-config.mjs` sets these from `env/.prod.vars` during `build-ios.sh` / `build-android.sh`. Dev/preview profiles set `EXPO_NO_DOTENV=1`; EAS builds do not read local env files.
 
@@ -84,7 +84,7 @@ Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIRE
 - `createdBy`/`updatedBy` are emails: `privacy.ts` returns all to admins and only the caller's own to others. A client read that needs to know ownership sends `readHeaders()`, and its cache keys must be expired on account change (`setActiveCacheScope` in `lib/cache.ts`).
 - Song routes take `raga`, `refGents`, and `refLadies` (stored as `raaga`, `reference_gents_pitch`, `reference_ladies_pitch`); required fields on create are name, language, deity, lyrics. Pitch format validation lives in `routes/pitches.ts` (`isValidPitch`).
 - Schema changes: update `database/schema.sql` to the final table definitions. Do not add compatibility code or runtime migrations.
-- R2 binding is `saibhajanstudio_media` (`src/api/wrangler.jsonc`, bucket `saibhajanstudio-media`). R2 CORS rules are in `src/api/r2-cors.json`.
+- R2 binding is `saibhajanstudio_media` (`src/api/cloudflare.config.ts`, bucket `saibhajanstudio-media`). R2 CORS rules are in `src/api/r2-cors.json`.
 
 ## App conventions (`src/web`)
 
@@ -113,7 +113,7 @@ Follow-up checklists for changes are in `docs/ARCHITECTURE.md` and `docs/REQUIRE
 
 ## Deployment
 
-- Web: `npm run build:web` (requires `env/.prod.vars` with `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`) then `npm run deploy:web`. Build output is `src/dist`; `src/web/wrangler.jsonc` serves it as SPA assets.
+- Web: `npm run build:web` (requires `env/.prod.vars` with `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`) then `npm run deploy:web`. Build output is `src/dist`; `src/web/cloudflare.config.ts` serves it as SPA assets.
 - API: `bash scripts/deploy-api.sh` (injects secrets from `env/.prod.vars` + `.api`) or `npm run api:deploy`. Worker `saibhajanstudio-api` binds R2 bucket `saibhajanstudio-media`.
 - Native: `bash scripts/build-ios.sh` / `bash scripts/build-android.sh` upload EAS production config and build; `bash scripts/deploy-ios.sh` / `bash scripts/deploy-android.sh` submit. Build profiles are in `src/eas.json`; project owner `s9veda`.
 - Local iOS build (no EAS build quota): `bash scripts/build-ios-local.sh`. It loads `env/.prod.vars` + `.prod.vars.ios` and runs `eas build --platform ios --profile production --local`. EAS secret env vars are not injected into local builds, so the script supplies public vars from the env files; `src/eas-app-env.cjs` reads them because `EAS_BUILD_RUNNER=local-build-plugin`. Upload the IPA manually with Transporter, or run `bash scripts/deploy-ios.sh --path <ipa>`.

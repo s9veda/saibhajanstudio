@@ -16,7 +16,8 @@ done
 for arg in "$@"; do
   case "$arg" in
     --dry-run|-h|--help)
-      exec npx wrangler deploy --config src/api/wrangler.jsonc "$@"
+      cd src/api
+      exec npx cf deploy "$@"
       ;;
   esac
 done
@@ -61,4 +62,5 @@ secrets="$(node -e '
   );
   process.stdout.write(JSON.stringify(api));
 ')"
-printf '%s' "$secrets" | npx wrangler deploy --config src/api/wrangler.jsonc --secrets-file /dev/stdin "$@"
+cd src/api
+printf '%s' "$secrets" | npx cf deploy --secrets-file /dev/stdin "$@"

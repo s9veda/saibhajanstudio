@@ -12,16 +12,16 @@ Utility scripts for local development, builds, deployment, and maintenance. Root
 - `launch-web.sh` - Runs Expo web with `env/.dev.vars` and the web override (`npm run web`).
 - `launch-ios.sh` - Runs Expo iOS with `env/.dev.vars` and the iOS override (`npm run ios`).
 - `launch-android.sh` - Sets `ANDROID_HOME` from `~/Library/Android/sdk` when present, then runs Expo Android with `env/.dev.vars` and the Android override (`npm run android`).
-- `launch-api.sh` - Starts `wrangler dev --config src/api/wrangler.jsonc` with `env/.dev.vars` and optional `env/.dev.vars.api`. Fails if `env/.dev.vars` is missing or unreadable (`npm run api:dev`).
+- `launch-api.sh` - Starts `cf dev` from `src/api` with `env/.dev.vars` and optional `env/.dev.vars.api`. Fails if `env/.dev.vars` is missing or unreadable (`npm run api:dev`).
 
 ## Web build and deploy
 
 - `build-web.sh` - Requires `env/.prod.vars` with `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, and `EXPO_PUBLIC_SAICOMMONS_API_KEY`; runs `npm --prefix src run export:web -- "$@"`. Output is `src/dist` (`npm run build:web`).
-- `deploy-web.sh` - Calls `npm run deploy:web`, which builds web then runs `wrangler deploy --config src/web/wrangler.jsonc` to Worker `saibhajanstudio-web` at `saibhajanstudio.s9veda.org/*`.
+- `deploy-web.sh` - Calls `npm run deploy:web`, which builds web then runs `cf deploy` from `src/web` to Worker `saibhajanstudio-web` at `saibhajanstudio.s9veda.org/*`.
 
 ## API deploy
 
-- `deploy-api.sh` - Deploys Worker `saibhajanstudio-api` with secrets from `env/.prod.vars` and optional `env/.prod.vars.api`. Requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `ACCOUNT_CLEANUP_SECRET`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `--dry-run` and `--help` pass through to Wrangler without reading env files. Rejects `--secrets-file`. `npm run api:deploy` runs plain `wrangler deploy` without secret injection; `npm run api:build` runs `wrangler build`.
+- `deploy-api.sh` - Deploys Worker `saibhajanstudio-api` with secrets from `env/.prod.vars` and optional `env/.prod.vars.api`. Requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `ACCOUNT_CLEANUP_SECRET`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`. `--dry-run` and `--help` pass through to Wrangler without reading env files. Rejects `--secrets-file`. `npm run api:deploy` runs plain `cf deploy` without secret injection; `npm run api:build` runs `cf build`.
 
 ## Native build and submit (EAS)
 

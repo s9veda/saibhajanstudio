@@ -17,4 +17,5 @@ if [[ -e env/.dev.vars.api ]]; then
   fi
   env_files+=(--env-file "$ROOT/env/.dev.vars.api")
 fi
-exec npx wrangler dev --config src/api/wrangler.jsonc "${env_files[@]}" "$@"
+cd src/api
+exec npx cf dev -- "${env_files[@]}" "$@"

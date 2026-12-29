@@ -7,7 +7,7 @@ Cloudflare Worker API for Sai Bhajan Studio. It uses TypeScript, Turso (SQLite) 
 ### Prerequisites
 
 - Node.js 18+
-- Wrangler (`npx wrangler` or the local dev dependency in `src/api`)
+- `cf` and Wrangler (installed by `npm install` in `src/api`)
 - Turso database credentials
 - R2 bucket `saibhajanstudio-media` (binding `saibhajanstudio_media`)
 - Sai Commons API key/URL for singer routes
@@ -25,7 +25,7 @@ Local development reads env files from the repo root: `env/.dev.vars` and option
 - `ACCOUNT_CLEANUP_SECRET` - Same value as in `saicommons`; authorizes `/account-cleanup`.
 - `ALLOWED_ORIGINS` - Forwarded by `scripts/deploy-api.sh` but not currently read by `http.ts` (CORS reflects the request `Origin`).
 
-Do not put these in `src/api/.env.local`; the repo uses root `env/` files. R2 binding and compatibility date are in `wrangler.jsonc`; R2 CORS rules are in `r2-cors.json`.
+Do not put these in `src/api/.env.local`; the repo uses root `env/` files. R2 binding and compatibility date are in `cloudflare.config.ts`; R2 CORS rules are in `r2-cors.json`.
 
 See `env/.env.vars.example` and `env/README.md`.
 
@@ -48,7 +48,7 @@ npm run typecheck
 bash scripts/deploy-api.sh
 ```
 
-`npm run api:deploy` runs `wrangler deploy` without injecting secrets. `npm run api:build` runs `wrangler build`.
+`npm run api:deploy` runs `cf deploy` without injecting secrets. `npm run api:build` runs `cf build`.
 
 ## Authorization
 
@@ -179,7 +179,7 @@ src/api/
 ├── r2-cors.json
 ├── package.json
 ├── tsconfig.json
-└── wrangler.jsonc
+└── cloudflare.config.ts
 ```
 
 ## Testing

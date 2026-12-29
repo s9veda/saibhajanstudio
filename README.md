@@ -2,6 +2,10 @@
 
 Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhajans. The app uses its own Cloudflare Worker API (`src/api`) backed by Turso and Cloudflare R2. Sai Commons provides accounts, centers, singers, and the shared profile drawer (`@saicommons/drawer`).
 
+## Cloudflare CLI
+
+Each Worker is configured in `src/api/cloudflare.config.ts` or `src/web/cloudflare.config.ts` and deployed with the `cf` CLI, which uses Wrangler underneath. After cloning, run `npm install` in the repo root, `src/api`, and `src/web` (plus any other install steps), then sign in once with `cd src/api && npx cf auth login`. `cf` does not share Wrangler's sign-in.
+
 ## Project Structure
 
 - `src/web/` - Shared Expo Router app code for all platforms
@@ -52,11 +56,11 @@ Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhaj
 
 - `npm start` - Expo dev server with `env/.dev.vars`
 - `npm run ios` / `npm run android` / `npm run web` - Launch a platform with `env/.dev.vars` + platform override
-- `npm run api:dev` - `wrangler dev` for `src/api` using `env/.dev.vars` and optional `env/.dev.vars.api`
-- `npm run api:build` - `wrangler build` for the API
-- `npm run api:deploy` - `wrangler deploy` for the API (`src/api`)
+- `npm run api:dev` - `cf dev` for `src/api` using `env/.dev.vars` and optional `env/.dev.vars.api`
+- `npm run api:build` - `cf build` for the API
+- `npm run api:deploy` - `cf deploy` for the API (`src/api`)
 - `npm run build:web` - Export the web build with `env/.prod.vars` (requires API URL and Sai Commons keys)
-- `npm run deploy:web` - Build web and deploy with `wrangler deploy --config src/web/wrangler.jsonc`
+- `npm run deploy:web` - Build web and deploy with `cf deploy` from `src/web`
 - `npm run lint` - ESLint for `src` (`expo lint`)
 - `npm test` - Run `tests/*.test.mjs`
 - `npm run typecheck` - Root `tsc --noEmit` (covers `src/**`, `tests/**`, `scripts/**`)
@@ -67,7 +71,7 @@ Expo app for Web, iOS, and Android to browse, save, manage, and present Sai bhaj
 ```bash
 node scripts/app-env.mjs .dev.vars --platform web npm --prefix src run web
 bash scripts/launch-api.sh
-bash scripts/deploy-api.sh --dry-run   # prints the wrangler deploy command; env/.prod.vars required
+bash scripts/deploy-api.sh --dry-run   # prints the cf deploy command; env/.prod.vars required
 bash scripts/deploy-api.sh             # deploys with secrets from env/.prod.vars (+ .api override)
 bash scripts/build-web.sh
 bash scripts/deploy-web.sh

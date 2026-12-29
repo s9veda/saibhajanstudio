@@ -13,10 +13,10 @@
     "web": "bash scripts/launch-web.sh",
     "lint": "npm --prefix src run lint",
     "api:dev": "bash scripts/launch-api.sh",
-    "api:deploy": "cd src/api && wrangler deploy",
-    "api:build": "cd src/api && wrangler build",
+    "api:deploy": "cd src/api && npx cf deploy",
+    "api:build": "cd src/api && npx cf build",
     "build:web": "bash scripts/build-web.sh",
-    "deploy:web": "bash scripts/build-web.sh && wrangler deploy --config src/web/wrangler.jsonc"
+    "deploy:web": "bash scripts/build-web.sh && cd src/web && npx cf deploy"
   },
   "devDependencies": {
     "@types/react": "~19.3.4",

@@ -11,7 +11,7 @@ Browser / iOS / Android
         └─► Sai Commons API (auth/OTP, SSO, centers, users, shared profile drawer)
 ```
 
-Web is served as static assets from `src/dist` by Worker `saibhajanstudio-web` (`src/web/wrangler.jsonc`) at `saibhajanstudio.s9veda.org/*` with SPA fallback. The API Worker is configured in `src/api/wrangler.jsonc` as `saibhajanstudio-api` with R2 binding `saibhajanstudio_media` (bucket `saibhajanstudio-media`). Native projects are generated into `src/ios` and `src/android` by Expo CNG; there is no hand-written native code.
+Web is served as static assets from `src/dist` by Worker `saibhajanstudio-web` (`src/web/cloudflare.config.ts`) at `saibhajanstudio.s9veda.org/*` with SPA fallback. The API Worker is configured in `src/api/cloudflare.config.ts` as `saibhajanstudio-api` with R2 binding `saibhajanstudio_media` (bucket `saibhajanstudio-media`). Native projects are generated into `src/ios` and `src/android` by Expo CNG; there is no hand-written native code.
 
 ## App (`src/web`)
 
@@ -79,8 +79,8 @@ Tables: `songs`, `song_singer_pitches`, `song_sessions`, `song_session_items`, `
 
 ## Hosting & deployment
 
-- Web build: `npm run build:web` runs `node scripts/app-env.mjs .prod.vars --platform web --require EXPO_PUBLIC_API_URL,EXPO_PUBLIC_SAICOMMONS_API_URL,EXPO_PUBLIC_SAICOMMONS_API_KEY npm --prefix src run export:web` (`expo export -p web --clear`), producing `src/dist`. `npm run deploy:web` deploys with `wrangler deploy --config src/web/wrangler.jsonc` to `saibhajanstudio.s9veda.org/*`.
-- API deploy: `bash scripts/deploy-api.sh` merges `env/.prod.vars` and optional `env/.prod.vars.api` into `--secrets-file` for `wrangler deploy --config src/api/wrangler.jsonc` (requires `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`). Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `ACCOUNT_CLEANUP_SECRET`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`.
+- Web build: `npm run build:web` runs `node scripts/app-env.mjs .prod.vars --platform web --require EXPO_PUBLIC_API_URL,EXPO_PUBLIC_SAICOMMONS_API_URL,EXPO_PUBLIC_SAICOMMONS_API_KEY npm --prefix src run export:web` (`expo export -p web --clear`), producing `src/dist`. `npm run deploy:web` deploys with `cf deploy` from `src/web` to `saibhajanstudio.s9veda.org/*`.
+- API deploy: `bash scripts/deploy-api.sh` merges `env/.prod.vars` and optional `env/.prod.vars.api` into `--secrets-file` for `cf deploy` from `src/api` (requires `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`). Supported vars: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ALLOWED_ORIGINS`, `ACCOUNT_CLEANUP_SECRET`, `SAICOMMONS_API_URL`, `SAICOMMONS_API_KEY`, `MEDIA_PUBLIC_BASE_URL`, `EXPO_PUBLIC_SAICOMMONS_API_URL`, `EXPO_PUBLIC_SAICOMMONS_API_KEY`.
 - Native: EAS production builds use `src/eas.json` and `src/eas-app-env.cjs`; `scripts/upload-native-config.mjs` stores `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before `build-ios.sh` / `build-android.sh`. `deploy-ios.sh` / `deploy-android.sh` submit production builds. `scripts/build-ios-local.sh` runs the same iOS production build on the local Mac with `--local`; it loads `env/.prod.vars` (and `.prod.vars.ios`) because EAS secret variables are unavailable to local builds, and it does not use the EAS build quota. `scripts/build-android-local.sh` does the same for Android with the Android override.
 
 ## Follow-up checklist

@@ -3,13 +3,15 @@
   "version": "1.0.0",
   "type": "module",
   "devDependencies": {
+    "cf": "^1.4.0",
     "typescript": "^5.9.3",
     "wrangler": "^4.177.0"
   },
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "build": "wrangler build",
-    "typecheck": "tsc --noEmit"
+    "dev": "cf dev",
+    "deploy": "cf deploy",
+    "build": "cf build",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "cf workers types"
   }
 }

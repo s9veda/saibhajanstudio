@@ -15,8 +15,8 @@ Locally created env files are gitignored. Only `.env.vars.example` is tracked.
 ## How files are loaded
 
 - `scripts/app-env.mjs` takes `.dev.vars` or `.prod.It sets `EXPO_NO_DOTENV=1`.- `EXPO_PUBLIC_EXTERNAL_SOURCE_URL` is read directly by `src/web/app/admin-import-songs.tsx` and is not forwarded by `app-env.mjs`.
-- `scripts/launch-api.sh` runs `wrangler dev --env-file env/.dev.vars` and optionally `env/.dev.vars.api`.
-- `scripts/deploy-api.sh` reads `env/.prod.vars` and optional `env/.prod.vars.api`, requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, and passes the API variables as Wrangler secrets.
+- `scripts/launch-api.sh` runs `cf dev --env-file env/.dev.vars` and optionally `env/.dev.vars.api`.
+- `scripts/deploy-api.sh` reads `env/.prod.vars` and optional `env/.prod.vars.api`, requires non-empty `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, and passes the API variables as Worker secrets.
 - EAS production builds do not read local env files. `scripts/upload-native-config.mjs` reads `env/.prod.vars` (via `app-env.mjs`) and uploads `SAIBHAJANSTUDIO_IOS_APP_CONFIG` / `SAIBHAJANSTUDIO_ANDROID_APP_CONFIG` before `build-ios.sh` / `build-android.sh`.
 
 ## Public app variables
