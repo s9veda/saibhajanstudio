@@ -90,3 +90,11 @@ Tables: `songs`, `song_singer_pitches`, `song_sessions`, `song_session_items`, `
 - Add env var: whitelist in `scripts/app-env.mjs` if public; add to `upload-native-config.mjs` and `eas-app-env.cjs` if needed on EAS production builds; add to `deploy-api.sh` if the Worker needs it; update `env/.env.vars.example` and `env/README.md`.
 - Change UI text: update all 8 locale files with matching placeholders; run `tests/i18n.localization.test.mjs`.
 - Change drawer: fix in `saicommons`, repack, sync tarball + lockfile integrity, verify app typecheck.
+
+## Database read caching
+
+`src/api/cache.ts` keeps the results of read queries in Cloudflare's cache (`cachedQuery`), so repeat requests do not reach Turso. Any write through `turso.ts` drops the entries at once in the data centre that made it; other data centres, and changes made outside the API (scripts, the Turso shell), show up when the entry expires (60 seconds; presentation sessions 15 seconds). Use `cachedQuery` only for screens that read, never for a check ahead of a write. Cached keys are on `https://saibhajanstudio-api.s9veda.org/__db-cache/`; change it in `cache.ts` if the API's domain changes.
+
+## Offline
+
+On web, `src/public/sw.js` saves the whole build on the first visit; `scripts/precache-web.mjs` writes the file list into it as part of `export:web`. `web/lib/offlinePrefetch.ts` saves bhajans, presentations, templates and, when signed in, singers, pitches and centers at start-up and on reconnecting, and the last confirmed account stays signed in (`web/lib/offlineSession.ts`). A header dot shows green when the API answers and red when it does not (`web/hooks/useOnline.ts`). Changes need a connection; template media is saved only for presentations taken offline.

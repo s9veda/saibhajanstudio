@@ -70,7 +70,7 @@ const WEB_COLOR_INPUT_STYLE: CSSProperties = {
 
 const WEB_RANGE_STYLE: CSSProperties = {
   width: '100%',
-  accentColor: '#2563EB',
+  accentColor: '#008B8B',
   margin: 0,
 };
 
@@ -250,7 +250,7 @@ export function PropertySelect({
                             >
                               {opt.label}
                             </Text>
-                            {selected ? <Check size={15} color="#2563EB" /> : null}
+                            {selected ? <Check size={15} color="#008B8B" /> : null}
                           </Pressable>
                         );
                       })}
@@ -276,7 +276,7 @@ export function PropertySelect({
                         >
                           {opt.label}
                         </Text>
-                        {selected ? <Check size={15} color="#2563EB" /> : null}
+                        {selected ? <Check size={15} color="#008B8B" /> : null}
                       </Pressable>
                     );
                   })}
@@ -576,14 +576,14 @@ const styles = themed(StyleSheet.create({
     borderRadius: 6,
   },
   pickerOptionSelected: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: '#EBF7F7',
   },
   pickerOptionText: {
     color: '#1F2937',
     fontSize: 14,
   },
   pickerOptionTextSelected: {
-    color: '#1D4ED8',
+    color: '#006D6D',
     fontWeight: '600',
   },
   colorFieldWrap: {
@@ -633,7 +633,7 @@ const styles = themed(StyleSheet.create({
     borderColor: '#D1D5DB',
   },
   presetDotActive: {
-    borderColor: '#2563EB',
+    borderColor: '#008B8B',
     borderWidth: 2,
   },
   sliderWrap: {
@@ -668,7 +668,7 @@ const styles = themed(StyleSheet.create({
   },
   sliderFill: {
     height: '100%',
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
   },
   checkboxRow: {
     flexDirection: 'row',
@@ -687,8 +687,8 @@ const styles = themed(StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxBoxChecked: {
-    borderColor: '#2563EB',
-    backgroundColor: '#2563EB',
+    borderColor: '#008B8B',
+    backgroundColor: '#008B8B',
   },
   checkboxLabel: {
     color: '#374151',

@@ -1,9 +1,7 @@
 const en = {
   app: {
     title: 'Sai Bhajan Studio',
-    headerTitle: 'Sri Sathya Sai Bhajan Studio',
-    portraitAlt: 'Sri Sathya Sai Baba',
-    logoAlt: 'Sai values logo',
+    headerTitle: 'Sai Bhajan Studio',
     alphabetIndex: 'Alphabet index',
   },
   nav: {
@@ -21,6 +19,8 @@ const en = {
     templates: 'Templates',
   },
   header: {
+    online: 'Online',
+    offline: 'Offline',
     backToSongs: 'Back to bhajans',
     openFavorites: 'Open favorite bhajans',
   },

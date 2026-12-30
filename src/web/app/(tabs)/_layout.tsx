@@ -23,13 +23,13 @@ export default function TabLayout() {
     tabBarInactiveTintColor: fg(colors.muted),
     tabBarStyle: {
       display: isLeftNav ? 'none' as const : 'flex' as const,
-      height: 50 + bottomPadding,
+      height: 58 + bottomPadding,
       paddingTop: 6,
       paddingBottom: bottomPadding,
       borderTopColor: line(colors.line),
       backgroundColor: bg(colors.white),
     },
-    tabBarLabelStyle: { fontSize: 10, fontWeight: '600' as const, marginTop: 1 },
+    tabBarLabelStyle: { fontFamily: 'Inter', fontSize: 10, fontWeight: '600' as const, marginTop: 1 },
   }), [bottomPadding, isLeftNav]);
 
   return (

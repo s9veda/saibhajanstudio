@@ -632,7 +632,7 @@ const styles = themed(StyleSheet.create({
   pitchesChipText: { color: colors.forestDeep, fontSize: 10, fontWeight: '400', lineHeight: 13, textDecorationLine: 'underline' },
   pitchesChipTextPositive: { color: '#2E7D32' },
   pitchesChipEmptyText: { color: colors.error },
-  gentsLabel: { color: '#2563EB' },
+  gentsLabel: { color: '#008B8B' },
   ladiesLabel: { color: '#DB2777' },
   songSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 13 },
   liveButton: { width: 40, height: 42, alignItems: 'center', justifyContent: 'center', gap: 2 },

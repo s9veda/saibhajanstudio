@@ -17,7 +17,7 @@ Each Worker is configured in `src/api/cloudflare.config.ts` or `src/web/cloudfla
   - `lib/` - API clients, cache, presentation, PPTX, media, sharing, and utility code
 - `src/api/` - Cloudflare Worker API: routes, Turso client, R2 media, and types
 - `src/public/sw.js` - Web service worker for the app shell and static assets
-- `src/public/manifest.json`, `index.html` - Web app manifest and HTML template (install icons: `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`)
+- `src/public/manifest.json`, `index.html` - Web app manifest and HTML template (install icons: `saibhajanstudio-192.png`, `saibhajanstudio-512.png`, `apple-touch-icon.png`)
 - `src/vendor/` - Packed `@saicommons/drawer` tarball
 - `src/ios/`, `src/android/` - Generated native projects (Expo CNG, gitignored; do not edit)
 - `database/` - `schema.sql` for a fresh Turso/SQLite database

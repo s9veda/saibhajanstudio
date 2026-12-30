@@ -26,10 +26,10 @@ export function ProgressBar({ percent, label, detail }: ProgressBarProps) {
 }
 
 const styles = themed(StyleSheet.create({
-  box: { borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', borderRadius: 8, padding: 12, gap: 6 },
+  box: { borderWidth: 1, borderColor: '#B3DEDE', backgroundColor: '#EBF7F7', borderRadius: 8, padding: 12, gap: 6 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  label: { color: '#1E3A8A', fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  detail: { color: '#1D4ED8', fontSize: 11, fontWeight: '700' },
-  track: { height: 8, borderRadius: 999, backgroundColor: '#BFDBFE', overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 999, backgroundColor: '#2563EB' },
+  label: { color: '#005757', fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  detail: { color: '#006D6D', fontSize: 11, fontWeight: '700' },
+  track: { height: 8, borderRadius: 999, backgroundColor: '#B3DEDE', overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 999, backgroundColor: '#008B8B' },
 }));

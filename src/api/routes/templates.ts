@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { cachedQuery } from '../cache';
 import { query, transaction, type SqlParam } from '../turso';
 import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { PresentationTemplate } from '../types';
@@ -43,7 +44,7 @@ function isDuplicateNameError(error: unknown): boolean {
 
 export async function getTemplates(_req: Request, env: Env) {
   try {
-    const templates = await query('SELECT * FROM presentation_templates ORDER BY name', [], env) as unknown[];
+    const templates = await cachedQuery('SELECT * FROM presentation_templates ORDER BY name', [], env) as unknown[];
     return json(200, serializeTemplateRow(templates));
   } catch (error) {
     console.error('Error fetching templates:', error);
@@ -59,7 +60,7 @@ export async function getTemplate(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Template ID is required' });
     }
 
-    const templates = await query('SELECT * FROM presentation_templates WHERE id = ?', [id], env) as unknown[];
+    const templates = await cachedQuery('SELECT * FROM presentation_templates WHERE id = ?', [id], env) as unknown[];
 
     if (templates.length === 0) {
       return json(404, { error: 'Template not found' });

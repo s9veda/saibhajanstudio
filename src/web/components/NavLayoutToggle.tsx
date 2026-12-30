@@ -26,6 +26,6 @@ export function NavLayoutToggle() {
 }
 
 const styles = themed(StyleSheet.create({
-  button: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
+  button: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
 }));

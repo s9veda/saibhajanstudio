@@ -3,9 +3,7 @@ import type { AppTranslations } from '../en/app';
 const ru: AppTranslations = {
   app: {
     title: 'Студия Бхаджанов Саи',
-    headerTitle: 'Sri Sathya Sai Bhajan Studio',
-    portraitAlt: 'Шри Сатья Саи Баба',
-    logoAlt: 'Логотип ценностей Саи',
+    headerTitle: 'Sai Bhajan Studio',
     alphabetIndex: 'Алфавитный указатель',
   },
   nav: {
@@ -23,6 +21,8 @@ const ru: AppTranslations = {
     templates: 'Шаблоны',
   },
   header: {
+    online: 'В сети',
+    offline: 'Не в сети',
     backToSongs: 'Назад к бхаджанам',
     openFavorites: 'Открыть избранные бхаджаны',
   },

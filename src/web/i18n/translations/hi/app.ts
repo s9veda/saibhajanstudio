@@ -3,9 +3,7 @@ import type { AppTranslations } from '../en/app';
 const hi: AppTranslations = {
   app: {
     title: 'साई भजन स्टूडियो',
-    headerTitle: 'Sri Sathya Sai Bhajan Studio',
-    portraitAlt: 'श्री सत्य साई बाबा',
-    logoAlt: 'साई मूल्य लोगो',
+    headerTitle: 'Sai Bhajan Studio',
     alphabetIndex: 'वर्णमाला अनुक्रमणिका',
   },
   nav: {
@@ -23,6 +21,8 @@ const hi: AppTranslations = {
     templates: 'टेम्पलेट्स',
   },
   header: {
+    online: 'ऑनलाइन',
+    offline: 'ऑफ़लाइन',
     backToSongs: 'भजनों पर वापस जाएँ',
     openFavorites: 'पसंदीदा भजन खोलें',
   },

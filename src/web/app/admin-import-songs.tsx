@@ -409,7 +409,7 @@ export default function AdminImportSongsScreen() {
                 <Text style={styles.statLabel}>To create</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: fg('#1D4ED8') }]}>{updateCount}</Text>
+                <Text style={[styles.statValue, { color: fg('#006D6D') }]}>{updateCount}</Text>
                 <Text style={styles.statLabel}>To update</Text>
               </View>
               <View style={styles.statBox}>
@@ -515,7 +515,7 @@ export default function AdminImportSongsScreen() {
                 <Text style={styles.statLabel}>Created</Text>
               </View>
               <View style={styles.statBox}>
-                <Text style={[styles.statValue, { color: fg('#1D4ED8') }]}>{progress.updated}</Text>
+                <Text style={[styles.statValue, { color: fg('#006D6D') }]}>{progress.updated}</Text>
                 <Text style={styles.statLabel}>Updated</Text>
               </View>
               <View style={styles.statBox}>
@@ -595,9 +595,9 @@ const styles = themed(StyleSheet.create({
   headerTitle: { color: colors.ink, fontSize: 19, flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 14 },
   intro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  infoBox: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 12, gap: 6 },
-  infoTitle: { color: '#1E3A8A', fontSize: 13, fontWeight: '700' },
-  infoText: { color: '#1D4ED8', fontSize: 12, lineHeight: 18 },
+  infoBox: { backgroundColor: '#EBF7F7', borderWidth: 1, borderColor: '#B3DEDE', borderRadius: 8, padding: 12, gap: 6 },
+  infoTitle: { color: '#005757', fontSize: 13, fontWeight: '700' },
+  infoText: { color: '#006D6D', fontSize: 12, lineHeight: 18 },
   label: { color: colors.ink, fontSize: 12, fontWeight: '700' },
   urlInput: {
     minHeight: 40,
@@ -636,14 +636,14 @@ const styles = themed(StyleSheet.create({
   disabled: { opacity: 0.45 },
   progressBox: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.white, padding: 12, gap: 10 },
   progressHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  progressPercent: { color: '#1D4ED8', fontSize: 12, fontWeight: '700' },
+  progressPercent: { color: '#006D6D', fontSize: 12, fontWeight: '700' },
   progressTrack: { height: 10, borderRadius: 999, backgroundColor: '#E5E7EB', overflow: 'hidden' },
-  progressFill: { height: 10, borderRadius: 999, backgroundColor: '#2563EB' },
+  progressFill: { height: 10, borderRadius: 999, backgroundColor: '#008B8B' },
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   statBox: { flexGrow: 1, flexBasis: '22%', minWidth: 70, borderRadius: 6, backgroundColor: '#F9FAFB', padding: 8, alignItems: 'center' },
   statValue: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   statLabel: { color: colors.muted, fontSize: 10, marginTop: 2 },
-  currentText: { color: '#1D4ED8', fontSize: 12 },
+  currentText: { color: '#006D6D', fontSize: 12 },
   successBox: { backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0', borderRadius: 8, padding: 10, gap: 4 },
   successTitle: { color: '#166534', fontSize: 13, fontWeight: '700' },
   successText: { color: '#15803D', fontSize: 12, lineHeight: 18 },
@@ -657,7 +657,7 @@ const styles = themed(StyleSheet.create({
   planMeta: { color: colors.muted, fontSize: 11 },
   planIssue: { color: '#B91C1C', fontSize: 11 },
   planBadgeCreate: { color: '#15803D', backgroundColor: '#DCFCE7', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontSize: 10, fontWeight: '700', overflow: 'hidden' },
-  planBadgeUpdate: { color: '#1D4ED8', backgroundColor: '#DBEAFE', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontSize: 10, fontWeight: '700', overflow: 'hidden' },
+  planBadgeUpdate: { color: '#006D6D', backgroundColor: '#D6EEEE', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontSize: 10, fontWeight: '700', overflow: 'hidden' },
   planBadgeSkipped: { color: '#B91C1C', backgroundColor: '#FEE2E2', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontSize: 10, fontWeight: '700', overflow: 'hidden' },
   planToggleText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   pairToggle: { flexDirection: 'row', alignItems: 'center', gap: 3 },

@@ -6,15 +6,18 @@ import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileButton } from './ProfileDrawer';
 import { NavLayoutToggle } from './NavLayoutToggle';
+import { ConnectionDot } from './ConnectionDot';
 import { SideNavDrawer } from './SideNav';
-import { PINNED_NAV_MIN_WIDTH, PINNED_NAV_WIDTH, useNavLayout } from '../lib/navLayout';
+import { PINNED_NAV_MIN_WIDTH, useNavLayout } from '../lib/navLayout';
 import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
 
-/** The four header buttons with their gaps and the bar's padding. */
-const ACTIONS_WIDTH = 192;
-const MIN_TITLE_WIDTH = 200;
+/** Below this width the buttons sit two by two, which leaves the title room beside the icon. */
+const ONE_ROW_MIN_WIDTH = 500;
+
+/** These screens start with a centered heading, so the icon can hang into them without covering anything. */
+const TAB_PATHS = ['/', '/live', '/pitches', '/presentation', '/templates'];
 
 export function AppHeader() {
   const pathname = usePathname();
@@ -24,11 +27,8 @@ export function AppHeader() {
   const isLeftNav = useNavLayout() === 'left';
   const { width } = useWindowDimensions();
   const showMenuButton = isLeftNav && width < PINNED_NAV_MIN_WIDTH;
-  const showLogo = width >= 360;
-  // The title is centered over the screen's own title, which sits right of a pinned navigation column.
-  const navWidth = isLeftNav && width >= PINNED_NAV_MIN_WIDTH ? PINNED_NAV_WIDTH : 0;
-  // It needs equal room on both sides of that center; without it, the title takes its own row.
-  const isTitleInBar = width - navWidth - 2 * ACTIONS_WIDTH >= MIN_TITLE_WIDTH;
+  const isCompact = width < ONE_ROW_MIN_WIDTH;
+  const isTabScreen = TAB_PATHS.includes(pathname);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -42,13 +42,9 @@ export function AppHeader() {
 
   if (isPresenting) return null;
 
-  const title = (
-    <Text adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={2} style={styles.title}>{t('app.headerTitle')}</Text>
-  );
-
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea} onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-      <View style={styles.bar}>
+      <View style={[styles.bar, isTabScreen && styles.barOverhang]}>
         <View style={styles.brand}>
           {showMenuButton ? (
             <Pressable
@@ -61,27 +57,15 @@ export function AppHeader() {
               <Menu color={fg(colors.white)} size={22} strokeWidth={1.8} />
             </Pressable>
           ) : null}
-          <Image
-            accessibilityLabel={t('app.portraitAlt')}
-            source={require('../assets/sai.png')}
-            resizeMode="cover"
-            style={styles.portrait}
-          />
-          {showLogo ? (
-            <Image
-              accessibilityLabel={t('app.logoAlt')}
-              source={require('../assets/sai-values-logo-transparent.png')}
-              resizeMode="contain"
-              style={styles.logo}
-            />
-          ) : null}
-        </View>
-        {isTitleInBar ? (
-          <View pointerEvents="none" style={[styles.titleWrap, { left: navWidth + ACTIONS_WIDTH, right: ACTIONS_WIDTH }]}>
-            {title}
+          <View>
+            <Image source={require('../assets/saibhajanstudio-header.png')} style={styles.appIcon} />
+            <View style={styles.appIconDot}>
+              <ConnectionDot />
+            </View>
           </View>
-        ) : null}
-        <View style={styles.actions}>
+          <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={3} style={styles.title}>{t('app.headerTitle')}</Text>
+        </View>
+        <View style={[styles.actions, isCompact && styles.actionsCompact]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={isSavedScreen ? t('header.backToSongs') : t('header.openFavorites')}
@@ -94,28 +78,27 @@ export function AppHeader() {
           </Pressable>
           <NavLayoutToggle />
           <DrawerLanguageProvider locale={locale}>
-            <ThemeToggle />
+            <ThemeToggle color={colors.forestDeep} />
           </DrawerLanguageProvider>
           <ProfileButton />
         </View>
       </View>
-      {isTitleInBar ? null : <View style={styles.titleRow}>{title}</View>}
       <SideNavDrawer visible={showMenuButton && isMenuOpen} top={headerHeight} onClose={() => setIsMenuOpen(false)} />
     </SafeAreaView>
   );
 }
 
 const styles = themed(StyleSheet.create({
-  safeArea: { backgroundColor: colors.forest },
+  safeArea: { backgroundColor: colors.forest, zIndex: 1 },
   bar: { minHeight: 48, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
-  menuButton: { width: 34, height: 38, marginLeft: -8, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
-  portrait: { width: 38, height: 38, borderRadius: 19, marginRight: 8 },
-  logo: { width: 38, height: 38 },
-  titleWrap: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  titleRow: { alignItems: 'center', paddingHorizontal: 16, paddingBottom: 6 },
-  title: { color: colors.white, fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  barOverhang: { marginBottom: -18 },
+  brand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  menuButton: { width: 34, height: 38, marginLeft: -8, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
+  appIcon: { width: 88, height: 88 },
+  appIconDot: { position: 'absolute', right: 0, bottom: 0 },
+  title: { flex: 1, fontSize: 18, color: colors.white, fontWeight: '800' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 12 },
-  actionButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
+  actionsCompact: { width: 82, alignSelf: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' },
+  actionButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
 }));

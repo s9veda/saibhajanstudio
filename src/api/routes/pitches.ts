@@ -1,11 +1,12 @@
 import type { Env } from '../env';
+import { cachedQuery } from '../cache';
 import { query } from '../turso';
 import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { SongSingerPitch } from '../types';
 
 export async function getPitches(_req: Request, env: Env) {
   try {
-    const pitches = await query(
+    const pitches = await cachedQuery(
       `SELECT p.*, s.name AS song_name
        FROM song_singer_pitches p
        LEFT JOIN songs s ON s.id = p.song_id
@@ -28,7 +29,7 @@ export async function getPitch(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Pitch ID is required' });
     }
 
-    const pitches = await query(
+    const pitches = await cachedQuery(
       `SELECT p.*, s.name AS song_name
        FROM song_singer_pitches p
        LEFT JOIN songs s ON s.id = p.song_id
@@ -56,7 +57,7 @@ export async function getSongPitches(req: Request, env: Env, routeSongId?: strin
       return json(400, { error: 'Song ID is required' });
     }
 
-    const pitches = await query(
+    const pitches = await cachedQuery(
       `SELECT p.*, s.name AS song_name
        FROM song_singer_pitches p
        LEFT JOIN songs s ON s.id = p.song_id

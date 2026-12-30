@@ -157,7 +157,7 @@ export async function fetchSongs(options?: AbortSignal | FetchSongsOptions): Pro
 
 export async function fetchSong(songId: string, options?: AbortSignal | FetchSongsOptions): Promise<Song> {
   const { signal, forceRefresh } = resolveFetchOptions(options);
-  return appCache.fetch<Song>(
+  const load = appCache.fetch<Song>(
     CACHE_KEYS.songDetail(songId),
     async ({ cached }) => {
       const result = await fetchConditionalJson<unknown>({
@@ -187,6 +187,13 @@ export async function fetchSong(songId: string, options?: AbortSignal | FetchSon
     },
     { ttlMs: CACHE_TTLS.songDetailMs, forceRefresh },
   );
+  return load.catch(async (error: unknown) => {
+    // Offline and never opened on its own: the saved catalog has the whole bhajan.
+    const unreachable = typeof (error as { status?: unknown })?.status !== 'number';
+    const saved = unreachable && !forceRefresh ? (await getCachedSongs())?.find((song) => song.id === songId) : undefined;
+    if (saved) return saved;
+    throw error;
+  });
 }
 
 async function mutateSong(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: SongInput): Promise<unknown> {

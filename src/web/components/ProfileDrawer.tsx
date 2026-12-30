@@ -12,6 +12,7 @@ import {
   fg,
 } from '@saicommons/drawer';
 import { useAuth } from '../contexts/AuthContext';
+import { colors } from '../lib/theme';
 import { useTranslation } from '../i18n';
 import '../lib/saicommons';
 import { mergeSingers } from '../lib/singers';
@@ -33,6 +34,11 @@ function toDrawerUser(user: ReturnType<typeof useAuth>['user']): DrawerUser | nu
   };
 }
 
+const drawerTheme = {
+  primary: colors.forest, primaryLight: colors.sage, ok: colors.forest,
+  addButton: colors.forestDeep, headingText: colors.white, introText: colors.white,
+};
+
 export function ProfileButton() {
   const [visible, setVisible] = useState(false);
   const { user } = useAuth();
@@ -41,7 +47,7 @@ export function ProfileButton() {
 
   return (
     <DrawerLanguageProvider locale={locale}>
-      <SharedProfileButton user={drawerUser} onPress={() => setVisible(true)} />
+      <SharedProfileButton user={drawerUser} onPress={() => setVisible(true)} theme={drawerTheme} color={colors.forestDeep} dotColor={colors.white} />
       <ProfileDrawerWrapper visible={visible} onClose={() => setVisible(false)} />
     </DrawerLanguageProvider>
   );
@@ -61,21 +67,21 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
         label: t('profile.adminImportSongs'),
         hint: t('profile.adminImportSongsHint'),
         path: '/admin-import-songs',
-        icon: <Download color="#2F4F3E" size={17} />,
+        icon: <Download color="#008B8B" size={17} />,
       },
       {
         key: 'dedupe-songs',
         label: t('profile.adminDedupeSongs'),
         hint: t('profile.adminDedupeSongsHint'),
         path: '/admin-dedupe-songs',
-        icon: <Copy color="#2F4F3E" size={17} />,
+        icon: <Copy color="#008B8B" size={17} />,
       },
       {
         key: 'import-pitches',
         label: t('profile.adminImportPitches'),
         hint: t('profile.adminImportPitchesHint'),
         path: '/admin-import-pitches',
-        icon: <UsersRound color="#2F4F3E" size={17} />,
+        icon: <UsersRound color="#008B8B" size={17} />,
       },
     ];
     return [
@@ -111,6 +117,7 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
 
   return (
     <SharedProfileDrawer
+      theme={drawerTheme}
       visible={visible}
       user={drawerUser}
       onClose={onClose}

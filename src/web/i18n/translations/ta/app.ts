@@ -3,9 +3,7 @@ import type { AppTranslations } from '../en/app';
 const ta: AppTranslations = {
   app: {
     title: 'சாய் பஜன் ஸ்டுடியோ',
-    headerTitle: 'Sri Sathya Sai Bhajan Studio',
-    portraitAlt: 'ஸ்ரீ சத்ய சாய் பாபா',
-    logoAlt: 'சாய் பண்புகள் சின்னம்',
+    headerTitle: 'Sai Bhajan Studio',
     alphabetIndex: 'அகரவரிசை குறியீடு',
   },
   nav: {
@@ -23,6 +21,8 @@ const ta: AppTranslations = {
     templates: 'வார்ப்புருக்கள்',
   },
   header: {
+    online: 'இணைப்பில்',
+    offline: 'இணைப்பு இல்லை',
     backToSongs: 'பஜன்களுக்குத் திரும்பு',
     openFavorites: 'விருப்பமான பஜன்களைத் திற',
   },

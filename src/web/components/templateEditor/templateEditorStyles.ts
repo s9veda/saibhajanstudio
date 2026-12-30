@@ -46,7 +46,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   modeTabActive: {
-    borderBottomColor: '#2563EB',
+    borderBottomColor: '#008B8B',
   },
   modeTabText: {
     color: '#4B5563',
@@ -54,7 +54,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     fontWeight: '600',
   },
   modeTabTextActive: {
-    color: '#2563EB',
+    color: '#008B8B',
   },
   floatingToolbar: {
     flexDirection: 'row',
@@ -167,8 +167,8 @@ export const templateEditorStyles = themed(StyleSheet.create({
     justifyContent: 'center',
   },
   wysiwygIconBtnActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#008B8B',
+    borderColor: '#008B8B',
   },
   wysiwygDivider: {
     width: 1,
@@ -184,7 +184,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
   },
   wysiwygSwatchDotActive: {
     borderWidth: 2,
-    borderColor: '#2563EB',
+    borderColor: '#008B8B',
   },
   wysiwygModeBtn: {
     flexDirection: 'row',
@@ -195,7 +195,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     borderRadius: 5,
   },
   wysiwygEditBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
   },
   wysiwygDoneBtn: {
     backgroundColor: '#16A34A',
@@ -242,7 +242,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
   },
   tbSlate: { backgroundColor: '#4B5563' },
   tbGreen: { backgroundColor: '#16A34A' },
-  tbBlue: { backgroundColor: '#2563EB' },
+  tbBlue: { backgroundColor: '#008B8B' },
   tbViolet: { backgroundColor: '#7C3AED' },
   tbPurple: { backgroundColor: '#9333EA' },
   tbAmber: { backgroundColor: '#D97706' },
@@ -545,8 +545,8 @@ export const templateEditorStyles = themed(StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   jsonFindButtonPrimary: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#008B8B',
+    backgroundColor: '#EBF7F7',
   },
   jsonFindButtonText: {
     color: '#4B5563',
@@ -554,7 +554,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     fontWeight: '600',
   },
   jsonFindButtonTextPrimary: {
-    color: '#2563EB',
+    color: '#008B8B',
   },
   jsonFindCount: {
     color: '#6B7280',
@@ -575,8 +575,8 @@ export const templateEditorStyles = themed(StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   jsonViewToggleButtonActive: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#008B8B',
+    backgroundColor: '#EBF7F7',
   },
   jsonViewToggleText: {
     color: '#4B5563',
@@ -584,7 +584,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     fontWeight: '600',
   },
   jsonViewToggleTextActive: {
-    color: '#2563EB',
+    color: '#008B8B',
   },
   jsonTreeBox: {
     minHeight: 340,
@@ -621,7 +621,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     fontSize: 12,
   },
   jsonTreeNumber: {
-    color: '#1D4ED8',
+    color: '#006D6D',
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
     fontSize: 12,
   },
@@ -771,7 +771,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
   },
   footerSaveButton: {
     borderRadius: 8,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
     paddingHorizontal: 16,
     paddingVertical: 8,
     minWidth: 80,
@@ -863,15 +863,15 @@ export const templateEditorStyles = themed(StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#B3DEDE',
+    backgroundColor: '#EBF7F7',
     marginBottom: 6,
   },
   filesSlideGroupButtonPressed: {
-    backgroundColor: '#DBEAFE',
+    backgroundColor: '#D6EEEE',
   },
   filesSlideGroupTitle: {
-    color: '#1D4ED8',
+    color: '#006D6D',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -960,7 +960,7 @@ export const templateEditorStyles = themed(StyleSheet.create({
     paddingRight: 6,
   },
   filesUrlText: {
-    color: '#2563EB',
+    color: '#008B8B',
     fontSize: 10,
     fontWeight: '500',
   },
@@ -977,16 +977,16 @@ export const templateEditorStyles = themed(StyleSheet.create({
     paddingHorizontal: 5,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#B3DEDE',
+    backgroundColor: '#EBF7F7',
     alignItems: 'center',
     justifyContent: 'center',
   },
   filesSlideChipPressed: {
-    backgroundColor: '#DBEAFE',
+    backgroundColor: '#D6EEEE',
   },
   filesSlideChipText: {
-    color: '#1D4ED8',
+    color: '#006D6D',
     fontSize: 11,
     fontWeight: '700',
   },

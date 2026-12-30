@@ -200,7 +200,7 @@ export function SlideAudioPlayerBar({
               width: '100%',
               margin: 0,
               cursor: canSeek ? 'pointer' : 'default',
-              accentColor: isLight ? '#2563EB' : '#60A5FA',
+              accentColor: isLight ? '#008B8B' : '#60A5FA',
             },
           })
         ) : (
@@ -370,7 +370,7 @@ const styles = themed(StyleSheet.create({
     borderRadius: 2,
   },
   nativeFillLight: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
   },
   nativeFillDark: {
     backgroundColor: '#60A5FA',
@@ -384,10 +384,10 @@ const styles = themed(StyleSheet.create({
     top: 7,
   },
   nativeThumbLight: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
   },
   nativeThumbDark: {
-    backgroundColor: '#93C5FD',
+    backgroundColor: '#80C5C5',
   },
   disabled: {
     opacity: 0.38,

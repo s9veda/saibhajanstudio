@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { cachedQuery } from '../cache';
 import { query, transaction, type SqlParam } from '../turso';
 import { convertSnakeToCamel, json, normalizeCenterIds, resolveRouteParam } from '../http';
 import type { SongSession, SongSessionItem } from '../types';
@@ -20,17 +21,16 @@ function serializeSessionRow(session: any): any {
 
 export async function getSessions(_req: Request, env: Env) {
   try {
-    const sessions = await query('SELECT * FROM song_sessions ORDER BY created_at DESC', [], env) as unknown as any[];
+    const sessions = await cachedQuery('SELECT * FROM song_sessions ORDER BY created_at DESC', [], env, 15) as unknown as any[];
     if (sessions.length === 0) {
       return json(200, []);
     }
 
     // Batch-load all session items in one query instead of N+1 per-session queries.
-    const allItems = await query(
+    const allItems = await cachedQuery(
       'SELECT * FROM song_session_items ORDER BY session_id, sequence_order',
       [],
-      env
-    ) as unknown as any[];
+      env, 15) as unknown as any[];
 
     const itemsBySessionId = new Map<string, any[]>();
     for (const item of allItems) {
@@ -64,18 +64,17 @@ export async function getSession(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Session ID is required' });
     }
 
-    const sessions = await query('SELECT * FROM song_sessions WHERE id = ?', [id], env) as unknown as any[];
+    const sessions = await cachedQuery('SELECT * FROM song_sessions WHERE id = ?', [id], env, 15) as unknown as any[];
 
     if (sessions.length === 0) {
       return json(404, { error: 'Session not found' });
     }
 
     // Fetch session items
-    const itemsResult = await query(
+    const itemsResult = await cachedQuery(
       'SELECT * FROM song_session_items WHERE session_id = ? ORDER BY sequence_order',
       [id],
-      env
-    );
+      env, 15);
 
     return json(200, {
       ...serializeSessionRow(sessions[0]),

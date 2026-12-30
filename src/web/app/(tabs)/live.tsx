@@ -560,7 +560,7 @@ export default function LiveScreen() {
 
 const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
-  clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#426756', alignItems: 'center', justifyContent: 'center' },
+  clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
   shareFab: { right: 64 },
   clearFabLabel: { color: colors.white, fontSize: 8, lineHeight: 9, fontWeight: '700' },
@@ -581,7 +581,7 @@ const styles = themed(StyleSheet.create({
   songTitle: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 13, lineHeight: 16, fontWeight: '600' },
   songSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 13 },
   pitchLine: { color: colors.ink, fontSize: 10, lineHeight: 13, marginTop: 1 },
-  gentsLabel: { color: '#2563EB' },
+  gentsLabel: { color: '#008B8B' },
   ladiesLabel: { color: '#DB2777' },
   singerRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   singerName: { color: colors.ink, fontSize: 12, fontWeight: '400', lineHeight: 16 },

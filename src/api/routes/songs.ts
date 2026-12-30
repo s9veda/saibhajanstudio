@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { cachedQuery } from '../cache';
 import { query } from '../turso';
 import { convertSnakeToCamel, json, resolveRouteParam } from '../http';
 import type { Song } from '../types';
@@ -12,7 +13,7 @@ type SongBody = Omit<Partial<Song>, 'raaga' | 'referenceGentsPitch' | 'reference
 
 export async function getSongs(_req: Request, env: Env) {
   try {
-    const songs = await query('SELECT * FROM songs ORDER BY name', [], env);
+    const songs = await cachedQuery('SELECT * FROM songs ORDER BY name', [], env);
     return json(200, convertSnakeToCamel(songs));
   } catch (error) {
     console.error('Error fetching songs:', error);
@@ -28,7 +29,7 @@ export async function getSong(req: Request, env: Env, routeId?: string) {
       return json(400, { error: 'Song ID is required' });
     }
 
-    const songs = await query('SELECT * FROM songs WHERE id = ?', [id], env) as any[];
+    const songs = await cachedQuery('SELECT * FROM songs WHERE id = ?', [id], env) as any[];
 
     if (songs.length === 0) {
       return json(404, { error: 'Song not found' });

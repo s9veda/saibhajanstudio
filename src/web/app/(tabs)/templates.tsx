@@ -746,7 +746,7 @@ const styles = themed(StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#426756',
+    backgroundColor: '#006D6D',
     alignItems: 'center',
     justifyContent: 'center',
   },

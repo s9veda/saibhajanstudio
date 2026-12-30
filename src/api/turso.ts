@@ -1,3 +1,4 @@
+import { invalidate } from './cache';
 import type { Env } from './env';
 
 export type SqlParam = string | number | boolean | bigint | null | undefined;
@@ -93,12 +94,34 @@ function decodeHranaCell(cell: HranaCell): string | number | null {
   }
 }
 
+/** Runs one statement; anything but a SELECT drops what was cached. */
+export async function query(sql: string, params?: SqlParam[], env?: Env): Promise<SqlRow[]> {
+  if (/^\s*SELECT\b/i.test(sql)) return execute(sql, params, env);
+  // Also after a failure: the write may have reached the database.
+  try {
+    return await execute(sql, params, env);
+  } finally {
+    await invalidate(env?.TURSO_DATABASE_URL ?? '');
+  }
+}
+
+export async function transaction(
+  statements: Array<{ sql: string; params?: SqlParam[] }>,
+  env?: Env,
+): Promise<void> {
+  try {
+    await commit(statements, env);
+  } finally {
+    await invalidate(env?.TURSO_DATABASE_URL ?? '');
+  }
+}
+
 /**
  * Executes a parameterized SQL statement directly over Turso's Hrana v2 HTTP pipeline.
  * Avoids `@libsql/client@0.6.x`'s deprecated `/v1/jobs` schema-migration probe, which
  * fails with HTTP 400 on standard Turso databases and adds an extra roundtrip per query.
  */
-export async function query(sql: string, params?: SqlParam[], env?: Env): Promise<SqlRow[]> {
+async function execute(sql: string, params?: SqlParam[], env?: Env): Promise<SqlRow[]> {
   if (!env) throw new Error('Env not provided');
   if (!env.TURSO_DATABASE_URL) throw new Error('TURSO_DATABASE_URL is not configured');
 
@@ -162,7 +185,7 @@ export async function query(sql: string, params?: SqlParam[], env?: Env): Promis
  * Executes multiple parameterized statements atomically using Turso's Hrana v2 batch API.
  * Each step runs only if the previous step succeeded, with a ROLLBACK if COMMIT fails.
  */
-export async function transaction(
+async function commit(
   statements: Array<{ sql: string; params?: SqlParam[] }>,
   env?: Env,
 ): Promise<void> {

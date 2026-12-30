@@ -392,7 +392,7 @@ export async function fetchPresentationSession(
   sessionId: string,
   options?: PresentationFetchOptions,
 ): Promise<PresentationSession> {
-  return appCache.fetch<PresentationSession>(
+  const load = appCache.fetch<PresentationSession>(
     CACHE_KEYS.sessionDetail(sessionId),
     async ({ cached }) => {
       const result = await fetchConditionalJson<unknown>({
@@ -420,6 +420,16 @@ export async function fetchPresentationSession(
     },
     { ttlMs: CACHE_TTLS.sessionsMs, forceRefresh: options?.forceRefresh },
   );
+  return load.catch(async (error: unknown) => {
+    // Offline and never opened on its own: the saved list has the whole presentation.
+    const unreachable = typeof (error as { status?: unknown })?.status !== 'number';
+    const list = unreachable && !options?.forceRefresh
+      ? (await appCache.get<PresentationSession[]>(CACHE_KEYS.sessionsAll))?.value
+      : undefined;
+    const saved = list?.find((session) => session.id === sessionId);
+    if (saved) return saved;
+    throw error;
+  });
 }
 
 export async function deletePresentationSession(sessionId: string): Promise<void> {

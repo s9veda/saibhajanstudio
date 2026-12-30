@@ -18,14 +18,14 @@ export const tabScreenStyles = themed(StyleSheet.create({
   },
   heading: {
     color: '#E6C08B',
-    fontSize: 25,
+    fontSize: 22,
     lineHeight: 30,
     fontWeight: '700',
     textAlign: 'center',
     marginTop: -8,
   },
   intro: {
-    color: '#C3D2C8',
+    color: '#D6EEEE',
     fontSize: 12,
     lineHeight: 16,
     marginTop: 3,

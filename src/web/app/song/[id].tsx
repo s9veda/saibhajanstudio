@@ -409,7 +409,7 @@ const styles = themed(StyleSheet.create({
   pitchesButtonEmpty: { backgroundColor: '#A6423718' },
   pitchesButtonText: { color: colors.forestDeep, fontSize: 12, fontWeight: '700' },
   pitchesButtonEmptyText: { color: colors.error },
-  gentsLabel: { color: '#2563EB' },
+  gentsLabel: { color: '#008B8B' },
   ladiesLabel: { color: '#DB2777' },
   metadataText: { color: colors.forest, backgroundColor: colors.sage, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 6, fontSize: 11, overflow: 'hidden' },
   playerCard: { minHeight: 88, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 28 },

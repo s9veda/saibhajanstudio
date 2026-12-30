@@ -1,37 +1,45 @@
 /*
  * Service worker for the Sai Bhajan Studio web app.
  *
- * Caches the app shell and same-origin static assets so the app can open
- * offline after a first successful visit. Data requests and API responses are
- * handled by the app's own IndexedDB cache (see src/web/lib/cache.ts).
+ * Saves the whole web build on the first visit, so every screen opens without a connection. Bhajans,
+ * presentations and other data are kept by the app's own IndexedDB cache (see src/web/lib/cache.ts).
+ *
+ * `scripts/precache-web.mjs` fills in the two values below after `expo export`.
  */
-const VERSION = 'v1';
-const SHELL_CACHE = `sbs-shell-${VERSION}`;
-const ASSET_CACHE = `sbs-assets-${VERSION}`;
+const BUILD = 'dev';
+const PRECACHE = [];
+
+const PREFIX = 'sbs-build-';
+const CACHE = `${PREFIX}${BUILD}`;
 const SHELL_URL = '/';
-const MAX_ASSET_ENTRIES = 200;
+const NAVIGATION_TIMEOUT_MS = 4000;
+
+async function precache() {
+  const cache = await caches.open(CACHE);
+  await cache.add(new Request(SHELL_URL, { cache: 'reload' }));
+  await Promise.all(PRECACHE.map(async (url) => {
+    // Build files have hashed names, so one an earlier build saved is still right.
+    const saved = await caches.match(url);
+    if (saved) return cache.put(url, saved);
+    return cache.add(url);
+  }));
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((cache) => cache.add(new Request(SHELL_URL, { cache: 'reload' })))
-      .catch(() => undefined)
-      .then(() => self.skipWaiting()),
-  );
+  // All or nothing: after a failed download the previous worker stays in charge.
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith('sbs-') && key !== SHELL_CACHE && key !== ASSET_CACHE)
-            .map((key) => caches.delete(key)),
-        ),
-      )
+      .then((keys) => {
+        // Keep the build before this one for pages that are still open on it.
+        const older = keys.filter((key) => key.startsWith('sbs-') && key !== CACHE);
+        const previous = older.filter((key) => key.startsWith(PREFIX)).pop();
+        return Promise.all(older.filter((key) => key !== previous).map((key) => caches.delete(key)));
+      })
       .then(() => self.clients.claim()),
   );
 });
@@ -40,45 +48,38 @@ function isStaticAsset(pathname) {
   return (
     pathname.startsWith('/_expo/') ||
     pathname.startsWith('/assets/') ||
-    pathname === '/favicon.ico' ||
-    pathname === '/favicon.png'
+    PRECACHE.includes(pathname)
   );
 }
 
-async function trimCache(cache, maxEntries) {
-  const keys = await cache.keys();
-  const excess = keys.length - maxEntries;
-  for (let i = 0; i < excess; i += 1) {
-    await cache.delete(keys[i]);
-  }
-}
-
 async function handleNavigation(request) {
-  const cache = await caches.open(SHELL_CACHE);
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(SHELL_URL);
+  const controller = new AbortController();
+  // On a connection that goes nowhere, open the saved app instead of waiting.
+  const timer = saved ? setTimeout(() => controller.abort(), NAVIGATION_TIMEOUT_MS) : undefined;
   try {
-    const response = await fetch(request);
-    const contentType = response.headers.get('content-type') || '';
-    if (response.ok && contentType.includes('text/html')) {
-      // The SPA server returns index.html for every route; store one shell copy.
-      await cache.put(SHELL_URL, response.clone());
-    }
+    const response = await fetch(request, { signal: controller.signal });
+    if (saved && response.status >= 500) return saved;
     return response;
   } catch (error) {
-    const cached = await cache.match(SHELL_URL);
-    if (cached) return cached;
+    if (saved) return saved;
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function handleStaticAsset(request) {
-  const cache = await caches.open(ASSET_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
+  const saved = await caches.match(request);
+  if (saved) return saved;
 
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  // A missing file is answered with the app's HTML, which must not be saved as that file.
+  const isPage = (response.headers.get('content-type') || '').includes('text/html');
+  if (response.ok && response.type === 'basic' && !isPage) {
+    const cache = await caches.open(CACHE);
     await cache.put(request, response.clone());
-    await trimCache(cache, MAX_ASSET_ENTRIES);
   }
   return response;
 }

@@ -4,7 +4,7 @@
     "slug": "saibhajanstudio",
     "version": "1.0.0",
     "orientation": "default",
-    "icon": "./web/assets/sai-values-icon.png",
+    "icon": "./web/assets/saibhajanstudio.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
@@ -61,10 +61,9 @@
       ],
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./web/assets/android-icon-foreground.png",
-        "backgroundImage": "./web/assets/android-icon-background.png",
-        "monochromeImage": "./web/assets/android-icon-monochrome.png"
+        "backgroundColor": "#000000",
+        "foregroundImage": "./web/assets/saibhajanstudio-android-foreground.png",
+        "monochromeImage": "./web/assets/saibhajanstudio-android-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -74,7 +73,7 @@
       ]
     },
     "web": {
-      "favicon": "./web/assets/favicon.png"
+      "favicon": "./web/assets/saibhajanstudio-favicon.png"
     },
     "scheme": "saibhajanstudio",
     "plugins": [

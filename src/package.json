@@ -63,6 +63,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "export:web": "expo export -p web --clear",
+    "postexport:web": "node ../scripts/precache-web.mjs",
     "eas-build-post-install": "node eas-app-env.cjs"
   },
   "expo": {

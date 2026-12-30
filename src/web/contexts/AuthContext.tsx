@@ -7,9 +7,12 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
+import { Platform } from 'react-native';
 import { ApiError, getSession, loadToken, logout, readSsoPresenceMarker, setToken, subscribeSsoSync } from '@saicommons/drawer';
 import '../lib/saicommons';
 import { clearUserCacheScope, setActiveCacheScope } from '../lib/cache';
+import { saveForOffline } from '../lib/offlinePrefetch';
+import { readSessionUser, saveSessionUser } from '../lib/offlineSession';
 import { toSingerUser, type SingerUser } from '../lib/singers';
 
 interface AuthContextValue {
@@ -51,6 +54,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const marker = await readSsoPresenceMarker();
     if (!token && !marker) {
       ssoMarkerRef.current = null;
+      await saveSessionUser(null);
       return null;
     }
     try {
@@ -58,12 +62,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
       ssoMarkerRef.current = await readSsoPresenceMarker();
       const mappedUser = toSingerUser(sessionUser);
       setActiveCacheScope(mappedUser.id);
+      await saveSessionUser(mappedUser);
       return mappedUser;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         await setToken(null);
         ssoMarkerRef.current = null;
+        await saveSessionUser(null);
         return null;
+      }
+      // No answer from Sai Commons: stay signed in as the last confirmed account. The API still checks every change.
+      const unreachable = !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
+      const saved = unreachable ? await readSessionUser() : null;
+      if (saved) {
+        ssoMarkerRef.current = marker;
+        setActiveCacheScope(saved.id);
+        return saved;
       }
       throw error;
     }
@@ -102,6 +116,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
             const previousScope = userRef.current?.id;
             ssoMarkerRef.current = null;
             await setToken(null);
+            await saveSessionUser(null);
             await clearUserCacheScope(previousScope);
             setActiveCacheScope(null);
             setUserState(null);
@@ -129,10 +144,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
       await setToken(null);
     }
     ssoMarkerRef.current = null;
+    await saveSessionUser(null);
     await clearUserCacheScope(previousScope);
     setActiveCacheScope(null);
     setUserState(null);
   }, []);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (isLoading) return undefined;
+    void saveForOffline(Boolean(userId));
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    // Back online: confirm the account and bring the saved data up to date.
+    const reconnect = () => {
+      void refresh().catch(() => undefined);
+      void saveForOffline(Boolean(userId));
+    };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [isLoading, userId, refresh]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, setUser, refresh, signOut }}>

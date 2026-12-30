@@ -693,7 +693,7 @@ const styles = themed(StyleSheet.create({
   slideDotHitArea: { paddingHorizontal: 3, paddingVertical: 6 },
   slideDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D1D5DB' },
   slideDotReference: { backgroundColor: '#EAB308' },
-  slideDotActive: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#2563EB' },
+  slideDotActive: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#008B8B' },
   slideLabelText: {
     color: colors.ink,
     fontSize: 12,
@@ -720,7 +720,7 @@ const styles = themed(StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 16,
     borderRadius: 7,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#008B8B',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -744,7 +744,7 @@ const styles = themed(StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     borderTopWidth: 1,
-    borderTopColor: '#426756',
+    borderTopColor: '#006D6D',
   },
   fullscreenControls: {
     position: 'absolute',
@@ -764,7 +764,7 @@ const styles = themed(StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 4,
   },
-  nextButton: { backgroundColor: '#426756' },
+  nextButton: { backgroundColor: '#006D6D' },
   controlLabel: { color: colors.white, fontSize: 13, fontWeight: '600' },
   disabledControl: { opacity: 0.38 },
 }));

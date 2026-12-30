@@ -3,9 +3,7 @@ import type { AppTranslations } from '../en/app';
 const te: AppTranslations = {
   app: {
     title: 'సాయి భజన స్టూడియో',
-    headerTitle: 'Sri Sathya Sai Bhajan Studio',
-    portraitAlt: 'శ్రీ సత్యసాయి బాబా',
-    logoAlt: 'సాయి విలువల లోగో',
+    headerTitle: 'Sai Bhajan Studio',
     alphabetIndex: 'అక్షర సూచిక',
   },
   nav: {
@@ -23,6 +21,8 @@ const te: AppTranslations = {
     templates: 'టెంప్లేట్లు',
   },
   header: {
+    online: 'ఆన్‌లైన్',
+    offline: 'ఆఫ్‌లైన్',
     backToSongs: 'భజనలకు తిరిగి వెళ్లండి',
     openFavorites: 'ఇష్టమైన భజనలను తెరవండి',
   },

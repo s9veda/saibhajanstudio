@@ -9,7 +9,9 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const tursoSource = readFileSync(resolve(ROOT, 'src/api/turso.ts'), 'utf8');
 const transpiled = ts.transpileModule(tursoSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+}).outputText
+  // Loaded on its own, without the cache that writes clear.
+  .replace(/import \{ invalidate \} from '\.\/cache';/, 'const invalidate = async () => {};');
 const { query, resolveTursoHttpUrl, encodeHranaArg } = await import(
   `data:text/javascript;base64,${Buffer.from(transpiled, 'utf8').toString('base64')}`
 );
