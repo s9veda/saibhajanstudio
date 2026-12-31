@@ -13,8 +13,8 @@ import { useTranslation } from '../i18n';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
 
-/** Below this width the buttons sit two by two, which leaves the title room beside the icon. */
-const ONE_ROW_MIN_WIDTH = 500;
+/** Below this width the icon and spacing shrink, so the buttons stay on one row beside the title. */
+const FULL_SIZE_MIN_WIDTH = 500;
 
 /** These screens start with a centered heading, so the icon can hang into them without covering anything. */
 const TAB_PATHS = ['/', '/live', '/pitches', '/presentation', '/templates'];
@@ -27,7 +27,8 @@ export function AppHeader() {
   const isLeftNav = useNavLayout() === 'left';
   const { width } = useWindowDimensions();
   const showMenuButton = isLeftNav && width < PINNED_NAV_MIN_WIDTH;
-  const isCompact = width < ONE_ROW_MIN_WIDTH;
+  const isCompact = width < FULL_SIZE_MIN_WIDTH;
+  const iconSize = isCompact ? (width < 360 ? 56 : 72) : 88;
   const isTabScreen = TAB_PATHS.includes(pathname);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -44,7 +45,7 @@ export function AppHeader() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea} onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-      <View style={[styles.bar, isTabScreen && styles.barOverhang]}>
+      <View style={[styles.bar, isCompact && styles.barCompact, isTabScreen && !isCompact && styles.barOverhang]}>
         <View style={styles.brand}>
           {showMenuButton ? (
             <Pressable
@@ -57,13 +58,20 @@ export function AppHeader() {
               <Menu color={fg(colors.white)} size={22} strokeWidth={1.8} />
             </Pressable>
           ) : null}
-          <View>
-            <Image source={require('../assets/saibhajanstudio-header.png')} style={styles.appIcon} />
-            <View style={styles.appIconDot}>
-              <ConnectionDot />
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={t('app.headerTitle')}
+            onPress={() => router.dismissTo('/')}
+            style={[styles.home, isCompact && styles.homeCompact]}
+          >
+            <View>
+              <Image source={require('../assets/saibhajanstudio-header.png')} style={{ width: iconSize, height: iconSize }} />
+              <View style={styles.appIconDot}>
+                <ConnectionDot />
+              </View>
             </View>
-          </View>
-          <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={3} style={styles.title}>{t('app.headerTitle')}</Text>
+            <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={2} style={[styles.title, isCompact && styles.titleCompact]}>{t('app.headerTitle')}</Text>
+          </Pressable>
         </View>
         <View style={[styles.actions, isCompact && styles.actionsCompact]}>
           <Pressable
@@ -91,14 +99,17 @@ export function AppHeader() {
 const styles = themed(StyleSheet.create({
   safeArea: { backgroundColor: colors.forest, zIndex: 1 },
   bar: { minHeight: 48, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  barCompact: { paddingHorizontal: 10 },
   barOverhang: { marginBottom: -18 },
   brand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   menuButton: { width: 34, height: 38, marginLeft: -8, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
-  appIcon: { width: 88, height: 88 },
+  home: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  homeCompact: { gap: 8 },
   appIconDot: { position: 'absolute', right: 0, bottom: 0 },
   title: { flex: 1, fontSize: 18, color: colors.white, fontWeight: '800' },
+  titleCompact: { fontSize: 15 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 12 },
-  actionsCompact: { width: 82, alignSelf: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' },
+  actionsCompact: { gap: 4, marginLeft: 8 },
   actionButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
 }));

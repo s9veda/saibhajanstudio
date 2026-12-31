@@ -816,13 +816,20 @@ export default function AdminImportPitchesScreen() {
             {songPickerTarget ? (
               <Text style={styles.modalHint}>CSV name: {songPickerTarget.originalSongName}</Text>
             ) : null}
-            <TextInput
-              onChangeText={setSongSearch}
-              placeholder="Search bhajans"
-              placeholderTextColor="#9CA3AF"
-              style={styles.modalInput}
-              value={songSearch}
-            />
+            <View style={styles.modalSearch}>
+              <TextInput
+                onChangeText={setSongSearch}
+                placeholder="Search bhajans"
+                placeholderTextColor="#9CA3AF"
+                style={styles.modalSearchInput}
+                value={songSearch}
+              />
+              {songSearch ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={"Clear"} hitSlop={10} onPress={() => setSongSearch('')}>
+                  <X color={fg(colors.muted)} size={16} />
+                </Pressable>
+              ) : null}
+            </View>
             <ScrollView style={styles.modalList} keyboardShouldPersistTaps="handled">
               {pickerSongs.map((song) => (
                 <Pressable
@@ -978,6 +985,8 @@ const styles = themed(StyleSheet.create({
   modalClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   modalHint: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   modalInput: { minHeight: 40, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.white, paddingHorizontal: 10, color: colors.ink, fontSize: 13 },
+  modalSearch: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 7, backgroundColor: colors.white, paddingHorizontal: 10 },
+  modalSearchInput: { flex: 1, minWidth: 0, minHeight: 38, color: colors.ink, fontSize: 13 },
   modalList: { maxHeight: 320 },
   modalOption: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
   modalOptionText: { color: colors.ink, fontSize: 13 },

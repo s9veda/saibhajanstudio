@@ -8,6 +8,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type GestureResponderEvent,
 } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowRight, AudioLines, Check, ChevronDown, Eye, Heart, Pencil, Search, SlidersHorizontal, Sparkles, Trash2, WifiOff } from 'lucide-react-native';
@@ -51,6 +52,7 @@ import { SongEditorModal } from './SongEditorModal';
 import { categoryLabelKey, SongFilterModal } from './SongFilterModal';
 import { PlayIcon } from './PlayIcon';
 import { Text } from './AppText';
+import { openPreview } from '../lib/openPreview';
 
 interface SongLibraryProps {
   savedOnly?: boolean;
@@ -122,7 +124,7 @@ const SongRow = memo(function SongRow({
     }
   }
 
-  const openPresentation = () => router.push({
+  const openPresentation = (event?: GestureResponderEvent) => openPreview(event, {
     pathname: '/presentation/[id]',
     params: { id: 'song', songId: item.id, ...(skipExitConfirm ? { skipExitConfirm: '1' } : {}) },
   });
@@ -206,7 +208,7 @@ const SongRow = memo(function SongRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('songs.openNamed', { name: item.name })}
-        onPress={() => router.push({ pathname: '/song/[id]', params: { id: item.id } })}
+        onPress={(event) => openPreview(event, { pathname: '/song/[id]', params: { id: item.id } })}
         hitSlop={8}
         style={[styles.manageButton, !isWideLayout && styles.iconButtonMobile]}
       >

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ArrowRight, AudioLines, Check, ChevronDown, ChevronUp, Download, Pencil, Share2, Trash2, X } from 'lucide-react-native';
 import { AlphabetIndex, alphabetIndexStyles, compareNames, useAlphabetJump, fg, themed } from '@saicommons/drawer';
 import { confirmAction, showAlert } from '../../lib/alerts';
@@ -38,6 +38,7 @@ import { PitchEditorModal } from '../../components/PitchEditorModal';
 import { SearchBar } from '../../components/SearchBar';
 import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
+import { openPreview } from '../../lib/openPreview';
 
 const EMPTY_CENTER_IDS: number[] = [];
 const EMPTY_CENTERS: AccountCenter[] = [];
@@ -145,7 +146,7 @@ const PitchAssignmentRow = memo(function PitchAssignmentRow({
 
   const songLabel = item.songName || t('singers.songFallback');
   const singerLabel = item.singerName || t('singers.singerFallback');
-  const openPresentation = () => router.push({
+  const openPresentation = (event?: GestureResponderEvent) => openPreview(event, {
     pathname: '/presentation/[id]',
     params: {
       id: 'song',
@@ -572,7 +573,7 @@ export default function PitchesScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('songs.presentNamed', { name: group.title })}
-            onPress={() => router.push({
+            onPress={(event) => openPreview(event, {
               pathname: '/presentation/[id]',
               params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
             })}
@@ -582,7 +583,7 @@ export default function PitchesScreen() {
           </Pressable>
             <Pressable
               accessible={false}
-              onPress={() => router.push({
+              onPress={(event) => openPreview(event, {
                 pathname: '/presentation/[id]',
                 params: { id: 'song', songId: group.songId, returnTo: '/pitches', skipExitConfirm: '1' },
               })}

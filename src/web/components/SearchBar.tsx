@@ -1,9 +1,11 @@
-import { Search } from 'lucide-react-native';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Search, X } from 'lucide-react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { colors } from '../lib/theme';
 import { fg, themed } from '@saicommons/drawer';
+import { useTranslation } from '../i18n';
 
 export function SearchBar({ label, value, onChangeText }: { label: string; value: string; onChangeText: (text: string) => void }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.wrap}>
       <Search color={fg(colors.muted)} size={18} strokeWidth={1.8} />
@@ -16,6 +18,11 @@ export function SearchBar({ label, value, onChangeText }: { label: string; value
         style={styles.input}
         value={value}
       />
+      {value ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={10} onPress={() => onChangeText('')}>
+          <X color={fg(colors.muted)} size={16} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

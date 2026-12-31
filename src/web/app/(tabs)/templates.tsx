@@ -60,6 +60,7 @@ import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
+import { closePreview, openedInNewTab } from '../../lib/openPreview';
 
 export default function TemplatesScreen() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -93,7 +94,7 @@ export default function TemplatesScreen() {
     draft: NormalizedTemplateDraft;
     slideIndex: number;
   } | null>(null);
-  const { templateId: focusTemplateIdParam } = useLocalSearchParams<{ templateId?: string }>();
+  const { templateId: focusTemplateIdParam, newTab } = useLocalSearchParams<{ templateId?: string; newTab?: string }>();
   const focusTemplateId = typeof focusTemplateIdParam === 'string' && focusTemplateIdParam ? focusTemplateIdParam : null;
   const handledFocusTemplateIdRef = useRef<string | null>(null);
 
@@ -468,7 +469,7 @@ export default function TemplatesScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('templates.previewNamed', { name: item.name })}
-                onPress={() => setPreviewState({
+                onPress={(event) => !openedInNewTab(event, { pathname: '/templates', params: { templateId: item.id } }) && setPreviewState({
                   name: item.name,
                   draft: draftFromTemplate(item),
                   slideIndex: 0,
@@ -493,7 +494,7 @@ export default function TemplatesScreen() {
               </Pressable>
               <Pressable
                 accessible={false}
-                onPress={() => setPreviewState({
+                onPress={(event) => !openedInNewTab(event, { pathname: '/templates', params: { templateId: item.id } }) && setPreviewState({
                   name: item.name,
                   draft: draftFromTemplate(item),
                   slideIndex: 0,
@@ -635,7 +636,7 @@ export default function TemplatesScreen() {
         onSlideChange={(nextIndex) =>
           setPreviewState((curr) => (curr ? { ...curr, slideIndex: nextIndex } : null))
         }
-        onClose={() => setPreviewState(null)}
+        onClose={() => closePreview(newTab, () => setPreviewState(null))}
         isMuted={previewAudio.isMuted}
         onToggleMute={previewAudio.toggleMute}
         activeAudioTrack={previewAudio.activeTrack}

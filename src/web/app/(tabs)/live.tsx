@@ -50,6 +50,7 @@ import { formatTagLabel } from '../../lib/songFilters';
 import { singerNameColor } from '../../lib/singerColors';
 import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
+import { openPreview } from '../../lib/openPreview';
 
 export default function LiveScreen() {
   const { user } = useAuth();
@@ -323,7 +324,7 @@ export default function LiveScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('songs.presentNamed', { name: item.songName })}
-              onPress={() => router.push({
+              onPress={(event) => openPreview(event, {
                 pathname: '/presentation/[id]',
                 params: {
                   id: 'song',
@@ -473,7 +474,7 @@ export default function LiveScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('live.presentWithCount', { count: items.length })}
             disabled={!items.length}
-            onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: 'live' } })}
+            onPress={(event) => openPreview(event, { pathname: '/presentation/[id]', params: { id: 'live' } })}
             style={[styles.presentButton, !items.length && styles.presentButtonDisabled]}
           >
             <Play color={fg(colors.white)} fill={colors.white} size={14} />

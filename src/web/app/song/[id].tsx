@@ -20,6 +20,7 @@ import { SongEditorModal } from '../../components/SongEditorModal';
 import { useTranslation } from '../../i18n';
 import { keepProgressVisible } from '../../lib/progress';
 import { navigateBackOrReplace } from '../../lib/navigation';
+import { closePreview } from '../../lib/openPreview';
 import { fetchSong, getCachedSongSync, updateSong, type Song, type SongInput } from '../../lib/songs';
 import { formatReferencePitch } from '../../lib/pitch';
 import { countAccessiblePitchesBySong } from '../../lib/pitchFilters';
@@ -46,7 +47,7 @@ function formatTime(seconds: number) {
 }
 
 export default function SongDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, newTab } = useLocalSearchParams<{ id: string; newTab?: string }>();
   const { width: windowWidth } = useWindowDimensions();
   const { savedSongIds, toggleSavedSong } = useFavoriteSongs();
   const { user } = useAuth();
@@ -114,8 +115,8 @@ export default function SongDetailScreen() {
   );
 
   const goBackToSongs = useCallback(() => {
-    navigateBackOrReplace('/');
-  }, []);
+    closePreview(newTab, () => navigateBackOrReplace('/'));
+  }, [newTab]);
 
   useWebEscape(goBackToSongs, !isEditing);
 

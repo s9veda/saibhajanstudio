@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { MultiSelectDropdown, type MultiSelectOption, compareNames, fg, themed } from '@saicommons/drawer';
 import { ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronUp, CloudDownload, Download, ListMusic, Pencil, Share2, Trash2, X } from 'lucide-react-native';
 import {
@@ -70,6 +70,7 @@ import {
 } from '../../lib/singers';
 import { PlayIcon } from '../../components/PlayIcon';
 import { Text } from '../../components/AppText';
+import { closePreview, openedInNewTab, openPreview } from '../../lib/openPreview';
 
 function shareSession(session: PresentationSession, t: TranslateFn) {
   const link = `${SHARE_BASE_URL}/s/${encodeURIComponent(session.id)}`;
@@ -159,6 +160,19 @@ export default function PresentationScreen() {
     currentSlideIndex: templatePreview?.slideIndex ?? 0,
     backgroundAudio: templatePreview?.draft.backgroundAudio,
   });
+  // A template preview opened in its own tab arrives as `?templateId=…&newTab=1`.
+  const { templateId: linkedTemplateId, newTab } = useLocalSearchParams<{ templateId?: string; newTab?: string }>();
+  const openedTemplateIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedTemplateId || openedTemplateIdRef.current === linkedTemplateId) return;
+    const template = templates.find((item) => item.id === linkedTemplateId);
+    if (!template) return;
+    const timer = setTimeout(() => {
+      openedTemplateIdRef.current = linkedTemplateId;
+      setTemplatePreview({ name: template.name, draft: draftFromTemplate(template), slideIndex: 0 });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [linkedTemplateId, templates]);
   const [editingSession, setEditingSession] = useState<PresentationSession | null>(null);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -578,7 +592,7 @@ export default function PresentationScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.presentNamed', { name: item.name, count: item.items.length })}
-              onPress={() => router.push({ pathname: '/presentation/[id]', params: { id: item.id } })}
+              onPress={(event) => openPreview(event, { pathname: '/presentation/[id]', params: { id: item.id } })}
               style={({ pressed }) => [styles.sessionCopyWrap, pressed && styles.pressed]}
             >
             <View style={styles.sessionTitleWrap}>
@@ -615,6 +629,7 @@ export default function PresentationScreen() {
                     accessibilityLabel={t('presentations.openTemplateNamed', { name: activeTemplate.name })}
                     onPress={(event) => {
                       event.stopPropagation?.();
+                      if (openedInNewTab(event, { pathname: '/presentation', params: { templateId: activeTemplate.id } })) return;
                       setTemplatePreview({
                         name: activeTemplate.name,
                         draft: draftFromTemplate(activeTemplate),
@@ -777,7 +792,7 @@ export default function PresentationScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('songs.presentNamed', { name: songTitle })}
-                    onPress={() => router.push({
+                    onPress={(event) => openPreview(event, {
                       pathname: '/presentation/[id]',
                       params: {
                         id: 'song',
@@ -1034,7 +1049,7 @@ export default function PresentationScreen() {
         onSlideChange={(nextIndex) =>
           setTemplatePreview((curr) => (curr ? { ...curr, slideIndex: nextIndex } : null))
         }
-        onClose={() => setTemplatePreview(null)}
+        onClose={() => closePreview(newTab, () => setTemplatePreview(null))}
         isMuted={templatePreviewAudio.isMuted}
         onToggleMute={templatePreviewAudio.toggleMute}
         activeAudioTrack={templatePreviewAudio.activeTrack}

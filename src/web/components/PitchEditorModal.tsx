@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Search } from 'lucide-react-native';
+import { Check, ChevronDown, Search, X } from 'lucide-react-native';
 import {
   ActivityIndicator,
   FlatList,
@@ -101,6 +101,11 @@ export function PitchEditorModal({ visible, pitch, defaultSongId, defaultSingerI
                     style={styles.searchInput}
                     value={pickerSearch}
                   />
+                  {pickerSearch ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={10} onPress={() => setPickerSearch('')}>
+                      <X color={fg(colors.muted)} size={16} />
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
               <FlatList<Song | Singer | string>

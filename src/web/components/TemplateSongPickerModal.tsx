@@ -79,6 +79,11 @@ export function TemplateSongPickerModal({
               style={styles.searchInput}
               autoFocus
             />
+            {query ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={10} onPress={() => setQuery('')}>
+                <X color={fg(colors.muted)} size={15} />
+              </Pressable>
+            ) : null}
           </View>
 
           {error ? <Text style={styles.errorText}>{error}</Text> : null}

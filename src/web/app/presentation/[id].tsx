@@ -37,6 +37,7 @@ import {
 } from '../../lib/presentation';
 import { confirmAction } from '../../lib/alerts';
 import { navigateBackOrReplace } from '../../lib/navigation';
+import { closePreview } from '../../lib/openPreview';
 import {
   buildSlideLyricsHtml,
   nativeHtml,
@@ -134,7 +135,7 @@ function dullContrastingColor(bgColor: string): string {
 }
 
 export default function SessionPresentationScreen() {
-  const { id, songId, singerName, singerGender, pitch, returnTo, skipExitConfirm } = useLocalSearchParams<{
+  const { id, songId, singerName, singerGender, pitch, returnTo, skipExitConfirm, newTab } = useLocalSearchParams<{
     id: string;
     songId?: string;
     singerName?: string;
@@ -142,6 +143,7 @@ export default function SessionPresentationScreen() {
     pitch?: string;
     returnTo?: string;
     skipExitConfirm?: string;
+    newTab?: string;
   }>();
   const isSingleSong = id === 'song';
   const insets = useSafeAreaInsets();
@@ -614,8 +616,8 @@ export default function SessionPresentationScreen() {
       void document.exitFullscreen?.().catch(() => {});
     }
     const singleSongFallback = returnTo === '/pitches' || returnTo === '/live' || returnTo === '/presentation' ? returnTo : '/';
-    navigateBackOrReplace(id === 'live' ? '/live' : isSingleSong ? singleSongFallback : '/presentation');
-  }, [id, isSingleSong, returnTo]);
+    closePreview(newTab, () => navigateBackOrReplace(id === 'live' ? '/live' : isSingleSong ? singleSongFallback : '/presentation'));
+  }, [id, isSingleSong, newTab, returnTo]);
 
   const requestExitPresentation = useCallback(() => {
     confirmAction({
