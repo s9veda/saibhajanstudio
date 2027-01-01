@@ -26,6 +26,7 @@ Open items that can cause rejection. Remove each one when it is done.
 | Support URL | https://saibhajanstudio.s9veda.org |
 | Marketing URL | https://saibhajanstudio.s9veda.org |
 | Privacy Policy URL | https://saicommons.s9veda.org/privacy |
+| Contact email | s9veda@gmail.com |
 
 ## Promotional Text (170)
 
@@ -72,7 +73,9 @@ satsang,kirtan,devotional,singer,presentation,setlist,raga,deity,shruti,prayer,l
 - Audio playback continues when the app is in the background, so singers can practice with the screen locked. The app does not use the microphone.
 - Delete account: profile icon, then "Delete account". Data is retained for restoring until permanently deleted, on request. Review and administrator accounts cannot be deleted.
 - Change the language in the profile drawer.
-- The app has no purchases, ads, or analytics.
+- The app has no purchases, paid content, ads, or analytics.
+- Register: profile icon, then create an account with an email address; a code is emailed to it. Sign in the same way.
+- User content: bhajans, presentations, templates and media are published only by administrators and by editors whom administrators appoint; other users can only record their own singing pitch (a musical key, no free text). Anyone can report a bhajan or presentation with the flag button on it. Administrators check reports regularly. They can delete the reported content and block its publisher by deleting the account in Sai Commons: the person is signed out, cannot sign in again, and any new account needs approval before it can be used. Contact: s9veda@gmail.com. The profile drawer also has a feedback form.
 
 ## App privacy answers
 

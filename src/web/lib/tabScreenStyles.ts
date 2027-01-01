@@ -3,33 +3,12 @@ import { colors } from './theme';
 import { themed } from '@saicommons/drawer';
 
 export const tabScreenStyles = themed(StyleSheet.create({
-  header: {
-    backgroundColor: colors.forest,
-    paddingHorizontal: 20,
-    paddingTop: 2,
-    paddingBottom: 12,
-  },
   bulkControls: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingHorizontal: 16,
     paddingTop: 6,
     paddingBottom: 2,
-  },
-  heading: {
-    color: '#E6C08B',
-    fontSize: 22,
-    lineHeight: 30,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginTop: -8,
-  },
-  intro: {
-    color: '#D6EEEE',
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 3,
-    textAlign: 'center',
   },
   rowActions: {
     flexDirection: 'row',

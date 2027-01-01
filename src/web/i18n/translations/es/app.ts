@@ -20,7 +20,17 @@ const es: AppTranslations = {
     presentations: 'Presentaciones',
     templates: 'Plantillas',
   },
+  report: {
+    action: 'Denunciar',
+    confirm: '¿Denunciar «{name}» a los administradores como contenido inapropiado?',
+    send: 'Enviar denuncia',
+    thanks: 'Gracias. Un administrador la revisará.',
+    failed: 'No se pudo enviar la denuncia. Inténtalo de nuevo.',
+  },
   header: {
+    pitchCount: '{count} tonos',
+    presentationCount: '{count} presentaciones',
+    templateCount: '{count} plantillas',
     online: 'En línea',
     offline: 'Sin conexión',
     backToSongs: 'Volver a canciones',

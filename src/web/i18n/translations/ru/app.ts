@@ -20,7 +20,17 @@ const ru: AppTranslations = {
     presentations: 'Презентации',
     templates: 'Шаблоны',
   },
+  report: {
+    action: 'Пожаловаться',
+    confirm: 'Пожаловаться администраторам на «{name}» как на недопустимый материал?',
+    send: 'Отправить жалобу',
+    thanks: 'Спасибо. Администратор рассмотрит жалобу.',
+    failed: 'Не удалось отправить жалобу. Повторите попытку.',
+  },
   header: {
+    pitchCount: 'Тональностей: {count}',
+    presentationCount: 'Презентаций: {count}',
+    templateCount: 'Шаблонов: {count}',
     online: 'В сети',
     offline: 'Не в сети',
     backToSongs: 'Назад к бхаджанам',

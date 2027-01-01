@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLiveSession } from '../../contexts/LiveSessionContext';
 import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
-import { onTabHeaderLayout } from '../../lib/tabHeader';
+import { PageHeading } from '../../lib/pageHeading';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { keepProgressVisible } from '../../lib/progress';
@@ -718,18 +718,18 @@ export default function PitchesScreen() {
         {isExportingPitches ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Download color="#FFFFFF" size={18} strokeWidth={2} />}
       </Pressable>
       <View>
-        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/pitches')}>
-          <Text style={tabScreenStyles.heading}>{t('pitches.heading')}</Text>
-          <Text style={tabScreenStyles.intro}>
-            {pitchScope === 'mine'
-              ? user?.name
-                ? t('pitches.introMineForUser', { count: pitchCountText, name: user.name })
-                : t('pitches.introMine', { count: pitchCountText })
-              : isAdmin
-                ? t('pitches.introAllCenters', { count: pitchCountText })
-                : t('pitches.introAuthorizedCenters', { count: pitchCountText })}
-          </Text>
-        </View>
+        <PageHeading
+          path="/pitches"
+          title={t('pitches.heading')}
+          detail={pitchScope === 'mine'
+            ? user?.name
+              ? t('pitches.introMineForUser', { count: pitchCountText, name: user.name })
+              : t('pitches.introMine', { count: pitchCountText })
+            : isAdmin
+              ? t('pitches.introAllCenters', { count: pitchCountText })
+              : t('pitches.introAuthorizedCenters', { count: pitchCountText })}
+          count={t('header.pitchCount', { count: pitchCountText })}
+        />
         <SearchBar label={t('search.pitchesPlaceholder')} value={query} onChangeText={setQuery} />
         <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>

@@ -20,7 +20,17 @@ const te: AppTranslations = {
     presentations: 'ప్రదర్శనలు',
     templates: 'టెంప్లేట్లు',
   },
+  report: {
+    action: 'ఫిర్యాదు చేయండి',
+    confirm: '“{name}” అభ్యంతరకరమని నిర్వాహకులకు ఫిర్యాదు చేయాలా?',
+    send: 'ఫిర్యాదు పంపండి',
+    thanks: 'ధన్యవాదాలు. ఒక నిర్వాహకుడు దీన్ని పరిశీలిస్తారు.',
+    failed: 'ఫిర్యాదు పంపలేకపోయాం. మళ్లీ ప్రయత్నించండి.',
+  },
   header: {
+    pitchCount: '{count} శ్రుతులు',
+    presentationCount: '{count} ప్రెజెంటేషన్‌లు',
+    templateCount: '{count} టెంప్లేట్‌లు',
     online: 'ఆన్‌లైన్',
     offline: 'ఆఫ్‌లైన్',
     backToSongs: 'భజనలకు తిరిగి వెళ్లండి',

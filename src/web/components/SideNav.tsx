@@ -7,7 +7,6 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from '../i18n';
 import { PINNED_NAV_WIDTH } from '../lib/navLayout';
-import { useTabHeaderHeight } from '../lib/tabHeader';
 import { colors } from '../lib/theme';
 import { useWebKeyEvents } from '../lib/webKeyboard';
 import { Text } from './AppText';
@@ -61,11 +60,8 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Left navigation that stays beside the screen on wide windows. */
 export function PinnedSideNav() {
-  const bandHeight = useTabHeaderHeight(usePathname());
   return (
     <View style={styles.pinnedColumn}>
-      {/* Carries the screen's green title block across, so the navigation starts below it. */}
-      <View style={[styles.band, { height: bandHeight }]} />
       <SafeAreaView edges={['left', 'bottom']} style={styles.pinned}>
         <NavItems />
       </SafeAreaView>
@@ -73,10 +69,9 @@ export function PinnedSideNav() {
   );
 }
 
-/** Left navigation that slides over the screen on narrow windows, below the app bar (`top` pixels) and the screen's green title block. */
+/** Left navigation that slides over the screen on narrow windows, below the app bar (`top` pixels). */
 export function SideNavDrawer({ visible, top, onClose }: { visible: boolean; top: number; onClose: () => void }) {
   const { t } = useTranslation();
-  const bandHeight = useTabHeaderHeight(usePathname());
   useWebKeyEvents((event) => {
     if (event.key !== 'Escape') return false;
     onClose();
@@ -108,7 +103,7 @@ export function SideNavDrawer({ visible, top, onClose }: { visible: boolean; top
     <Modal visible={isMounted} transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onClose}>
       <SafeAreaProvider>
         {/* The header stays uncovered; pressing it closes the menu too. */}
-        <Pressable accessible={false} onPress={onClose} style={{ height: top + bandHeight }} />
+        <Pressable accessible={false} onPress={onClose} style={{ height: top }} />
         <View style={styles.overlay}>
           <Animated.View style={[styles.backdrop, { opacity: progress }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('nav.closeMenu')} onPress={onClose} style={StyleSheet.absoluteFill} />
@@ -126,7 +121,6 @@ export function SideNavDrawer({ visible, top, onClose }: { visible: boolean; top
 
 const styles = themed(StyleSheet.create({
   pinnedColumn: { width: PINNED_NAV_WIDTH },
-  band: { backgroundColor: colors.forest },
   pinned: { flex: 1, backgroundColor: colors.white, borderRightWidth: 1, borderRightColor: colors.line },
   overlay: { flex: 1, overflow: 'hidden' },
   drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, width: DRAWER_WIDTH, maxWidth: '80%' },

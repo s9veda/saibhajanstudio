@@ -20,7 +20,17 @@ const hi: AppTranslations = {
     presentations: 'प्रस्तुतियाँ',
     templates: 'टेम्पलेट्स',
   },
+  report: {
+    action: 'रिपोर्ट करें',
+    confirm: 'क्या आप “{name}” को आपत्तिजनक बताकर व्यवस्थापकों को रिपोर्ट करना चाहते हैं?',
+    send: 'रिपोर्ट भेजें',
+    thanks: 'धन्यवाद। एक व्यवस्थापक इसकी जाँच करेगा।',
+    failed: 'रिपोर्ट भेजी नहीं जा सकी। फिर से प्रयास करें।',
+  },
   header: {
+    pitchCount: '{count} पिच',
+    presentationCount: '{count} प्रस्तुतियाँ',
+    templateCount: '{count} टेम्पलेट',
     online: 'ऑनलाइन',
     offline: 'ऑफ़लाइन',
     backToSongs: 'भजनों पर वापस जाएँ',

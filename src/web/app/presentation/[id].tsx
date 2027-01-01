@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Download, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crop, Download, Flag, Layers3, Maximize2, Minimize2, X, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { NavigationBar } from 'expo-navigation-bar';
 import RenderHtml from '@native-html/render';
 import { StatusBar } from 'expo-status-bar';
@@ -38,6 +38,8 @@ import {
 import { confirmAction } from '../../lib/alerts';
 import { navigateBackOrReplace } from '../../lib/navigation';
 import { closePreview } from '../../lib/openPreview';
+import { reportContent } from '../../lib/report';
+import { SHARE_BASE_URL } from '../../lib/shareSong';
 import {
   buildSlideLyricsHtml,
   nativeHtml,
@@ -951,7 +953,7 @@ export default function SessionPresentationScreen() {
               <Text numberOfLines={1} style={styles.headerEscHint}>{t('presentations.pressEscToClose')}</Text>
             ) : null}
           </View>
-          <View style={styles.headerActions}>
+          <View style={[styles.headerActions, isCompact && styles.headerActionsCompact]}>
             {isWide ? (
               <>
                 <View style={styles.aspectPill}>
@@ -1001,17 +1003,29 @@ export default function SessionPresentationScreen() {
                   },
                 }).finally(() => setIsExportingPptx(false));
               }}
-              style={styles.headerIconButton}
+              style={[styles.headerIconButton, isCompact && styles.headerIconButtonCompact]}
             >
               {isExportingPptx
                 ? <ActivityIndicator color={fg(colors.ink)} size="small" />
                 : <Download color={fg(colors.ink)} size={17} strokeWidth={1.8} />}
             </Pressable>
+            {id !== 'live' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('report.action')}
+                onPress={() => reportContent(t, isSingleSong
+                  ? { kind: 'bhajan', name: activeSession.name, id: songId ?? '', url: `${SHARE_BASE_URL}/song/${songId}` }
+                  : { kind: 'presentation', name: activeSession.name, id: activeSession.id, url: `${SHARE_BASE_URL}/s/${activeSession.id}` }, user?.email)}
+                style={[styles.headerIconButton, isCompact && styles.headerIconButtonCompact]}
+              >
+                <Flag color={fg(colors.ink)} size={16} strokeWidth={1.8} />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.hideChrome')}
               onPress={() => setIsChromeHidden(true)}
-              style={styles.headerIconButton}
+              style={[styles.headerIconButton, isCompact && styles.headerIconButtonCompact]}
             >
               <Crop color={fg(colors.ink)} size={17} strokeWidth={1.8} />
             </Pressable>
@@ -1019,11 +1033,11 @@ export default function SessionPresentationScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('presentations.enterFullscreen')}
               onPress={toggleFullscreen}
-              style={styles.headerIconButton}
+              style={[styles.headerIconButton, isCompact && styles.headerIconButtonCompact]}
             >
               <Maximize2 color={fg(colors.ink)} size={17} strokeWidth={1.8} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={styles.headerIconButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('presentations.exitPresentation')} onPress={exitPresentation} style={[styles.headerIconButton, isCompact && styles.headerIconButtonCompact]}>
               <X color={fg(colors.ink)} size={19} strokeWidth={1.8} />
             </Pressable>
           </View>
@@ -1508,11 +1522,14 @@ const styles = themed(StyleSheet.create({
   sizePill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F3F4F6' },
   sizePillText: { color: colors.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
   templateButton: { minHeight: 36, maxWidth: 185, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EA580C' },
-  templateButtonCompact: { maxWidth: 128, paddingHorizontal: 9, gap: 5 },
+  templateButtonCompact: { maxWidth: 108, paddingHorizontal: 8, gap: 4 },
   templateTextGroup: { flexShrink: 1 },
   templateButtonKicker: { color: 'rgba(255,255,255,0.86)', fontSize: 8, fontWeight: '800', letterSpacing: 0.7 },
   templateButtonText: { color: colors.white, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   headerIconButton: { width: 34, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  // Five buttons and the template picker have to fit a narrow phone, down to the close button.
+  headerActionsCompact: { gap: 2 },
+  headerIconButtonCompact: { width: 29 },
   footerChrome: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
   navRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, gap: 10 },
   navRowCompact: { paddingHorizontal: 10, gap: 6 },

@@ -28,7 +28,7 @@ import { useSongCatalog } from '../../contexts/SongsContext';
 import { useTranslation, type TranslateFn } from '../../i18n';
 import { draftFromTemplate, type NormalizedTemplateDraft } from '../../lib/templateLayout';
 import { confirmAction, showAlert } from '../../lib/alerts';
-import { onTabHeaderLayout } from '../../lib/tabHeader';
+import { PageHeading } from '../../lib/pageHeading';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { formatCount } from '../../lib/count';
@@ -535,14 +535,14 @@ export default function PresentationScreen() {
   return (
     <View style={styles.screen}>
       <View>
-        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/presentation')}>
-          <Text style={tabScreenStyles.heading}>{t('presentations.heading')}</Text>
-          <Text style={tabScreenStyles.intro}>
-            {t(accessibleSessions.length === 1 ? 'presentations.introOne' : 'presentations.introMany', {
-              count: formatCount(visibleSessions.length, accessibleSessions.length),
-            })}
-          </Text>
-        </View>
+        <PageHeading
+          path="/presentation"
+          title={t('presentations.heading')}
+          detail={t(accessibleSessions.length === 1 ? 'presentations.introOne' : 'presentations.introMany', {
+            count: formatCount(visibleSessions.length, accessibleSessions.length),
+          })}
+          count={t('header.presentationCount', { count: formatCount(visibleSessions.length, accessibleSessions.length) })}
+        />
         <SearchBar label={t('search.presentations')} value={query} onChangeText={setQuery} />
         {visibleSessions.length > 0 ? (
           <View style={tabScreenStyles.bulkControls}>

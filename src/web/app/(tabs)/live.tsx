@@ -39,7 +39,7 @@ import {
   type AccountCenter,
   type Singer,
 } from '../../lib/singers';
-import { onTabHeaderLayout } from '../../lib/tabHeader';
+import { PageHeading } from '../../lib/pageHeading';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { buildLiveShareMessage } from '../../lib/liveShare';
@@ -283,16 +283,18 @@ export default function LiveScreen() {
           <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
         </Pressable>
       ) : null}
-      <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/live')}>
-        <Text style={tabScreenStyles.heading}>{t('live.heading')}</Text>
-        <Text style={tabScreenStyles.intro}>
-          {items.length
-            ? t(items.length === 1 ? 'live.introCountOne' : 'live.introCountMany', {
-              count: formatCount(visibleItems.length, items.length),
-            })
-            : t('live.introEmpty')}
-        </Text>
-      </View>
+      <PageHeading
+        path="/live"
+        title={t('live.heading')}
+        detail={items.length
+          ? t(items.length === 1 ? 'live.introCountOne' : 'live.introCountMany', {
+            count: formatCount(visibleItems.length, items.length),
+          })
+          : t('live.introEmpty')}
+        count={items.length
+          ? t(items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: formatCount(visibleItems.length, items.length) })
+          : undefined}
+      />
       <SearchBar label={t('search.liveQueue')} value={query} onChangeText={setQuery} />
       <FlatList
         data={visibleItems}

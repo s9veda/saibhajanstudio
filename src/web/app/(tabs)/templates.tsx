@@ -55,7 +55,7 @@ import {
   type NormalizedTemplateDraft,
 } from '../../lib/templateLayout';
 import { exportTemplateToPptx, pickAndImportPptxTemplate } from '../../lib/pptxIo';
-import { onTabHeaderLayout } from '../../lib/tabHeader';
+import { PageHeading } from '../../lib/pageHeading';
 import { tabScreenStyles } from '../../lib/tabScreenStyles';
 import { colors } from '../../lib/theme';
 import { PlayIcon } from '../../components/PlayIcon';
@@ -393,9 +393,7 @@ export default function TemplatesScreen() {
   if (!canManage) {
     return (
       <View style={styles.screen}>
-        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/templates')}>
-          <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
-        </View>
+        <PageHeading path="/templates" title={t('templates.heading')} />
         <Text style={styles.accessDenied}>{t('templates.editorsRequired')}</Text>
       </View>
     );
@@ -423,14 +421,14 @@ export default function TemplatesScreen() {
           : <Upload color="#FFFFFF" size={18} strokeWidth={2} />}
       </Pressable>
       <AddFab label={t('templates.createTitle')} onPress={openCreate} />
-      <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout('/templates')}>
-        <Text style={tabScreenStyles.heading}>{t('templates.heading')}</Text>
-        <Text style={tabScreenStyles.intro}>
-          {t('templates.intro', {
-            count: formatCount(visibleTemplates.length, accessibleTemplates.length),
-          })}
-        </Text>
-      </View>
+      <PageHeading
+        path="/templates"
+        title={t('templates.heading')}
+        detail={t('templates.intro', {
+          count: formatCount(visibleTemplates.length, accessibleTemplates.length),
+        })}
+        count={t('header.templateCount', { count: formatCount(visibleTemplates.length, accessibleTemplates.length) })}
+      />
 
       <SearchBar label={t('templates.searchLabel')} value={query} onChangeText={setQuery} />
 

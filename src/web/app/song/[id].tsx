@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import RenderHtml from '@native-html/render';
-import { ArrowLeft, ArrowRight, AudioLines, Check, Heart, Headphones, Pause, Pencil, Play } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, AudioLines, Check, Flag, Heart, Headphones, Pause, Pencil, Play } from 'lucide-react-native';
 import {
   ActivityIndicator,
   Pressable,
@@ -21,6 +21,8 @@ import { useTranslation } from '../../i18n';
 import { keepProgressVisible } from '../../lib/progress';
 import { navigateBackOrReplace } from '../../lib/navigation';
 import { closePreview } from '../../lib/openPreview';
+import { reportContent } from '../../lib/report';
+import { SHARE_BASE_URL } from '../../lib/shareSong';
 import { fetchSong, getCachedSongSync, updateSong, type Song, type SongInput } from '../../lib/songs';
 import { formatReferencePitch } from '../../lib/pitch';
 import { countAccessiblePitchesBySong } from '../../lib/pitchFilters';
@@ -225,6 +227,14 @@ export default function SongDetailScreen() {
           <ArrowLeft color={fg(colors.ink)} size={21} strokeWidth={1.8} />
         </Pressable>
         <View style={styles.topActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('report.action')}
+            onPress={() => reportContent(t, { kind: 'bhajan', name: song.name, id: song.id, url: `${SHARE_BASE_URL}/song/${song.id}` }, user?.email)}
+            style={styles.iconButton}
+          >
+            <Flag color={fg(colors.ink)} size={17} strokeWidth={1.8} />
+          </Pressable>
           {canEdit ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('songs.editSong')} onPress={() => setIsEditing(true)} style={styles.iconButton}>
               <Pencil color={fg(colors.ink)} size={18} strokeWidth={1.8} />

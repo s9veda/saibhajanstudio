@@ -18,7 +18,17 @@ const en = {
     presentations: 'Presentations',
     templates: 'Templates',
   },
+  report: {
+    action: 'Report',
+    confirm: 'Report “{name}” to the administrators as objectionable?',
+    send: 'Send report',
+    thanks: 'Thank you. An administrator will review it.',
+    failed: 'The report could not be sent. Try again.',
+  },
   header: {
+    pitchCount: '{count} pitches',
+    presentationCount: '{count} presentations',
+    templateCount: '{count} templates',
     online: 'Online',
     offline: 'Offline',
     backToSongs: 'Back to bhajans',

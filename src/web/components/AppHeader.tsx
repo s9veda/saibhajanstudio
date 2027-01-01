@@ -10,14 +10,16 @@ import { ConnectionDot } from './ConnectionDot';
 import { SideNavDrawer } from './SideNav';
 import { PINNED_NAV_MIN_WIDTH, useNavLayout } from '../lib/navLayout';
 import { useTranslation } from '../i18n';
+import { usePageHeading } from '../lib/pageHeading';
 import { colors } from '../lib/theme';
 import { Text } from './AppText';
 
 /** Below this width the icon and spacing shrink, so the buttons stay on one row beside the title. */
 const FULL_SIZE_MIN_WIDTH = 500;
-
-/** These screens start with a centered heading, so the icon can hang into them without covering anything. */
-const TAB_PATHS = ['/', '/live', '/pitches', '/presentation', '/templates'];
+/** From here the heading's full line fits; below it only the count is shown. */
+const FULL_LINE_MIN_WIDTH = 700;
+/** From here the app's name fits beside a screen's heading. */
+const NAME_MIN_WIDTH = 1000;
 
 export function AppHeader() {
   const pathname = usePathname();
@@ -29,9 +31,13 @@ export function AppHeader() {
   const showMenuButton = isLeftNav && width < PINNED_NAV_MIN_WIDTH;
   const isCompact = width < FULL_SIZE_MIN_WIDTH;
   const iconSize = isCompact ? (width < 360 ? 56 : 72) : 88;
-  const isTabScreen = TAB_PATHS.includes(pathname);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
+
+  const heading = usePageHeading(pathname);
+  // A screen's heading takes the room of the app's name when both do not fit.
+  const showName = !heading || width >= NAME_MIN_WIDTH;
+  const line = heading && (width >= FULL_LINE_MIN_WIDTH ? heading.detail : heading.count);
 
   function openSavedSongs() {
     if (isSavedScreen) {
@@ -45,8 +51,8 @@ export function AppHeader() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea} onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-      <View style={[styles.bar, isCompact && styles.barCompact, isTabScreen && !isCompact && styles.barOverhang]}>
-        <View style={styles.brand}>
+      <View style={[styles.bar, isCompact && styles.barCompact]}>
+        <View style={[styles.brand, heading && styles.ownWidth]}>
           {showMenuButton ? (
             <Pressable
               accessibilityRole="button"
@@ -62,7 +68,7 @@ export function AppHeader() {
             accessibilityRole="link"
             accessibilityLabel={t('app.headerTitle')}
             onPress={() => router.dismissTo('/')}
-            style={[styles.home, isCompact && styles.homeCompact]}
+            style={[styles.home, isCompact && styles.homeCompact, heading && styles.ownWidth]}
           >
             <View>
               <Image source={require('../assets/saibhajanstudio-header.png')} style={{ width: iconSize, height: iconSize }} />
@@ -70,9 +76,15 @@ export function AppHeader() {
                 <ConnectionDot />
               </View>
             </View>
-            <Text accessibilityRole="header" adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={2} style={[styles.title, isCompact && styles.titleCompact]}>{t('app.headerTitle')}</Text>
+            {showName ? <Text accessibilityRole={heading ? undefined : 'header'} adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={2} style={[styles.title, isCompact && styles.titleCompact, heading && styles.ownWidth]}>{t('app.headerTitle')}</Text> : null}
           </Pressable>
         </View>
+        {heading ? (
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" numberOfLines={1} style={[styles.headingTitle, isCompact && styles.headingTitleCompact]}>{heading.title}</Text>
+            {line ? <Text numberOfLines={1} style={styles.headingLine}>{line}</Text> : null}
+          </View>
+        ) : null}
         <View style={[styles.actions, isCompact && styles.actionsCompact]}>
           <Pressable
             accessibilityRole="button"
@@ -98,14 +110,19 @@ export function AppHeader() {
 
 const styles = themed(StyleSheet.create({
   safeArea: { backgroundColor: colors.forest, zIndex: 1 },
-  bar: { minHeight: 48, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bar: { minHeight: 48, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   barCompact: { paddingHorizontal: 10 },
-  barOverhang: { marginBottom: -18 },
   brand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // Beside a heading, the icon and name keep their own width and the heading takes what is left.
+  ownWidth: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  heading: { flex: 1, minWidth: 0, alignItems: 'center', marginLeft: 12 },
+  headingTitle: { maxWidth: '100%', color: '#E6C08B', fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  headingTitleCompact: { fontSize: 16, lineHeight: 22 },
+  headingLine: { maxWidth: '100%', color: '#D6EEEE', fontSize: 12, lineHeight: 16 },
   menuButton: { width: 34, height: 38, marginLeft: -8, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   home: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   homeCompact: { gap: 8 },
-  appIconDot: { position: 'absolute', right: 0, bottom: 0 },
+  appIconDot: { position: 'absolute', right: -8, bottom: 0 },
   title: { flex: 1, fontSize: 18, color: colors.white, fontWeight: '800' },
   titleCompact: { fontSize: 15 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 12 },

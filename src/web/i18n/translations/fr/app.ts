@@ -20,7 +20,17 @@ const fr: AppTranslations = {
     presentations: 'Présentations',
     templates: 'Modèles',
   },
+  report: {
+    action: 'Signaler',
+    confirm: 'Signaler « {name} » aux administrateurs comme contenu inapproprié ?',
+    send: 'Envoyer le signalement',
+    thanks: 'Merci. Un administrateur l’examinera.',
+    failed: 'Le signalement n’a pas pu être envoyé. Réessayez.',
+  },
   header: {
+    pitchCount: '{count} tonalités',
+    presentationCount: '{count} présentations',
+    templateCount: '{count} modèles',
     online: 'En ligne',
     offline: 'Hors ligne',
     backToSongs: 'Retour aux chants',

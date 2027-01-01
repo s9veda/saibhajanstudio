@@ -47,7 +47,7 @@ export function ProfileButton() {
 
   return (
     <DrawerLanguageProvider locale={locale}>
-      <SharedProfileButton user={drawerUser} onPress={() => setVisible(true)} theme={drawerTheme} color={colors.forestDeep} dotColor={colors.white} />
+      <SharedProfileButton user={drawerUser} onPress={() => setVisible(true)} theme={drawerTheme} color={colors.forestDeep} />
       <ProfileDrawerWrapper visible={visible} onClose={() => setVisible(false)} />
     </DrawerLanguageProvider>
   );

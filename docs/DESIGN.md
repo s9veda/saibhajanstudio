@@ -5,6 +5,7 @@ UI rules for the app. Feature scope is in `REQUIREMENTS.md`; code layout is in `
 ## Brand and copy
 
 - Store and device name: "Sai Bhajan Studio". In-app header title: "Sai Bhajan Studio", beside the app icon in Inter ExtraBold 18.
+- The header is one row. A main screen's heading and count sit in it, between the icon and the buttons: the full line from 700px wide, only the count below that. The app name shows beside them from 1000px wide. Text that does not fit is trimmed. Screens hand their heading over with `PageHeading` (`src/web/lib/pageHeading.tsx`).
 - Say "bhajans", not "songs", in user-facing text.
 - Every string is translated into all 8 locales.
 

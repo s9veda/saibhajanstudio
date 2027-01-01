@@ -43,7 +43,7 @@ import {
   type Singer,
   type SingerSongPitch,
 } from '../lib/singers';
-import { onTabHeaderLayout } from '../lib/tabHeader';
+import { PageHeading } from '../lib/pageHeading';
 import { tabScreenStyles } from '../lib/tabScreenStyles';
 import { colors } from '../lib/theme';
 import { keepProgressVisible } from '../lib/progress';
@@ -467,19 +467,23 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
   return (
     <View style={styles.library}>
       {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
+      <PageHeading
+        path={savedOnly ? '/saved' : '/'}
+        title={savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}
+        detail={savedOnly
+          ? t(savedSongs.length === 1 ? 'songs.favoritesIntroOne' : 'songs.favoritesIntroMany', {
+            count: formatCount(visibleSongs.length, savedSongs.length),
+          })
+          : songs.length
+            ? t('songs.introCount', { count: formatCount(visibleSongs.length, songs.length) })
+            : t('songs.introEmpty')}
+        count={(savedOnly ? savedSongs : songs).length
+          ? t((savedOnly ? savedSongs : songs).length === 1 ? 'common.songCountOne' : 'common.songCountMany', {
+            count: formatCount(visibleSongs.length, (savedOnly ? savedSongs : songs).length),
+          })
+          : undefined}
+      />
       <View>
-        <View style={tabScreenStyles.header} onLayout={onTabHeaderLayout(savedOnly ? '/saved' : '/')}>
-          <Text style={tabScreenStyles.heading}>{savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}</Text>
-          <Text style={tabScreenStyles.intro}>
-            {savedOnly
-              ? t(savedSongs.length === 1 ? 'songs.favoritesIntroOne' : 'songs.favoritesIntroMany', {
-                count: formatCount(visibleSongs.length, savedSongs.length),
-              })
-              : songs.length
-                ? t('songs.introCount', { count: formatCount(visibleSongs.length, songs.length) })
-                : t('songs.introEmpty')}
-          </Text>
-      </View>
         <SearchBar label={t('search.bhajansPlaceholder')} value={query} onChangeText={setQuery} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {availableCategories.length > 0 || hasGoldenVoice ? (

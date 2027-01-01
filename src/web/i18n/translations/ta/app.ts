@@ -20,7 +20,17 @@ const ta: AppTranslations = {
     presentations: 'வழங்கல்கள்',
     templates: 'வார்ப்புருக்கள்',
   },
+  report: {
+    action: 'புகாரளி',
+    confirm: '“{name}” ஆட்சேபனைக்குரியது என நிர்வாகிகளுக்குப் புகாரளிக்கவா?',
+    send: 'புகாரை அனுப்பு',
+    thanks: 'நன்றி. ஒரு நிர்வாகி இதைப் பரிசீலிப்பார்.',
+    failed: 'புகாரை அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.',
+  },
   header: {
+    pitchCount: '{count} சுருதிகள்',
+    presentationCount: '{count} விளக்கக்காட்சிகள்',
+    templateCount: '{count} வார்ப்புருக்கள்',
     online: 'இணைப்பில்',
     offline: 'இணைப்பு இல்லை',
     backToSongs: 'பஜன்களுக்குத் திரும்பு',
