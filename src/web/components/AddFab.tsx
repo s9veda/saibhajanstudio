@@ -17,10 +17,6 @@ export function AddFab({ label, onPress }: { label: string; onPress: () => void 
 
 const styles = themed(StyleSheet.create({
   fab: {
-    position: 'absolute',
-    top: 4,
-    right: 18,
-    zIndex: 5,
     width: 38,
     height: 38,
     borderRadius: 19,

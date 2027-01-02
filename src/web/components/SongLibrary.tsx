@@ -466,7 +466,6 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
 
   return (
     <View style={styles.library}>
-      {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
       <PageHeading
         path={savedOnly ? '/saved' : '/'}
         title={savedOnly ? t('songs.favoritesHeading') : t('songs.heading')}
@@ -484,7 +483,9 @@ export function SongLibrary({ savedOnly = false, skipExitConfirm = false }: Song
           : undefined}
       />
       <View>
-        <SearchBar label={t('search.bhajansPlaceholder')} value={query} onChangeText={setQuery} />
+        <SearchBar label={t('search.bhajansPlaceholder')} value={query} onChangeText={setQuery}>
+          {canManageSongs && !savedOnly ? <AddFab label={t('songs.addBhajan')} onPress={() => openSongEditor(null)} /> : null}
+        </SearchBar>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
           {availableCategories.length > 0 || hasGoldenVoice ? (
             <Pressable

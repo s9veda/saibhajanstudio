@@ -405,22 +405,6 @@ export default function TemplatesScreen() {
 
   return (
     <View style={styles.screen}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isImportingPptx ? t('templates.importingPptx') : t('templates.importPptx')}
-        disabled={isImportingPptx}
-        onPress={() => void handleImportPptx()}
-        style={({ pressed }) => [
-          styles.importFab,
-          isImportingPptx && styles.disabled,
-          pressed && styles.pressed,
-        ]}
-      >
-        {isImportingPptx
-          ? <ActivityIndicator color="#FFFFFF" size="small" />
-          : <Upload color="#FFFFFF" size={18} strokeWidth={2} />}
-      </Pressable>
-      <AddFab label={t('templates.createTitle')} onPress={openCreate} />
       <PageHeading
         path="/templates"
         title={t('templates.heading')}
@@ -430,7 +414,24 @@ export default function TemplatesScreen() {
         count={t('header.templateCount', { count: formatCount(visibleTemplates.length, accessibleTemplates.length) })}
       />
 
-      <SearchBar label={t('templates.searchLabel')} value={query} onChangeText={setQuery} />
+      <SearchBar label={t('templates.searchLabel')} value={query} onChangeText={setQuery}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isImportingPptx ? t('templates.importingPptx') : t('templates.importPptx')}
+          disabled={isImportingPptx}
+          onPress={() => void handleImportPptx()}
+          style={({ pressed }) => [
+            styles.importFab,
+            isImportingPptx && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          {isImportingPptx
+            ? <ActivityIndicator color="#FFFFFF" size="small" />
+            : <Upload color="#FFFFFF" size={18} strokeWidth={2} />}
+        </Pressable>
+        <AddFab label={t('templates.createTitle')} onPress={openCreate} />
+      </SearchBar>
 
       {importProgressMessage ? (
         <View style={styles.progressBanner}>
@@ -738,10 +739,6 @@ const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   importFab: {
-    position: 'absolute',
-    top: 4,
-    right: 64,
-    zIndex: 5,
     width: 38,
     height: 38,
     borderRadius: 19,

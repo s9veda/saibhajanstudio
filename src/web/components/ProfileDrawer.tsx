@@ -117,6 +117,7 @@ function ProfileDrawerWrapper({ visible, onClose }: { visible: boolean; onClose:
 
   return (
     <SharedProfileDrawer
+      buildNumber={process.env.EXPO_PUBLIC_BUILD_NUMBER}
       theme={drawerTheme}
       visible={visible}
       user={drawerUser}

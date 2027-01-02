@@ -1066,7 +1066,7 @@ const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
   sessionList: { flex: 1 },
   listContent: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 },
-  sessionGroup: { marginBottom: 22 },
+  sessionGroup: { marginBottom: 22, marginHorizontal: 8, borderLeftWidth: 2, borderRightWidth: 2, borderColor: colors.line },
   sessionGroupLine: { height: 2, backgroundColor: colors.line },
   sessionRow: { paddingHorizontal: 2, paddingVertical: 6, backgroundColor: '#F4F5F5' },
   sessionRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },

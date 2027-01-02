@@ -696,27 +696,6 @@ export default function PitchesScreen() {
 
   return (
     <View style={styles.screen}>
-      {pitchScope === 'mine' || canManageAllPitches ? <AddFab label={t('pitches.addPitch')} onPress={openAddPitch} /> : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('pitches.sharePitches')}
-        accessibilityState={{ disabled: visiblePitches.length === 0 }}
-        disabled={visiblePitches.length === 0}
-        onPress={() => void handleSharePitches()}
-        style={({ pressed }) => [styles.fab, styles.shareFab, visiblePitches.length === 0 && styles.disabledAction, pressed && styles.rowPressed]}
-      >
-        <Share2 color="#FFFFFF" size={18} strokeWidth={2} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('pitches.exportPitches')}
-        accessibilityState={{ disabled: isExportingPitches || visiblePitches.length === 0 }}
-        disabled={isExportingPitches || visiblePitches.length === 0}
-        onPress={() => void handleExportPitches()}
-        style={({ pressed }) => [styles.fab, styles.exportFab, (isExportingPitches || visiblePitches.length === 0) && styles.disabledAction, pressed && styles.rowPressed]}
-      >
-        {isExportingPitches ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Download color="#FFFFFF" size={18} strokeWidth={2} />}
-      </Pressable>
       <View>
         <PageHeading
           path="/pitches"
@@ -730,7 +709,29 @@ export default function PitchesScreen() {
               : t('pitches.introAuthorizedCenters', { count: pitchCountText })}
           count={t('header.pitchCount', { count: pitchCountText })}
         />
-        <SearchBar label={t('search.pitchesPlaceholder')} value={query} onChangeText={setQuery} />
+        <SearchBar label={t('search.pitchesPlaceholder')} value={query} onChangeText={setQuery}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('pitches.exportPitches')}
+            accessibilityState={{ disabled: isExportingPitches || visiblePitches.length === 0 }}
+            disabled={isExportingPitches || visiblePitches.length === 0}
+            onPress={() => void handleExportPitches()}
+            style={({ pressed }) => [styles.fab, (isExportingPitches || visiblePitches.length === 0) && styles.disabledAction, pressed && styles.rowPressed]}
+          >
+            {isExportingPitches ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Download color="#FFFFFF" size={18} strokeWidth={2} />}
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('pitches.sharePitches')}
+            accessibilityState={{ disabled: visiblePitches.length === 0 }}
+            disabled={visiblePitches.length === 0}
+            onPress={() => void handleSharePitches()}
+            style={({ pressed }) => [styles.fab, visiblePitches.length === 0 && styles.disabledAction, pressed && styles.rowPressed]}
+          >
+            <Share2 color="#FFFFFF" size={18} strokeWidth={2} />
+          </Pressable>
+          {pitchScope === 'mine' || canManageAllPitches ? <AddFab label={t('pitches.addPitch')} onPress={openAddPitch} /> : null}
+        </SearchBar>
         <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
           <Text style={styles.groupLabel}>{t('pitches.filterGroupLabel')}</Text>
@@ -838,9 +839,7 @@ const styles = themed(StyleSheet.create({
   pitchList: { flex: 1 },
   loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingLabel: { color: colors.muted, fontSize: 13, marginTop: 12 },
-  fab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
-  shareFab: { right: 64 },
-  exportFab: { right: 110 },
+  fab: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   filterBar: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
   filterScroll: { flex: 1 },
   filterRow: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 6 },
@@ -858,12 +857,12 @@ const styles = themed(StyleSheet.create({
   listContent: { backgroundColor: colors.white, paddingHorizontal: 16, paddingBottom: 16 },
   listContentWithIndex: { paddingRight: 48 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },
-  groupHeaderCard: { backgroundColor: '#F4F5F5', borderTopWidth: 2, borderColor: colors.line },
+  groupHeaderCard: { backgroundColor: '#F4F5F5', borderTopWidth: 2, marginHorizontal: 8, borderLeftWidth: 2, borderRightWidth: 2, borderColor: colors.line },
   groupHeaderCollapsed: { marginBottom: 22, borderBottomWidth: 2, borderColor: colors.line },
   groupHeaderInnerCollapsed: { borderBottomWidth: 0 },
   groupHeaderText: { flex: 1, minWidth: 0 },
   groupExpandButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  pitchRowCard: { backgroundColor: colors.white },
+  pitchRowCard: { backgroundColor: colors.white, marginHorizontal: 8, borderLeftWidth: 2, borderRightWidth: 2, borderColor: colors.line },
   pitchRowCardLast: { borderBottomWidth: 2, borderColor: colors.line, marginBottom: 22 },
   groupHeader: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 8, paddingVertical: 6, backgroundColor: '#F4F5F5', borderBottomWidth: 1, borderBottomColor: colors.line },
   groupTitleWrap: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 0, backgroundColor: '#F4F5F5' },

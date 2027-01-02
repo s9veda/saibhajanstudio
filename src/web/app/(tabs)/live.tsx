@@ -260,29 +260,6 @@ export default function LiveScreen() {
 
   return (
     <View style={styles.screen}>
-      {items.length ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('live.shareSession')}
-          onPress={() => void shareContent({ message: buildLiveShareMessage(items, t), title: t('live.heading') }, t)}
-          style={({ pressed }) => [styles.clearFab, styles.shareFab, pressed && styles.pressed]}
-        >
-          <Share2 color={fg(colors.white)} size={14} />
-          <Text style={styles.clearFabLabel}>{t('common.share')}</Text>
-        </Pressable>
-      ) : null}
-      {items.length ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('live.clearSession')}
-          disabled={isClearing}
-          onPress={() => void clearLiveSession()}
-          style={({ pressed }) => [styles.clearFab, pressed && styles.pressed]}
-        >
-          {isClearing ? <ActivityIndicator color={fg(colors.white)} size="small" /> : <Trash2 color={fg(colors.white)} size={14} />}
-          <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
-        </Pressable>
-      ) : null}
       <PageHeading
         path="/live"
         title={t('live.heading')}
@@ -295,7 +272,31 @@ export default function LiveScreen() {
           ? t(items.length === 1 ? 'common.songCountOne' : 'common.songCountMany', { count: formatCount(visibleItems.length, items.length) })
           : undefined}
       />
-      <SearchBar label={t('search.liveQueue')} value={query} onChangeText={setQuery} />
+      <SearchBar label={t('search.liveQueue')} value={query} onChangeText={setQuery}>
+        {items.length ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('live.shareSession')}
+            onPress={() => void shareContent({ message: buildLiveShareMessage(items, t), title: t('live.heading') }, t)}
+            style={({ pressed }) => [styles.clearFab, pressed && styles.pressed]}
+          >
+            <Share2 color={fg(colors.white)} size={14} />
+            <Text style={styles.clearFabLabel}>{t('common.share')}</Text>
+          </Pressable>
+        ) : null}
+        {items.length ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('live.clearSession')}
+            disabled={isClearing}
+            onPress={() => void clearLiveSession()}
+            style={({ pressed }) => [styles.clearFab, pressed && styles.pressed]}
+          >
+            {isClearing ? <ActivityIndicator color={fg(colors.white)} size="small" /> : <Trash2 color={fg(colors.white)} size={14} />}
+            <Text style={styles.clearFabLabel}>{isClearing ? t('common.wait') : t('common.clear')}</Text>
+          </Pressable>
+        ) : null}
+      </SearchBar>
       <FlatList
         data={visibleItems}
         keyExtractor={liveSessionItemKey}
@@ -563,9 +564,8 @@ export default function LiveScreen() {
 
 const styles = themed(StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.white },
-  clearFab: { position: 'absolute', top: 4, right: 18, zIndex: 5, width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
+  clearFab: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#006D6D', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
-  shareFab: { right: 64 },
   clearFabLabel: { color: colors.white, fontSize: 8, lineHeight: 9, fontWeight: '700' },
   listContent: { paddingHorizontal: 14, paddingBottom: 16 },
   emptyListContent: { flexGrow: 1, justifyContent: 'center' },

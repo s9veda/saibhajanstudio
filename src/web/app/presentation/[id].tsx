@@ -1256,7 +1256,12 @@ export default function SessionPresentationScreen() {
               compact={isCompact}
             />
           ) : null}
-          <View style={[styles.navRow, isCompact && styles.navRowCompact]}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.navScroll}
+            contentContainerStyle={[styles.navRow, isCompact && styles.navRowCompact]}
+          >
             <View style={styles.navCenterGroup}>
               <Pressable
                 accessibilityRole="button"
@@ -1272,7 +1277,7 @@ export default function SessionPresentationScreen() {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.slideDotsRow}
-                  style={styles.slideDotsScroll}
+                  style={[styles.slideDotsScroll, isCompact && styles.slideDotsScrollCompact]}
                 >
                   {deck.map((_, slideIdx) => {
                     const isActive = slideIdx === index;
@@ -1305,7 +1310,7 @@ export default function SessionPresentationScreen() {
               </Text>
             </View>
             {lyricZoomControls}
-          </View>
+          </ScrollView>
           <View style={[styles.detailsRow, isCompact && styles.detailsRowCompact]}>
             <View style={styles.detailsCopy}>
               <Text style={styles.detailsHeading}>{t('presentations.songDetails')}</Text>
@@ -1370,7 +1375,9 @@ export default function SessionPresentationScreen() {
               <ArrowLeft color={fg(colors.white)} size={20} />
               <Text style={styles.controlLabel}>{t('presentations.previous')}</Text>
             </Pressable>
-            {lyricZoomControls}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.fullscreenZoomScroll}>
+              {lyricZoomControls}
+            </ScrollView>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('presentations.nextSlide')}
@@ -1531,11 +1538,15 @@ const styles = themed(StyleSheet.create({
   headerActionsCompact: { gap: 2 },
   headerIconButtonCompact: { width: 29 },
   footerChrome: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
-  navRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, gap: 10 },
+  // The row scrolls sideways when the zoom controls do not fit beside the slide navigation.
+  navScroll: { flexGrow: 0 },
+  navRow: { flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 6, gap: 10 },
   navRowCompact: { paddingHorizontal: 10, gap: 6 },
-  navCenterGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0 },
+  navCenterGroup: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   navArrowButton: { width: 32, height: 32, borderRadius: 7, backgroundColor: '#F3F4F6', alignItems: 'center', justifyContent: 'center' },
   slideDotsScroll: { maxWidth: 220, flexGrow: 0 },
+  // Leaves the start of the zoom controls in view, so the row is seen to scroll.
+  slideDotsScrollCompact: { maxWidth: 96 },
   slideDotsRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
   slideDotHitArea: { paddingHorizontal: 3, paddingVertical: 6 },
   slideDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D1D5DB' },
@@ -1554,10 +1565,12 @@ const styles = themed(StyleSheet.create({
   songTitle: { color: colors.white, fontSize: 28, lineHeight: 35, textAlign: 'center' },
   slideError: { color: '#F0C4B8', fontSize: 14, lineHeight: 21, textAlign: 'center' },
   controls: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: '#006D6D' },
-  controlButton: { flexShrink: 1, minHeight: 48, minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 4 },
+  controlButton: { flexShrink: 0, minHeight: 48, minWidth: 92, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingHorizontal: 4 },
   fullscreenOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50 },
   fullscreenExit: { position: 'absolute', width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 29, 23, 0.72)', zIndex: 51 },
   fullscreenControls: { position: 'absolute', left: 0, right: 0, borderTopWidth: 0, backgroundColor: 'rgba(16, 29, 23, 0.46)' },
+  // Only the zoom controls scroll, so Previous and Next stay on screen.
+  fullscreenZoomScroll: { flexGrow: 0, flexShrink: 1, minWidth: 0, marginHorizontal: 8 },
   fullscreenAudioBarWrap: { position: 'absolute', left: 14, right: 14, zIndex: 51 },
   nextButton: { backgroundColor: '#006D6D' },
   zoomControls: { flexShrink: 0, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 1, paddingHorizontal: 3, borderRadius: 7, backgroundColor: '#F3F4F6' },

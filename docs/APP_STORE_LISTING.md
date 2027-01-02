@@ -76,6 +76,11 @@ satsang,kirtan,devotional,singer,presentation,setlist,raga,deity,shruti,prayer,l
 - The app has no purchases, paid content, ads, or analytics.
 - Register: profile icon, then create an account with an email address; a code is emailed to it. Sign in the same way.
 - User content: bhajans, presentations, templates and media are published only by administrators and by editors whom administrators appoint; other users can only record their own singing pitch (a musical key, no free text). Anyone can report a bhajan or presentation with the flag button on it. Administrators check reports regularly. They can delete the reported content and block its publisher by deleting the account in Sai Commons: the person is signed out, cannot sign in again, and any new account needs approval before it can be used. Contact: s9veda@gmail.com. The profile drawer also has a feedback form.
+- Purpose and audience: for Sri Sathya Sai devotees, singers and center volunteers who lead bhajans (devotional songs). It puts lyrics, pitches, a live queue and presentation slides in one place, so singers do not have to gather them from separate books and files.
+- External services: Cloudflare (hosting, file storage), Turso (database), Sai Commons (our own service) for accounts and sign-in, with Brevo sending the emailed codes. Bhajans can link to public audio and video, such as YouTube, and administrators can import bhajan details from externalsongs.sathyasai.org. There are no in-app purchases, payments or AI services.
+- Regions: the app works the same in every country. What a signed-in person can see or manage depends on their role and center.
+- Third-party material: the audio and video attached to bhajans are public links. We are free to use them and the bhajan lyrics. The picture of Sri Sathya Sai Baba used in the app is not copyrighted. It is not in a regulated industry.
+- Blocking: users cannot block each other. Only appointed editors can publish content, and administrators remove reported content and block a publisher by deleting the account.
 
 ## App privacy answers
 
